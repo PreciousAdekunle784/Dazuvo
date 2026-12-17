@@ -18,6 +18,10 @@ npm run typecheck
 
 Deploy the contents of `dist/client/` to any static host.
 
+**Vercel:** `vercel.json` already sets the build command and the output directory (`dist/client`),
+so importing the repo works with no dashboard changes. If `SITE_URL` isn't set, the build uses the
+project's Vercel production domain for canonical and Open Graph URLs.
+
 ## Things to configure before launch
 
 | What | Where | Current state |
@@ -26,7 +30,7 @@ Deploy the contents of `dist/client/` to any static host.
 | **Favicon / app icon** | `public/favicon.png`, `apple-touch-icon.png`, `icon-512.png` | The D mark (reversed) on the site's near-black. |
 | **Capability status** | `status` field per capability in `src/config/capabilities.ts` (`early-access`, `in-development`, `roadmap`) | **Placeholder values.** Set each one to the real status before launch. Badges and the legend update automatically. |
 | **Waitlist endpoint** | `VITE_WAITLIST_ENDPOINT` env var at build time (see `.env.example`) | Not set. The form validates input but tells visitors it is a preview and that nothing is stored. Once set, it `POST`s `{"email": "...", "role": "..."}` as JSON and expects a 2xx response. |
-| **Site URL** | `SITE_URL` env var at build time | Defaults to `https://dazuvo.com`, a guess. It is used for the canonical, Open Graph and JSON-LD URLs. |
+| **Site URL** | `SITE_URL` env var at build time | Defaults to the Vercel production domain on Vercel, otherwise `https://dazuvo.com`. It is used for the canonical, Open Graph and JSON-LD URLs. |
 | **Social image** | `public/og.png` (1200×630) | Rendered from the hero, logo included. |
 
 ## Structure

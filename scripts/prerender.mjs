@@ -11,7 +11,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const clientDir = path.join(root, 'dist/client');
 const serverEntry = path.join(root, 'dist/server/entry-server.js');
 
-const siteUrl = (process.env.SITE_URL || 'https://dazuvo.com').replace(/\/$/, '');
+// SITE_URL wins; on Vercel, fall back to the project's production domain.
+const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '';
+const siteUrl = (process.env.SITE_URL || vercelUrl || 'https://dazuvo.com').replace(/\/$/, '');
 
 const { render } = await import(pathToFileURL(serverEntry).href);
 const appHtml = render();
