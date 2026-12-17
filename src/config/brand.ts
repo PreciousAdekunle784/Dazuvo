@@ -1,16 +1,23 @@
 /**
  * Brand configuration.
  *
- * LOGO: no official DAZUVO logo file was supplied with the project, so the site
- * renders a plain typographic wordmark as a stand-in. To use the official logo,
- * add the file to /public/brand/ and set `logoSrc` (and its intrinsic size) below.
- * The logo is then rendered unmodified, at its original proportions.
+ * LOGO: the official DAZUVO logo lives in /public/brand/. The files there are the
+ * supplied artwork with only the white background removed (shapes, proportions
+ * and colours untouched):
+ *   dazuvo-logo.png                   original colours, for light backgrounds
+ *   dazuvo-logo-reversed.png          white letterforms + brand green, for dark backgrounds
+ *   dazuvo-mark.png / -reversed.png   the "D" symbol on its own
+ *   dazuvo-logo-source.png            the file as supplied
+ * Swap in vector (SVG) masters when available: keep the names or update the paths below.
  */
 export const brand = {
   name: 'DAZUVO',
-  logoSrc: null as string | null, // e.g. '/brand/dazuvo-logo.svg'
-  logoWidth: 132,
-  logoHeight: 28,
+  logo: {
+    original: '/brand/dazuvo-logo.png',
+    reversed: '/brand/dazuvo-logo-reversed.png',
+    width: 1079, // intrinsic pixels; rendered height is set in CSS
+    height: 203,
+  },
 };
 
 /** Where early-access sign-ups are POSTed. See .env.example. */

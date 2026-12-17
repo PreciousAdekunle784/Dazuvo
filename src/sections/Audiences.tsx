@@ -43,7 +43,7 @@ const audiences: Aud[] = [
     art: (
       <>
         <div className="ui-label">Clients</div>
-        <div className="au-row au-row--sel"><span className="au-sw" style={{ background: '#c8f542' }} /> Orrin Coffee</div>
+        <div className="au-row au-row--sel"><span className="au-sw" style={{ background: '#82ea0e' }} /> Orrin Coffee</div>
         <div className="au-row"><span className="au-sw" style={{ background: '#8ab4f8' }} /> Northline Studio</div>
         <div className="au-row"><span className="au-sw" style={{ background: '#f5b942' }} /> Pell &amp; Hart</div>
       </>

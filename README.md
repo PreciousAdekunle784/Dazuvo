@@ -22,12 +22,12 @@ Deploy the contents of `dist/client/` to any static host.
 
 | What | Where | Current state |
 | --- | --- | --- |
-| **Official logo** | Put the file in `public/` (e.g. `public/dazuvo-logo.svg`), then set `logoSrc`, `logoWidth`, `logoHeight` in `src/config/brand.ts` | No logo asset was supplied, so a text wordmark is rendered. The logo is shown as-is, never recoloured or cropped. |
-| **Favicon** | `public/favicon.svg` | Neutral placeholder. Replace it with the official mark. |
+| **Official logo** | `public/brand/`, paths in `src/config/brand.ts` | In place. Taken from the supplied PNG with only the white background removed. A reversed version (white letterforms, same green) is used on the dark site. Replace with SVG masters when available. |
+| **Favicon / app icon** | `public/favicon.png`, `apple-touch-icon.png`, `icon-512.png` | The D mark (reversed) on the site's near-black. |
 | **Capability status** | `status` field per capability in `src/config/capabilities.ts` (`early-access`, `in-development`, `roadmap`) | **Placeholder values.** Set each one to the real status before launch. Badges and the legend update automatically. |
 | **Waitlist endpoint** | `VITE_WAITLIST_ENDPOINT` env var at build time (see `.env.example`) | Not set. The form validates input but tells visitors it is a preview and that nothing is stored. Once set, it `POST`s `{"email": "...", "role": "..."}` as JSON and expects a 2xx response. |
 | **Site URL** | `SITE_URL` env var at build time | Defaults to `https://dazuvo.com`, a guess. It is used for the canonical, Open Graph and JSON-LD URLs. |
-| **Social image** | `public/og.png` (1200×630) | Rendered from the hero. Regenerate it after the logo is added. |
+| **Social image** | `public/og.png` (1200×630) | Rendered from the hero, logo included. |
 
 ## Structure
 
@@ -41,6 +41,11 @@ src/
   styles/      tokens (base.css), product UI kit (ui.css), per-section CSS
 scripts/prerender.mjs   injects SSR markup, font preloads and SITE_URL into index.html
 ```
+
+## Brand colour
+
+The accent `--lime` in `src/styles/base.css` is `#82EA0E`, sampled from the logo's arrow, so the
+interface and the logo share one green. Text on the accent is always near-black (12.9:1 contrast).
 
 ## Motion notes
 

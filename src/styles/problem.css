@@ -115,8 +115,8 @@
   height: 35em;
   width: 2px;
   border-radius: 2px;
-  background: linear-gradient(var(--lime), rgba(200, 245, 66, 0.15));
-  box-shadow: 0 0 12px rgba(200, 245, 66, 0.5);
+  background: linear-gradient(var(--lime), rgba(130, 234, 14, 0.15));
+  box-shadow: 0 0 12px rgba(130, 234, 14, 0.5);
   transform-origin: top center;
 }
 .pb-tile {

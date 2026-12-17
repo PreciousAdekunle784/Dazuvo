@@ -462,7 +462,7 @@
   --ring: 0;
   position: relative;
   border-radius: 0.8em;
-  box-shadow: 0 0 0 calc(var(--ring) * 0.18em) var(--lime), 0 0 calc(var(--ring) * 2em) rgba(200, 245, 66, calc(var(--ring) * 0.4));
+  box-shadow: 0 0 0 calc(var(--ring) * 0.18em) var(--lime), 0 0 calc(var(--ring) * 2em) rgba(130, 234, 14, calc(var(--ring) * 0.4));
 }
 .cp__tile .ad {
   border-radius: 0.8em;
@@ -489,7 +489,7 @@
 }
 .ad--d {
   --ad-bg: linear-gradient(160deg, #1c2a30, #0c1417);
-  --ad-sun: radial-gradient(circle at 40% 40%, #c8f542, #5d7a10 70%);
+  --ad-sun: radial-gradient(circle at 40% 40%, #82ea0e, #3d7004 70%);
 }
 
 /* Video */
@@ -707,7 +707,7 @@
   flex: 1;
   border-radius: 0.3em;
   background:
-    repeating-linear-gradient(90deg, rgba(200, 245, 66, 0.55) 0 2px, transparent 2px 5px);
+    repeating-linear-gradient(90deg, rgba(130, 234, 14, 0.55) 0 2px, transparent 2px 5px);
   -webkit-mask: linear-gradient(180deg, transparent 20%, #000 20% 80%, transparent 80%);
   mask: radial-gradient(100% 60% at 50% 50%, #000 40%, transparent 41%), linear-gradient(#000, #000);
   opacity: 0.7;
@@ -928,7 +928,7 @@
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
   background: var(--lime);
-  box-shadow: 0 0 0 0.3em rgba(200, 245, 66, 0.3);
+  box-shadow: 0 0 0 0.3em rgba(130, 234, 14, 0.3);
 }
 .fp__tip {
   position: absolute;
@@ -996,7 +996,7 @@
 }
 .op__node.is-run {
   border-color: var(--lime);
-  box-shadow: 0 0 1.6em -0.3em rgba(200, 245, 66, 0.6);
+  box-shadow: 0 0 1.6em -0.3em rgba(130, 234, 14, 0.6);
 }
 .op__node.is-done {
   border-color: var(--lime-line);

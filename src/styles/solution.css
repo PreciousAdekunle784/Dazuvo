@@ -97,14 +97,14 @@
   border-color: rgba(255, 255, 255, 0.2);
 }
 .sol-card.is-linked .sol-card__inner {
-  border-color: rgba(200, 245, 66, 0.22);
+  border-color: rgba(130, 234, 14, 0.22);
 }
 .sol-card.is-active .sol-card__inner {
   transform: translateY(-14px) translateZ(40px);
   border-color: var(--lime-line);
   box-shadow:
     0 40px 70px -30px rgba(0, 0, 0, 0.9),
-    0 0 50px -12px rgba(200, 245, 66, 0.45),
+    0 0 50px -12px rgba(130, 234, 14, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .sol-card__top {
@@ -300,7 +300,7 @@
   border-radius: 999px;
   background: var(--ink-2);
   border: 1px solid var(--lime-line);
-  box-shadow: 0 0 40px -14px rgba(200, 245, 66, 0.45);
+  box-shadow: 0 0 40px -14px rgba(130, 234, 14, 0.45);
   font-size: 15px;
 }
 .sol-bus__label {
@@ -381,7 +381,7 @@
   transition: background-color var(--d-fast) var(--e-out);
 }
 .sol-handoff:hover {
-  background: rgba(200, 245, 66, 0.24);
+  background: rgba(130, 234, 14, 0.24);
 }
 .sol-note {
   margin-top: 1rem;

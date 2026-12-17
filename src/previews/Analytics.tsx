@@ -38,8 +38,8 @@ export function AnalyticsPreview() {
             <svg className="ui-chart anp__svg" viewBox="0 0 400 150" aria-hidden="true">
               <defs>
                 <linearGradient id="dz-area-an" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0" stopColor="#c8f542" stopOpacity="0.35" />
-                  <stop offset="1" stopColor="#c8f542" stopOpacity="0" />
+                  <stop offset="0" stopColor="#82ea0e" stopOpacity="0.35" />
+                  <stop offset="1" stopColor="#82ea0e" stopOpacity="0" />
                 </linearGradient>
               </defs>
               {[30, 70, 110].map((y) => (
@@ -51,7 +51,7 @@ export function AnalyticsPreview() {
               <path className="line" data-draw d="M4 124 C 50 120, 80 110, 120 108 S 200 96, 240 70 S 330 40, 396 26" />
               <g className="anp__note" data-note>
                 <line x1="240" x2="240" y1="70" y2="20" stroke="#8e959d" strokeDasharray="2 3" />
-                <circle cx="240" cy="70" r="4" fill="#c8f542" stroke="#111317" strokeWidth="2" />
+                <circle cx="240" cy="70" r="4" fill="#82ea0e" stroke="#111317" strokeWidth="2" />
               </g>
             </svg>
             <span className="anp__flag mono" data-note>

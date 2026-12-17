@@ -196,15 +196,15 @@ export function HeroScene() {
               <svg className="ui-chart perf__chart" viewBox="0 0 200 52" aria-hidden="true">
                 <defs>
                   <linearGradient id="dz-area" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0" stopColor="#c8f542" stopOpacity="0.45" />
-                    <stop offset="1" stopColor="#c8f542" stopOpacity="0" />
+                    <stop offset="0" stopColor="#82ea0e" stopOpacity="0.45" />
+                    <stop offset="1" stopColor="#82ea0e" stopOpacity="0" />
                   </linearGradient>
                 </defs>
                 <line className="grid" x1="0" x2="200" y1="51" y2="51" />
                 <line className="grid" x1="0" x2="200" y1="26" y2="26" strokeDasharray="2 4" />
                 <path className="area" d="M2 44 C 24 42, 36 38, 52 36 S 84 30, 100 31 S 132 22, 150 18 S 182 10, 198 8 L198 52 L2 52Z" />
                 <path className="line" data-spark d="M2 44 C 24 42, 36 38, 52 36 S 84 30, 100 31 S 132 22, 150 18 S 182 10, 198 8" />
-                <circle cx="198" cy="8" r="3.2" fill="#c8f542" stroke="#15181d" strokeWidth="2" data-spark-dot />
+                <circle cx="198" cy="8" r="3.2" fill="#82ea0e" stroke="#15181d" strokeWidth="2" data-spark-dot />
               </svg>
             </div>
           </div>

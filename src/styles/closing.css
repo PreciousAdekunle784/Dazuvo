@@ -165,7 +165,7 @@
 /* ───────────────────────── Difference / About ───────────────────────── */
 .difference {
   background:
-    radial-gradient(40% 50% at 10% 20%, rgba(200, 245, 66, 0.05), transparent 70%),
+    radial-gradient(40% 50% at 10% 20%, rgba(130, 234, 14, 0.05), transparent 70%),
     var(--ink);
 }
 .df-grid {
@@ -288,8 +288,8 @@
   bottom: -5%;
   height: 70%;
   background-image:
-    linear-gradient(rgba(200, 245, 66, 0.14) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(200, 245, 66, 0.14) 1px, transparent 1px);
+    linear-gradient(rgba(130, 234, 14, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(130, 234, 14, 0.14) 1px, transparent 1px);
   background-size: 72px 72px;
   transform: perspective(600px) rotateX(66deg);
   transform-origin: 50% 100%;
@@ -304,7 +304,7 @@
   aspect-ratio: 2.4;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(200, 245, 66, 0.22), rgba(200, 245, 66, 0.05) 60%, transparent);
+  background: radial-gradient(closest-side, rgba(130, 234, 14, 0.22), rgba(130, 234, 14, 0.05) 60%, transparent);
 }
 .fc-orbit {
   position: absolute;
@@ -428,7 +428,7 @@
   border: 1px solid var(--line-2);
   box-shadow:
     0 30px 80px -30px rgba(0, 0, 0, 0.9),
-    0 0 60px -30px rgba(200, 245, 66, 0.35);
+    0 0 60px -30px rgba(130, 234, 14, 0.35);
   text-align: left;
 }
 .wl__fields {

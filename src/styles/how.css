@@ -3,7 +3,7 @@
   --hw-p: 0;
   position: relative;
   background:
-    radial-gradient(50% 40% at 50% 55%, rgba(200, 245, 66, 0.07), transparent 70%),
+    radial-gradient(50% 40% at 50% 55%, rgba(130, 234, 14, 0.07), transparent 70%),
     var(--ink);
 }
 .how__intro {
@@ -302,7 +302,7 @@
   box-shadow:
     0 2em 3.5em -1em rgba(0, 0, 0, 0.85),
     0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 0 3em -1em rgba(200, 245, 66, 0.4);
+    0 0 3em -1em rgba(130, 234, 14, 0.4);
 }
 .hl--ad .ad {
   width: 100%;
@@ -352,7 +352,7 @@
 }
 .hw-rail__fill {
   background: var(--lime);
-  box-shadow: 0 0 10px rgba(200, 245, 66, 0.6);
+  box-shadow: 0 0 10px rgba(130, 234, 14, 0.6);
   transform-origin: left center;
   transform: scaleX(var(--hw-p));
 }

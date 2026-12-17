@@ -6,7 +6,7 @@ export function Footer() {
     <footer className="footer">
       <div className="wrap footer__inner">
         <div className="footer__brand">
-          <Logo />
+          <Logo className="logo--lg" />
           <p>An AI-powered marketing platform: research, strategy, creative, advertising, funnels and analytics in one connected system.</p>
         </div>
         <nav aria-label="Footer">

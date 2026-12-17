@@ -1,25 +1,19 @@
 import { brand } from '../config/brand';
 
 /**
- * Renders the official logo file when configured (unmodified, at its intrinsic
- * proportions). Until then, a plain typographic wordmark stands in.
+ * The official DAZUVO logo, rendered unmodified at its intrinsic proportions.
+ * `tone` picks the artwork for the background it sits on: "reversed" (white
+ * letterforms) on dark surfaces, "original" (black letterforms) on light ones.
  */
-export function Logo({ className = '' }: { className?: string }) {
-  if (brand.logoSrc) {
-    return (
-      <img
-        className={`logo logo--img ${className}`}
-        src={brand.logoSrc}
-        width={brand.logoWidth}
-        height={brand.logoHeight}
-        alt={brand.name}
-        decoding="async"
-      />
-    );
-  }
+export function Logo({ tone = 'reversed', className = '' }: { tone?: 'reversed' | 'original'; className?: string }) {
   return (
-    <span className={`logo logo--text ${className}`} aria-label={brand.name} role="img">
-      {brand.name}
-    </span>
+    <img
+      className={`logo ${className}`}
+      src={brand.logo[tone]}
+      width={brand.logo.width}
+      height={brand.logo.height}
+      alt={brand.name}
+      decoding="async"
+    />
   );
 }
