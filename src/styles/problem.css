@@ -1,0 +1,211 @@
+/* ───────────────────────── Problem ───────────────────────── */
+.problem {
+  position: relative;
+  background:
+    radial-gradient(60% 50% at 80% 40%, rgba(245, 185, 66, 0.045), transparent 70%),
+    var(--ink);
+}
+.pb-sticky-track {
+  position: relative;
+  height: 300vh;
+}
+.pb-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  display: flex;
+  align-items: center;
+  padding-top: var(--nav-h);
+  overflow: clip;
+}
+.pb-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: center;
+}
+.pb-copy {
+  display: grid;
+  gap: 1.5rem;
+  align-content: center;
+}
+.pb-copy .h2 {
+  font-size: clamp(2rem, 1.2rem + 2.4vw, 3.4rem);
+}
+.pb-pains {
+  display: grid;
+  gap: 0.1rem;
+  margin-top: 0.5rem;
+}
+.pb-pain {
+  --on: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.5rem 0;
+  font-size: clamp(0.98rem, 0.9rem + 0.25vw, 1.08rem);
+  color: color-mix(in srgb, var(--text) calc(var(--on) * 100%), var(--fog));
+  border-bottom: 1px solid var(--line);
+}
+.pb-pain__mark {
+  flex: none;
+  width: calc(6px + var(--on) * 12px);
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--warn) calc(var(--on) * 100%), var(--line-2));
+}
+.pb-resolve {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin-top: 0.5rem;
+  padding: 1rem 1.1rem;
+  border-radius: var(--r-md);
+  background: var(--lime-dim);
+  border: 1px solid var(--lime-line);
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.45;
+}
+.pb-resolve__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.45em;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 10px var(--lime);
+}
+
+.pb-stage {
+  container-type: inline-size;
+}
+.pb-scene {
+  position: relative;
+  font-size: calc(100cqw / 49);
+  width: 48em;
+  height: 45em;
+  margin-inline: auto;
+}
+.pb-tangle {
+  position: absolute;
+  inset: -4em;
+  width: calc(100% + 8em);
+  height: calc(100% + 8em);
+  overflow: visible;
+  opacity: 0;
+}
+.pb-tangle path {
+  fill: none;
+  stroke: rgba(245, 185, 66, 0.35);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 6;
+  vector-effect: non-scaling-stroke;
+}
+.pb-frame {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
+}
+.pb-spine {
+  position: absolute;
+  left: calc(24em - 1px);
+  top: 6em;
+  height: 35em;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(var(--lime), rgba(200, 245, 66, 0.15));
+  box-shadow: 0 0 12px rgba(200, 245, 66, 0.5);
+  transform-origin: top center;
+}
+.pb-tile {
+  --tile-glow: 1;
+  position: absolute;
+  width: 21em;
+  height: 8.2em;
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  padding: 1.2em 1.3em;
+  border-radius: 1em;
+  background: var(--ink-3);
+  border: 1px solid color-mix(in srgb, var(--lime-line) calc(var(--tile-glow) * 100%), var(--line-2));
+  box-shadow: 0 1.4em 2.6em -1.2em rgba(0, 0, 0, 0.8);
+  will-change: transform;
+}
+.pb-tile__ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3em;
+  height: 3em;
+  border-radius: 0.8em;
+  background: var(--ink-4);
+  color: var(--mist);
+}
+.pb-tile__ico svg {
+  width: 1.5em;
+  height: 1.5em;
+}
+.pb-tile__faces {
+  display: grid;
+  min-width: 0;
+}
+.pb-tile__before,
+.pb-tile__after {
+  grid-area: 1 / 1;
+  display: grid;
+  gap: 0.4em;
+  min-width: 0;
+}
+.pb-tile__before {
+  opacity: 0;
+}
+.pb-tile__name {
+  font-size: 1.12em;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pb-tile__before .pb-tile__name {
+  font-family: var(--f-mono);
+  font-weight: 500;
+  font-size: 0.98em;
+}
+.pb-tile__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 0.86em;
+  color: var(--mist);
+  white-space: nowrap;
+}
+.pb-tile__ok {
+  display: grid;
+  place-items: center;
+  width: 1.2em;
+  height: 1.2em;
+  border-radius: 50%;
+  background: var(--lime);
+  color: var(--ink);
+}
+.pb-tile__ok svg {
+  width: 0.75em;
+  height: 0.75em;
+}
+
+@media (max-width: 959px) {
+  .pb-sticky-track {
+    height: auto;
+  }
+  .pb-sticky {
+    position: relative;
+    height: auto;
+    padding-block: var(--section);
+  }
+  .pb-grid {
+    grid-template-columns: 1fr;
+  }
+}
