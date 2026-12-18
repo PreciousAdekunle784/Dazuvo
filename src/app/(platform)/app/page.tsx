@@ -42,14 +42,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   if (projectCount === 0) steps.push({ title: 'Plan your first project', detail: 'Projects hold the work, files and owners for a piece of marketing.', href: '/app/projects?new=1', cta: 'Create project' });
   if (memberCount === 1 && canManageWorkspace(role)) steps.push({ title: 'Invite your team', detail: 'Everyone in the workspace shares the same Business Brain.', href: '/app/team?invite=1', cta: 'Invite' });
 
-  const hour = new Date().getUTCHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  // No time-of-day greeting: the server doesn't know the reader's time zone.
+  const greeting = sp.welcome ? 'Welcome' : 'Welcome back';
 
   return (
     <div className="overview">
       <header className="overview__head">
         <p className="eyebrow">
-          {workspace.name} · {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+          {workspace.name} · Overview
         </p>
         <h1 className="display-1">
           {greeting}, {firstName(profile.full_name)}.
