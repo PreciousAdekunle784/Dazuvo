@@ -15,7 +15,7 @@ export default async function AdminUser({ params, searchParams }: { params: Prom
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { supabase, profile: me } = await requireAdmin();
   const [{ data: u }, { data: memberships }, { data: events }] = await Promise.all([
-    supabase.from('profiles').select('*, invitation:invitations(id, label, token_hint)').eq('id', id).maybeSingle(),
+    supabase.from('profiles').select('*, invitation:invitations!profiles_invitation_fk(id, label, token_hint)').eq('id', id).maybeSingle(),
     supabase.from('workspace_members').select('role, created_at, workspace:workspaces(id, name)').eq('user_id', id).order('created_at'),
     supabase.from('audit_logs').select('id, action, created_at, metadata, actor:profiles(full_name, email)').eq('scope', 'platform').eq('target_id', id).order('created_at', { ascending: false }).limit(30),
   ]);

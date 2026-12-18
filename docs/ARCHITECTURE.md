@@ -86,22 +86,32 @@ Every file under `src/server` starts with `import 'server-only'`, so importing i
 Authorization is enforced in three layers. Each layer stands on its own.
 
 1. **Database (authoritative).** Every table has RLS enabled. Policies call `SECURITY DEFINER` helpers: `is_active_user()`, `is_workspace_member(ws)`, `has_workspace_role(ws, roles)` and `is_platform_admin()`. A user who is not `active` (pending verification, waitlisted or suspended) can read their own profile and nothing else. Privileged columns (`account_status`, `platform_role`) cannot be updated by the `authenticated` role: column privileges are revoked and only admin functions change them.
-2. **Server (guards).** Server Components and Server Actions call `requireUser()`, `requireActiveUser()`, `requireWorkspace(role?)` or `requireAdmin()` from `src/server/auth`. Each guard verifies the session with Supabase Auth (`getUser`, a round trip to the auth server), never with cookie contents alone. Client-supplied IDs are treated as untrusted input and re-checked against membership.
-3. **Proxy (optimistic).** `src/proxy.ts` refreshes the session cookie and redirects signed-out visitors away from `/app`, `/onboarding` and `/admin`. It is a convenience layer only; it is not relied on for authorization.
+2. **Server (guards).** Server Components and Server Actions call `requireUser()`, `requireActiveUser()`, `requireWorkspace()` (plus `canManageWorkspace(role)`) or `requireAdmin()` from `src/server/auth/session.ts`. `requireAdmin()` answers 404 to everyone else, so the console's existence isn't revealed. Each guard verifies the session with Supabase Auth (`getUser`, a round trip to the auth server), never with cookie contents alone. Client-supplied IDs are treated as untrusted input and re-checked against membership.
+3. **Proxy (optimistic).** `src/proxy.ts` refreshes the session cookie and redirects signed-out visitors away from `/app`, `/onboarding`, `/admin` and `/join` (adding `expired=1` when a stale session cookie was present). It is a convenience layer only; it is not relied on for authorization.
 
-The service-role key is used in exactly two places: admin user actions that must call the Auth admin API (banning on suspension) and the admin provisioning script. Neither reaches the browser.
+The secret (service-role) key bypasses RLS, so its use is kept to four narrow, server-only tasks:
+
+- rate limiting (`consume_rate_limit`, which only the service role may call);
+- mirroring a suspension in Supabase Auth (a ban), so existing sessions can't refresh;
+- stamping that the one-time waitlist email was sent (`profiles.waitlist_notified_at` isn't user-writable);
+- the admin provisioning script (`grant_platform_admin`, service role only).
+
+None of these reaches the browser, and every admin decision itself runs through the admin's own RLS-bound session and `is_platform_admin()` checks in the database.
+
+**Audit log.** `audit_logs` is written only by triggers and `SECURITY DEFINER` functions; no role can insert, update or delete through the API. Workspace changes (Business Brain, projects, files, membership) are logged with a 15-minute fold-up of repeated edits, and members see them as the Overview activity feed. Platform events (registrations, automatic access decisions, admin status changes, waitlist releases, policy and invitation changes, admin grants) are visible only to platform admins.
 
 ## 4. Registration policy
 
 Registration mode lives in `registration_settings`, a single database row that admins edit from `/admin/registration`, so changing it needs no deploy. It is enforced **inside Postgres**, by triggers on `auth.users`, so it cannot be bypassed by calling the Auth API directly:
 
-- **On sign-up** (`before insert on auth.users`): rejects the sign-up when registration is disabled. In invite-only mode, it also rejects sign-ups without a valid invitation token. It creates the profile as `pending_verification` and redeems the invitation atomically (`use_count < max_uses`).
+- **On sign-up** (`before insert on auth.users`): calls `registration_refusal(email, token)` and rejects the sign-up with its reason: registration paused, invitation required or invalid (invite-only), or, in Controlled Early Access with the waitlist turned off, a domain not on the list or capacity reached. It then redeems the invitation atomically (`use_count < max_uses`, row-locked), and the profile is created as `pending_verification`. The registration form calls the same function first, so people see the real reason instead of a generic error.
+- **Team invitations** count as an invitation: someone with a pending invitation to an existing workspace can register in any mode (while registration isn't paused) and gets access on verification.
 - **On email verification** (`email_confirmed_at` goes from null to set): decides the account status.
   - Open: `active`.
   - Invite-only: `active`, because the invitation was checked at sign-up.
   - Controlled Early Access: `active` when the account is eligible and under capacity; otherwise `waitlisted` (when automatic waitlisting is on). An account is eligible when it holds a valid invitation, or, if an approved-domain list is set, when its email is on an approved domain.
 
-No mode requires manual approval. Admins can release waitlisted accounts in bulk (oldest first, or by cohort).
+No mode requires manual approval. Admins can release waitlisted accounts in bulk (oldest first, or by cohort), grant access to one person, suspend and reactivate. Verification is never skipped: an unverified account can't be activated or waitlisted, even by an admin. These rules are covered by `supabase/tests/database/02_registration.test.sql`.
 
 ## 5. Business Brain
 
@@ -121,6 +131,6 @@ It is not a single JSON blob. `src/server/context/getBusinessContext(workspaceId
 ## 6. Extension points for later phases
 
 - **Plans and entitlements:** `workspaces.plan` exists, but no billing is built. Authentication never reads it.
-- **AI providers:** implement `AiProvider` in `src/server/ai` and register it in `registry.ts`; select it with `AI_PROVIDER`.
-- **Modules:** each module page reads from `src/features/workspace/modules.ts`, which records whether it is available or planned.
+- **AI providers:** implement `AiProvider` in `src/server/ai/provider.ts`, add it to the registry there, and select it with `AI_PROVIDER`. Until then `getAiProvider()` returns a provider that reports "not configured", and the command palette says so instead of answering.
+- **Modules:** `src/features/workspace/modules.ts` records each module's status, purpose and the Business Brain sections it will read. Planned modules render one foundation page (`app/[module]`) that says they aren't available, shows live completeness of their inputs, and links to projects filed under that area. Building a module means adding a real route for it, which takes precedence over the foundation page.
 - **Notifications:** `src/server/email/notify.ts` is the single entry point. Later channels (in-app, digest) plug in behind it.

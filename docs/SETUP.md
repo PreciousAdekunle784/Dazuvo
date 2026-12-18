@@ -1,0 +1,194 @@
+# DAZUVO — setup and deployment
+
+This is what has to exist outside the code for DAZUVO to run. Locally,
+everything is provided by the Supabase stack in Docker. Production needs a
+Supabase project, SMTP, and environment variables in Vercel. None of this is
+done yet for production.
+
+## 1. Environments
+
+Use one Supabase project per environment. Never point a preview deployment or
+your laptop at the production database.
+
+| Environment | App | Database / Auth / Storage | Email |
+| --- | --- | --- | --- |
+| Local | `npm run dev` on localhost:3000 | Local stack (`npm run db:start`) | Mailpit (http://127.0.0.1:54324) catches everything |
+| Preview | Vercel preview deployments | A separate "staging" Supabase project | Real SMTP, or a sandbox SMTP inbox |
+| Production | Vercel production (`main`) | The production Supabase project | Real SMTP on your domain |
+
+## 2. Environment variables
+
+Defined in `.env.example`. Locally they go in `.env.local` (gitignored). On
+Vercel: Project → Settings → Environment Variables, with **different values for
+Production and Preview**.
+
+| Variable | Secret? | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | No | Absolute URL of the deployment, e.g. `https://dazuvo.com`. Used in email links and Auth redirects. |
+| `NEXT_PUBLIC_SUPABASE_URL` | No | Supabase project URL. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | No | Publishable (anon) key. Safe in the browser: RLS decides what it can do. |
+| `SUPABASE_SECRET_KEY` | **Yes** | Secret (service-role) key. Server only. Used for rate limits, mirroring suspensions in Auth, notification bookkeeping and `admin:grant`. Without it, suspensions still block the app but existing Auth sessions aren't revoked, and rate limits fall back to per-instance memory. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | **Yes** (password) | App email: waitlist, access granted, invitations, duplicate sign-up and suspension notices. |
+| `EMAIL_FROM` | No | Sender, e.g. `DAZUVO <no-reply@dazuvo.com>`. Must be allowed by your SMTP provider. |
+| `AI_PROVIDER` | No | Leave empty. No AI provider is connected in Phase One. |
+| `DAZUVO_DISABLE_RATE_LIMIT` | No | `true` disables app rate limits for local tests. Ignored when `NODE_ENV=production`. Never set it on Vercel. |
+
+Never prefix a secret with `NEXT_PUBLIC_`: anything with that prefix is sent to browsers.
+
+## 3. Supabase project
+
+1. Create a project at supabase.com (one per environment).
+2. Apply the schema from this repository:
+
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <project-ref>
+   npx supabase db push          # applies supabase/migrations in order
+   ```
+
+   Migrations are plain SQL, applied in filename order, and recorded by the CLI so
+   each runs once. To change the schema later, add a new file in
+   `supabase/migrations/` (never edit one that has been applied to production),
+   test it with `npm run db:reset && npm run db:test`, then `db push`.
+
+3. Copy the project URL, publishable key and secret key (Project Settings → API
+   Keys) into the environment variables above.
+
+The migrations create: all tables with row-level security, the registration
+triggers on `auth.users`, the private `workspace-files` storage bucket (25 MB
+limit, type allowlist) with its policies, the audit log and the admin functions.
+
+## 4. Auth configuration
+
+The local values live in `supabase/config.jsonc`. For a hosted project, set them
+in the dashboard (Authentication), or review and push them with
+`npx supabase config diff` then `npx supabase config push`. **Before pushing,
+change `site_url` and `additional_redirect_urls` to the hosted values**, because
+the file holds localhost.
+
+| Setting | Value |
+| --- | --- |
+| Site URL | `https://<your-domain>` (same as `NEXT_PUBLIC_SITE_URL`) |
+| Redirect URLs | `https://<your-domain>/**`. For previews, also the preview domain pattern, e.g. `https://*-<team>.vercel.app/**`, on the staging project only. |
+| Email sign-ups | Enabled |
+| Confirm email | **On** (accounts stay "pending verification" until confirmed) |
+| Secure email change | On (both addresses confirm) |
+| Minimum password length | 10 |
+| Password requirements | Lower- and upper-case letters and digits |
+| Email OTP / link expiry | 3600 seconds (the emails say links last 1 hour) |
+| Password changed notification | On |
+| Rate limits → emails sent per hour | Raise from the default once custom SMTP is set (e.g. 100+) |
+
+### Email templates
+
+Supabase Auth sends verification, password reset and email-change messages
+itself. Paste the branded templates from `supabase/templates/` into
+Authentication → Email Templates, with these subjects:
+
+| Template | File | Subject |
+| --- | --- | --- |
+| Confirm signup | `confirmation.html` | Confirm your email for DAZUVO |
+| Reset password | `recovery.html` | Reset your DAZUVO password |
+| Change email address | `email_change.html` | Confirm your new email for DAZUVO |
+| Password changed (notification) | `password_changed_notification.html` | Your DAZUVO password was changed |
+
+The templates link to `/auth/confirm?token_hash=…`. That page asks the person to
+press a button before the link is used, so email security scanners that open
+links can't spend them. Keep the links in this form; the default Supabase
+templates (`{{ .ConfirmationURL }}`) also work, via `/auth/callback`, but are
+vulnerable to scanners.
+
+The templates load the logo from `{{ .SiteURL }}/brand/dazuvo-logo.png`, so the
+Site URL must be the public site.
+
+### SMTP for Auth
+
+Supabase's built-in email sender is for testing only (a few messages per hour,
+to team members only). For real users set Authentication → SMTP Settings to your
+provider (Postmark, Resend, SES, Mailgun…), using the same sender as `EMAIL_FROM`.
+Set SPF, DKIM and DMARC for the sending domain with your provider.
+
+## 5. App email
+
+The app sends its own messages (waitlist confirmation, access granted, platform
+and team invitations, duplicate sign-up notice, suspension and reactivation)
+through `SMTP_*`. Use the same provider and sender as Auth.
+
+If SMTP isn't configured, **nothing is pretended**: the admin console shows a
+warning, invitation screens give you the link to copy and send yourself, and
+waitlist releases say that no emails went out. People still get access; they
+just aren't told by email.
+
+## 6. Storage
+
+Nothing to configure beyond the migrations. Files are stored in the private
+`workspace-files` bucket at `{workspace}/{kind}/{asset}/{file}`. Uploads use
+short-lived signed upload URLs to paths the server registered first; downloads
+use signed URLs valid for 2 minutes. There are no public URLs. Storage policies
+let only members of a workspace read, upload to registered paths, or delete in
+that workspace's folder. Size (25 MB) and type are checked in the browser, in
+the server action, by the bucket, and again when the upload is confirmed.
+
+## 7. The first platform admin
+
+Admin rights can't be granted from the app. After the person has registered and
+confirmed their email:
+
+```bash
+# with NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY for the target project in the environment
+npm run admin:grant -- founder@company.com
+npm run admin:grant -- someone@company.com --revoke
+```
+
+The script calls a database function that only the secret key can run, records
+the change in the audit log, and never prints the key. Run it from a trusted
+machine, not from CI logs. Admins then manage everything else at `/admin`:
+accounts, registration mode and rules, waitlist releases, invitation links,
+workspaces and the audit log.
+
+## 8. Vercel
+
+The project is already connected (`vercel.json` sets the Next.js framework and
+build command).
+
+1. Set the environment variables for **Production** and **Preview** separately.
+2. Make sure the production Supabase project has the Site URL and redirect URLs
+   for your production domain.
+3. Deploy. Check: `/` loads, `/register` shows the form, a test sign-up receives
+   the confirmation email, and `/admin` returns 404 for a non-admin.
+
+Without the Supabase variables, the landing page still renders but every
+product page fails. That's why this work has not been merged to `main`.
+
+## 9. Registration policy at launch
+
+The default after migrating is **Controlled Early Access** with no capacity
+limit, no domain list and the waitlist on, meaning every verified sign-up gets
+in. Decide before launch, in `/admin/registration`:
+
+- a capacity (active accounts, admins excluded) if you want a ceiling;
+- approved domains if early access is for specific organisations;
+- whether people who don't qualify are waitlisted or turned away;
+- a default cohort, so you can release the waitlist in waves.
+
+Invitation links always bypass capacity and domain rules (and are required in
+Invite-only mode). Pausing registration stops all sign-ups, including invitations.
+
+## 10. Legal pages
+
+`/terms` and `/privacy` are marked as drafts and must be replaced with reviewed
+text before launch. When the terms change, bump `TERMS_VERSION` in
+`src/lib/validation.ts`; each profile records the version accepted at sign-up.
+
+## 11. Local development details
+
+- `npm run db:start` needs Docker. Ports: API 54321, Postgres 54322, Mailpit
+  54324 (web) / 54325 (SMTP).
+- `.env.local` for local work: the URL and keys printed by `db:start`,
+  `SMTP_HOST=127.0.0.1`, `SMTP_PORT=54325`, no user or password.
+- `npm run db:reset` wipes local data and reapplies migrations. Then run
+  `bash scripts/db-types.sh` if the schema changed.
+- `npm run db:test` runs the pgTAP suite in `supabase/tests/database`.
+- `npm run test:e2e` runs Playwright against localhost:3000. The tests refuse to
+  run against anything but a local Supabase URL, and they change the registration
+  settings (restoring the defaults when done).

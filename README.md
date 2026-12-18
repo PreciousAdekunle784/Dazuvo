@@ -1,81 +1,96 @@
-# DAZUVO — website
+# DAZUVO
 
-Marketing site for DAZUVO, the AI marketing and business operating platform.
+The DAZUVO marketing site and the Phase One product: accounts, registration
+policy, onboarding, the Business Brain, the workspace dashboard, projects,
+files, teams and the platform admin console.
 
-Vite + React 19 + TypeScript, with GSAP + ScrollTrigger for motion. The page is
-prerendered at build time, so the full page is in the HTML before any JavaScript
-runs. The site has no illustrations, mock interfaces or sample data: it is
-built from typography, layout and motion.
+- **Next.js 16** (App Router, TypeScript) on Vercel
+- **Supabase**: Postgres with row-level security, Auth, private Storage
+- **Plain CSS design system** (`src/ui/styles`), no UI framework
+- **Tests**: 63 database tests (pgTAP) + 33 browser tests (Playwright)
 
-## Scripts
+> **Status:** works end to end against a local Supabase stack. Production needs
+> a Supabase project, environment variables and SMTP. See
+> [docs/SETUP.md](docs/SETUP.md). Don't deploy `main` until those are in place:
+> the product pages need them, and the landing page is unaffected either way.
+
+## Quick start (local)
+
+Requirements: Node 20.19+, Docker (for the local Supabase stack).
 
 ```bash
 npm install
-npm run dev        # local dev server
-npm run build      # typecheck → client build → SSR build → prerender into dist/client
-npm run preview    # serve the production build from dist/client
-npm run typecheck
+cp .env.example .env.local      # then fill in the local keys printed by db:start
+npm run db:start                # Postgres, Auth, Storage and a mail catcher in Docker
+npm run db:reset                # apply migrations to a clean database
+npm run dev                     # http://localhost:3000
 ```
 
-Deploy the contents of `dist/client/` to any static host.
+`npm run db:start` prints the local publishable and secret keys; put them in
+`.env.local`. Every email the app or Supabase Auth sends locally lands in
+Mailpit at http://127.0.0.1:54324.
 
-**Vercel:** `vercel.json` already sets the build command and the output directory (`dist/client`),
-so importing the repo works with no dashboard changes. If `SITE_URL` isn't set, the build uses the
-project's Vercel production domain for canonical and Open Graph URLs.
+Make yourself a platform admin after registering:
 
-## Things to configure before launch
+```bash
+npm run admin:grant -- you@company.com
+```
 
-| What | Where | Current state |
-| --- | --- | --- |
-| **Official logo** | `public/brand/`, paths in `src/config/brand.ts` | In place. Taken from the supplied PNG with only the white background removed. A reversed version (white letterforms, same green) is used on the dark site. Replace with SVG masters when available. |
-| **Favicon / app icon** | `public/favicon.png`, `apple-touch-icon.png`, `icon-512.png` | The D mark (reversed) on the site's near-black. |
-| **Capability status** | `status` field per capability in `src/config/capabilities.ts` (`early-access`, `in-development`, `roadmap`) | **Placeholder values.** Set each one to the real status before launch. Badges and the legend update automatically. |
-| **Waitlist endpoint** | `VITE_WAITLIST_ENDPOINT` env var at build time (see `.env.example`) | Not set. The form validates input but tells visitors it is a preview and that nothing is stored. Once set, it `POST`s `{"email": "...", "role": "..."}` as JSON and expects a 2xx response. |
-| **Site URL** | `SITE_URL` env var at build time | Defaults to the Vercel production domain on Vercel, otherwise `https://dazuvo.com`. It is used for the canonical, Open Graph and JSON-LD URLs. |
-| **Social image** | `public/og.png` (1200×630) | Rendered from the hero, logo included. |
+## Scripts
 
-## Structure
+| Script | What it does |
+| --- | --- |
+| `npm run dev` / `build` / `start` | Next.js dev server, production build, production server |
+| `npm run typecheck` | TypeScript, no emit |
+| `npm run db:start` / `db:stop` | Start or stop the local Supabase stack |
+| `npm run db:reset` | Recreate the local database from `supabase/migrations` |
+| `npm run db:test` | Database tests: RLS, privilege escalation, registration policy |
+| `npm run test:e2e` | Browser tests against the local stack and Mailpit |
+| `npm run admin:grant -- <email> [--revoke]` | Grant or remove platform admin (needs the secret key) |
+| `bash scripts/db-types.sh` | Regenerate `src/lib/database.types.ts` from the local database |
+
+Run the browser tests with rate limits off: `DAZUVO_DISABLE_RATE_LIMIT=true npm run dev`
+(Playwright starts it that way if no server is running). The flag is ignored in production.
+
+## Where things are
 
 ```
 src/
-  config/      brand, navigation, capability content + status
-  motion/      gsap.ts (eases, durations, media queries), reveal.ts (shared motion
-               primitives), useSectionMotion.ts (standard heading entrance + section hook)
-  components/  Nav, Logo, WaitlistForm, Footer, Icons
-  sections/    one file per page section (Hero … FinalCta)
-  styles/      base.css (tokens, type, controls), nav.css, sections.css, form.css
-scripts/prerender.mjs   injects SSR markup, font preloads and SITE_URL into index.html
+  app/
+    (marketing)/       landing page (own root layout, motion, SEO)
+    (platform)/        product (own root layout, noindex)
+      (auth)/          register, login, verify, forgot/reset password, confirm, invite, waitlist, suspended
+      onboarding/      five-step setup
+      app/             workspace: overview, Business Brain, modules, projects, assets, team, settings
+      admin/           platform admin console
+      join/[token]     accept a team invitation
+    api/workspaces/[id]/context   structured Business Brain context (JSON)
+    auth/              callback and sign-out route handlers
+  features/            UI + server actions per feature (auth, onboarding, brain, projects, …)
+  server/              server-only code: Supabase clients, session guards, email, rate limits, AI interface
+  lib/                 shared validation, formatting, completeness scoring, generated DB types
+  ui/                  design system components and CSS
+  marketing/           landing page sections, motion and config
+  proxy.ts             session refresh and signed-out redirects
+supabase/
+  migrations/          schema, RLS, triggers, storage policies, audit, admin functions
+  templates/           branded Auth emails
+  tests/database/      pgTAP tests
+tests/e2e/             Playwright tests
+docs/
+  ARCHITECTURE.md      audit, decisions, security model, registration policy, Business Brain
+  SETUP.md             environments, Supabase, email, storage, admin, deployment
 ```
 
-## Brand colour
+## Landing page
 
-The accent `--lime` in `src/styles/base.css` is `#82EA0E`, sampled from the logo's arrow, so the
-interface and the logo share one green. Text on the accent is always near-black (12.9:1 contrast).
+The landing page is unchanged in content and motion from the previous phase,
+now served by Next.js. Its sign-up calls to action lead to `/register`.
 
-## Motion system
-
-The motion language is translated from the supplied Dribbble reference (Outcrowd's
-"Chat & Pay" motion piece), measured frame by frame: every transition there has a fast
-attack and a long settle, then a hold, with no overshoot, bounce or spin. In code that is
-`expo.out` over about 1.1s (`src/motion/gsap.ts`). The primitives in `src/motion/reveal.ts`
-each map to something the reference does:
-
-| Primitive | In the reference | Where it is used |
-| --- | --- | --- |
-| `statement` | Headline lines sharpen out of a blur while rising; the accent phrase lands a beat late | Every section heading |
-| hero pull-back | The opening scene settles from slightly close to rest | Hero entrance |
-| scene recede | The outgoing scene dims and shrinks as the next one arrives | Hero, on scroll |
-| `panel` | An inset rounded panel expands to fill the frame | Capabilities, Audiences, final call to action (desktop) |
-| card fan | Cards sweep in from depth in perspective | Platform modules (desktop) |
-| single-word beats | One word per scene, swapped with a timed hand-off | How It Works (desktop) |
-| `count` | Numbers roll quickly to their value and decelerate | About figures |
-| `rule` / `mask` / `rise` | Supporting elements follow the statement in sequence | Lists and rows |
-
-- Everything runs inside `gsap.matchMedia`, so it reverts cleanly and never runs under
-  `prefers-reduced-motion: reduce`. Every section is fully composed without JavaScript or motion.
-- Desktop-only effects (card fan, panels, pinned How It Works, scattered problem lines) fall
-  back to simpler reveals on mobile. Whether the pinned stage exists is decided in CSS before
-  first paint (the `dz-anim` class in `index.html`), so nothing shifts on load.
-- No scroll hijacking: scroll position drives the scrubbed effects; nothing takes over the wheel.
-- The site contains no testimonials, customer logos, user counts, performance statistics or
-  sample product data.
+- Accent colour `#82EA0E`, sampled from the logo.
+- Motion is translated from the supplied reference: fast attack, long settle,
+  no overshoot (`src/marketing/motion`). It never runs under
+  `prefers-reduced-motion`, and every section is complete without it.
+- Capability statuses live in `src/marketing/config/capabilities.ts`. **Check them
+  before launch**: they are content decisions, not facts the code can know.
+- No testimonials, customer logos, user counts or sample data.
