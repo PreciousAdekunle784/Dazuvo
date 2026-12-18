@@ -103,7 +103,7 @@ test('rename, save, archive, search and delete a conversation', async ({ page })
   await expect(replies(page).last()).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
 
   // Rename in place.
-  await page.getByRole('button', { name: 'Ideas for a loyalty card' }).click();
+  await page.getByRole('button', { name: 'Ideas for a loyalty card', exact: true }).click();
   const name = page.getByRole('textbox', { name: 'Conversation name' });
   await name.fill('Loyalty programme');
   await name.press('Enter');
@@ -141,6 +141,38 @@ test('rename, save, archive, search and delete a conversation', async ({ page })
   await expect(page.getByRole('main').getByRole('link', { name: /Loyalty programme/ })).toHaveCount(0);
   const { data } = await service.from('messages').select('id').eq('conversation_id', id);
   expect(data).toEqual([]);
+});
+
+test('a conversation can be deleted from the sidebar, open or not', async ({ page }) => {
+  await userWithWorkspace(page, 'sidedel', 'Side Delete Co');
+  await send(page, 'First chat');
+  const first = await conversationId(page);
+  await expect(replies(page).last()).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
+  await page.getByRole('link', { name: 'New conversation' }).click();
+  await send(page, 'Second chat');
+  await expect(page).not.toHaveURL(new RegExp(first));
+  const second = await conversationId(page);
+  await expect(replies(page).last()).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
+  const sidebar = page.getByRole('complementary', { name: 'Navigation' });
+
+  // Cancelling keeps it.
+  page.once('dialog', (d) => d.dismiss());
+  await sidebar.getByRole('button', { name: 'Delete conversation “First chat”' }).click();
+  await expect(sidebar.getByRole('link', { name: 'First chat' })).toBeVisible();
+
+  // Another conversation: it leaves the list and this one stays open.
+  page.once('dialog', (d) => d.accept());
+  await sidebar.getByRole('button', { name: 'Delete conversation “First chat”' }).click();
+  await expect(sidebar.getByRole('link', { name: 'First chat' })).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(second));
+  expect((await service.from('messages').select('id').eq('conversation_id', first)).data).toEqual([]);
+
+  // The open one: back to a new conversation.
+  page.once('dialog', (d) => d.accept());
+  await sidebar.getByRole('button', { name: 'Delete conversation “Second chat”' }).click();
+  await expect(page).toHaveURL(/\/app\?deleted=1/);
+  await expect(sidebar.getByRole('link', { name: 'Second chat' })).toHaveCount(0);
+  expect((await service.from('conversations').select('id').eq('id', second)).data).toEqual([]);
 });
 
 test('research mode shows sources and is listed under Research', async ({ page }) => {

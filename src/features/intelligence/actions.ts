@@ -165,6 +165,16 @@ export async function deleteConversationAction(formData: FormData) {
   redirect(back.startsWith('/app/intelligence') || back.startsWith('/app/research') ? `${back}${back.includes('?') ? '&' : '?'}deleted=1` : '/app?deleted=1');
 }
 
+/** Deletes one of the caller's conversations from a list (the sidebar), without leaving the page. */
+export async function removeConversationAction(id: string): Promise<SimpleResult> {
+  const ctx = await ownConversation(String(id ?? ''));
+  if (!ctx) return { ok: false, message: 'That conversation wasn’t found.' };
+  const { error } = await ctx.supabase.from('conversations').delete().eq('id', id);
+  if (error) return { ok: false, message: 'The conversation couldn’t be deleted. Try again.' };
+  revalidatePath('/app', 'layout');
+  return { ok: true };
+}
+
 export async function searchConversationsAction(query: string): Promise<ConversationSummary[]> {
   const { supabase, workspace } = await requireWorkspace();
   return searchConversations(supabase, workspace.id, String(query ?? ''));

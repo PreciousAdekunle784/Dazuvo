@@ -1,13 +1,14 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { NAV } from './modules';
 import { NAV_ICONS } from './icons';
 import { switchWorkspaceAction } from './actions';
+import { removeConversationAction } from '@/features/intelligence/actions';
 import { CommandPalette } from '@/features/command/CommandPalette';
 import { NOT_CONNECTED, type AiCatalog } from '@/lib/ai';
-import { IconChat, IconCheck, IconChevron, IconClose, IconCompose, IconMenu, IconPlus, IconSearch, IconSidebar } from '@/ui/Icons';
+import { IconChat, IconCheck, IconChevron, IconClose, IconCompose, IconMenu, IconPlus, IconSearch, IconSidebar, IconTrash } from '@/ui/Icons';
 
 export type ShellUser = { name: string; email: string; isAdmin: boolean };
 export type ShellWorkspace = { id: string; name: string; role: string };
@@ -23,6 +24,36 @@ export const usePalette = () => ({ open: useContext(Ctx).openPalette });
 function initials(name: string, email: string) {
   const parts = (name.trim() || email).split(/[\s@.]+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?';
+}
+
+/** A conversation in the sidebar, with a delete button that shows on hover and keyboard focus. */
+function RecentItem({ conversation: c, current }: { conversation: ShellConversation; current: boolean }) {
+  const router = useRouter();
+  const [deleting, setDeleting] = useState(false);
+  async function remove() {
+    if (!window.confirm(`Delete “${c.title}” and all its messages? This can’t be undone.`)) return;
+    setDeleting(true);
+    const r = await removeConversationAction(c.id);
+    if (!r.ok) {
+      setDeleting(false);
+      window.alert(r.message);
+      return;
+    }
+    // Deleting the open conversation leaves it for a new one; otherwise the list just updates.
+    if (current) router.push('/app?deleted=1');
+    else router.refresh();
+  }
+  return (
+    <li className="dz-recent__row" data-deleting={deleting ? '' : undefined}>
+      <a className="dz-recent__item" href={`/app/c/${c.id}`} aria-current={current ? 'page' : undefined}>
+        <span className="dz-ellipsis">{c.title}</span>
+        {c.mode === 'research' && <span className="dz-tag">Research</span>}
+      </a>
+      <button type="button" className="dz-recent__delete" onClick={() => void remove()} disabled={deleting} aria-label={`Delete conversation “${c.title}”`} title="Delete">
+        <IconTrash />
+      </button>
+    </li>
+  );
 }
 
 function isActive(path: string, href: string) {
@@ -182,12 +213,7 @@ function Sidebar({
             </h2>
             <ul role="list">
               {recent.map((c) => (
-                <li key={c.id}>
-                  <a className="dz-recent__item" href={`/app/c/${c.id}`} aria-current={path === `/app/c/${c.id}` ? 'page' : undefined}>
-                    <span className="dz-ellipsis">{c.title}</span>
-                    {c.mode === 'research' && <span className="dz-tag">Research</span>}
-                  </a>
-                </li>
+                <RecentItem key={c.id} conversation={c} current={path === `/app/c/${c.id}`} />
               ))}
             </ul>
           </section>

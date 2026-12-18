@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useShell } from '@/features/workspace/Shell';
-import { IconCopy, IconDocument, IconExpand, IconPanelRight, IconRetry } from '@/ui/Icons';
+import { IconCheck, IconCopy, IconDocument, IconExpand, IconPanelRight, IconRetry } from '@/ui/Icons';
 import { formatBytes } from '@/lib/files';
 import { Composer } from './Composer';
 import { ContextPanel } from './ContextPanel';
@@ -233,38 +233,35 @@ export function ConversationView({ conversation, context, projects }: Props) {
             {messages.map((m) =>
               m.role === 'user' ? (
                 <article key={m.id} className="dz-turn dz-turn--you" aria-label="Your message">
-                  <p className="dz-turn__label">
-                    You <span>· {time(m.createdAt)}</span>
+                  {m.attachments.length > 0 && (
+                    <ul className="dz-attachments dz-attachments--sent" aria-label="Attached files">
+                      {m.attachments.map((a) => (
+                        <li key={a.id} className="dz-attachment" data-state="ready">
+                          <IconDocument className="dz-attachment__icon" />
+                          <span className="dz-attachment__text">
+                            <span className="dz-ellipsis dz-attachment__name">{a.name}</span>
+                            <span className="dz-attachment__meta">{formatBytes(a.size)}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="dz-bubble" title={`Sent at ${time(m.createdAt)}`}>
+                    {m.content}
                   </p>
-                  <div className="dz-turn__body">
-                    <p className={`dz-prompt ${m.content.length > 280 ? 'dz-prompt--long' : ''}`}>{m.content}</p>
-                    {m.attachments.length > 0 && (
-                      <ul className="dz-attachments dz-attachments--sent" aria-label="Attached files">
-                        {m.attachments.map((a) => (
-                          <li key={a.id} className="dz-attachment" data-state="ready">
-                            <IconDocument className="dz-attachment__icon" />
-                            <span className="dz-attachment__text">
-                              <span className="dz-ellipsis dz-attachment__name">{a.name}</span>
-                              <span className="dz-attachment__meta">{formatBytes(a.size)}</span>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
                 </article>
               ) : (
                 <article key={m.id} className="dz-turn dz-turn--ai" aria-label="DAZUVO’s reply" aria-busy={m.status === 'streaming'} data-status={m.status}>
                   <p className="dz-turn__label">
-                    <DazuvoMark state={markFor(m)} size={13} />
-                    DAZUVO
-                    {m.provider === 'test' && <span className="dz-tag dz-tag--warn">Test provider · not AI</span>}
+                    <DazuvoMark state={markFor(m)} size={14} />
+                    <span className="dz-turn__who">DAZUVO</span>
                     {m.modelName && (
                       <span className="dz-turn__model" title={routingLabel(m.routing) ?? undefined}>
                         {m.modelName}
                         {routingLabel(m.routing) && <> · {routingLabel(m.routing)}</>}
                       </span>
                     )}
+                    {m.provider === 'test' && <span className="dz-tag dz-tag--warn">Test provider · not AI</span>}
                   </p>
                   <div className="dz-turn__body">
                     {m.sources.length > 0 && (
@@ -297,8 +294,8 @@ export function ConversationView({ conversation, context, projects }: Props) {
                     {m.status !== 'streaming' && (
                       <div className="dz-actions" role="group" aria-label="Reply actions">
                         {m.content && (
-                          <button type="button" className="dz-action" onClick={() => copy(m.id, m.content)}>
-                            <IconCopy /> {copied === m.id ? 'Copied' : 'Copy'}
+                          <button type="button" className="dz-action dz-action--icon" onClick={() => copy(m.id, m.content)} aria-label={copied === m.id ? 'Copied' : 'Copy'} title={copied === m.id ? 'Copied' : 'Copy'}>
+                            {copied === m.id ? <IconCheck /> : <IconCopy />}
                           </button>
                         )}
                         {m.content && isDocument(m.content) && (
@@ -307,8 +304,8 @@ export function ConversationView({ conversation, context, projects }: Props) {
                           </button>
                         )}
                         {m.id === lastAssistant?.id && m.id !== 'pending' && ai.connected && !streaming && (
-                          <button type="button" className="dz-action" onClick={() => void reply(m.id)}>
-                            <IconRetry /> Retry
+                          <button type="button" className="dz-action dz-action--icon" onClick={() => void reply(m.id)} aria-label="Retry" title="Retry">
+                            <IconRetry />
                           </button>
                         )}
                       </div>
@@ -340,7 +337,6 @@ export function ConversationView({ conversation, context, projects }: Props) {
             busy={streaming}
             onSend={send}
             onStop={() => abort.current?.abort()}
-            onContextClick={() => setPanelOpen(true)}
             selection={selection}
             onSelectionChange={changeModel}
             onVoiceMode={() => {

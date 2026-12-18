@@ -38,7 +38,6 @@ type Props = {
   onSend: (text: string, attachmentIds: string[]) => Promise<true | string>;
   onStop?: () => void;
   /** Opens the context panel; without it the context line links to the Business Brain. */
-  onContextClick?: () => void;
   /** Text placed in the composer from outside (suggestions, ?q=). Change `nonce` to apply it again. */
   inject?: { text: string; nonce: number };
   autoFocus?: boolean;
@@ -52,7 +51,7 @@ type Props = {
 const ACCEPT = ALLOWED_TYPES.chat_attachment;
 
 export function Composer(props: Props) {
-  const { variant, context, useBrain, onUseBrainChange, mode, onModeChange, busy = false, onSend, onStop, onContextClick, inject, autoFocus, selection, onSelectionChange, onVoiceMode } = props;
+  const { variant, context, useBrain, onUseBrainChange, mode, onModeChange, busy = false, onSend, onStop, inject, autoFocus, selection, onSelectionChange, onVoiceMode } = props;
   const canRecord = useRecordingSupported();
   const { ai: catalog } = useShell();
   const ai = { connected: catalog.connected, capabilities: capabilitiesFor(catalog, selection) };
@@ -202,13 +201,12 @@ export function Composer(props: Props) {
   const filled = context.sections.filter((s) => s.filled).length;
   const facts = [context.businessName, context.offerings.length ? `${context.offerings.length} offering${context.offerings.length === 1 ? '' : 's'}` : null, context.primaryAudience ? `audience: ${context.primaryAudience}` : null].filter(Boolean);
   const contextLabel = useBrain ? (filled === 0 ? 'Business Brain is empty' : facts.join(' · ') || `${filled} of 5 sections filled`) : 'Not using your Business Brain';
-  const ContextTrigger = onContextClick ? 'button' : 'a';
   const welcome = variant === 'welcome';
   const brainSwitch = (
-    <label className="dz-switch" title={welcome ? contextLabel : undefined}>
+    <label className="dz-switch" title={contextLabel}>
       <input type="checkbox" checked={useBrain} onChange={(e) => onUseBrainChange(e.target.checked)} aria-label="Use Business Brain" />
       <span className="dz-switch__track" aria-hidden="true" />
-      <span className="dz-switch__text">{welcome ? 'Business Brain' : 'Use Business Brain'}</span>
+      <span className="dz-switch__text">Business Brain</span>
     </label>
   );
   const modelPicker = <ModelPicker catalog={catalog} value={selection} onChange={onSelectionChange} disabled={busy} />;
@@ -251,23 +249,6 @@ export function Composer(props: Props) {
         addFiles(e.dataTransfer.files);
       }}
     >
-      {!welcome && (
-        <div className="dz-context">
-          <ContextTrigger
-            {...(onContextClick ? { type: 'button' as const, onClick: onContextClick } : { href: '/app/brain' })}
-            className="dz-context__trigger"
-            aria-label={`Context: ${contextLabel}. ${onContextClick ? 'Open context panel' : 'Open Business Brain'}`}
-          >
-            <span className="dz-ticks" aria-hidden="true">
-              {context.sections.map((s) => (
-                <span key={s.key} className="dz-tick" data-on={useBrain && s.filled ? '' : undefined} title={`${s.label}: ${s.filled ? 'filled' : 'empty'}`} />
-              ))}
-            </span>
-            <span className="dz-context__label">{contextLabel}</span>
-          </ContextTrigger>
-          {brainSwitch}
-        </div>
-      )}
 
       {files.length > 0 && (
         <ul className="dz-attachments" aria-label="Attachments">
@@ -354,6 +335,7 @@ export function Composer(props: Props) {
                 </button>
               </>
             )}
+            {!welcome && brainSwitch}
             {ai.capabilities.webSearch && onModeChange && (
               <div className="dz-segment" role="radiogroup" aria-label="Mode">
                 {(['chat', 'research'] as const).map((m) => (

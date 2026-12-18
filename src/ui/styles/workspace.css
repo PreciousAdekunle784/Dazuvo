@@ -6,7 +6,6 @@
   --side-w: 264px;
   --rail-w: 60px;
   --panel-w: 340px;
-  --gutter-w: 112px;
   --sheet-r: 14px;
   --mobilebar-h: 56px;
 }
@@ -190,6 +189,54 @@
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-1);
+}
+.dz-recent__row {
+  position: relative;
+}
+.dz-recent__row[data-deleting] {
+  opacity: 0.5;
+}
+.dz-recent__row:hover .dz-recent__item,
+.dz-recent__row:focus-within .dz-recent__item {
+  padding-right: 36px;
+}
+.dz-recent__delete {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  opacity: 0;
+  transform: translateY(-50%);
+  cursor: pointer;
+  transition: opacity var(--d-fast) var(--e-out), background var(--d-fast) var(--e-out), color var(--d-fast) var(--e-out);
+}
+.dz-recent__delete svg {
+  width: 15px;
+  height: 15px;
+}
+.dz-recent__row:hover .dz-recent__delete,
+.dz-recent__delete:focus-visible {
+  opacity: 1;
+}
+.dz-recent__delete:hover {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
+/* Touch screens have no hover: the button stays visible. */
+@media (hover: none) {
+  .dz-recent__item {
+    padding-right: 36px;
+  }
+  .dz-recent__delete {
+    opacity: 1;
+  }
 }
 .dz-side__foot {
   display: grid;
@@ -464,42 +511,6 @@
 }
 .dz-composer[data-disabled] .dz-composer__input::placeholder {
   color: #a9adb3;
-}
-.dz-context {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px 0 10px;
-}
-.dz-context__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--text-2);
-  font-family: var(--f-mono);
-  font-size: 11.5px;
-  letter-spacing: 0.01em;
-  text-decoration: none;
-  cursor: pointer;
-}
-.dz-context__trigger:hover {
-  background: var(--sunken);
-  color: var(--ink);
-}
-.dz-context__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dz-ticks {
-  display: inline-flex;
-  gap: 3px;
 }
 .dz-switch {
   position: relative;
@@ -837,10 +848,10 @@
 }
 .dz-thread__inner {
   display: grid;
-  gap: 40px;
-  max-width: 900px;
+  gap: 32px;
+  max-width: 816px;
   margin: 0 auto;
-  padding: 32px clamp(16px, 4vw, 40px) 40px;
+  padding: 28px clamp(16px, 4vw, 28px) 40px;
 }
 .dz-thread__note {
   margin: 0;
@@ -853,8 +864,7 @@
 }
 .dz-turn {
   display: grid;
-  grid-template-columns: var(--gutter-w) minmax(0, 1fr);
-  gap: 0 24px;
+  min-width: 0;
 }
 .dz-turn:nth-last-child(-n + 2) {
   animation: dz-rise 360ms var(--e-out) both;
@@ -895,23 +905,25 @@
 .dz-turn__body {
   min-width: 0;
 }
-.dz-prompt {
+/* Your message: a bubble on the right. */
+.dz-turn--you {
+  justify-items: end;
+  gap: 8px;
+}
+.dz-bubble {
+  max-width: min(82%, 600px);
   margin: 0;
-  font-family: var(--f-display);
-  font-size: 1.375rem;
-  font-weight: 500;
-  line-height: 1.3;
-  letter-spacing: -0.012em;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: var(--sunken);
   color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.dz-prompt--long {
-  font-family: var(--f-body);
-  font-size: 1rem;
-  font-weight: 450;
-  line-height: 1.65;
-  letter-spacing: 0;
+.dz-turn--you .dz-attachments--sent {
+  justify-content: flex-end;
 }
 .dz-turn__status {
   margin: 12px 0 0;
@@ -1030,16 +1042,10 @@
   animation: dz-rise var(--d-base) var(--e-out) both;
 }
 .dz-dock {
-  display: grid;
-  grid-template-columns: var(--gutter-w) minmax(0, 1fr);
-  gap: 0 24px;
   width: 100%;
-  max-width: 900px;
+  max-width: 816px;
   margin: 0 auto;
-  padding: 0 clamp(16px, 4vw, 40px) 16px;
-}
-.dz-dock > .dz-composer {
-  grid-column: 2;
+  padding: 0 clamp(16px, 4vw, 28px) 18px;
 }
 
 /* Reply prose */
@@ -1582,10 +1588,6 @@
     justify-content: center;
     padding: 6px 0;
   }
-  .dz-turn,
-  .dz-dock {
-    --gutter-w: 84px;
-  }
 }
 
 /* ── Phones ────────────────────────────────────────────────────────── */
@@ -1642,23 +1644,11 @@
     gap: 28px;
     padding: 20px 16px 24px;
   }
-  .dz-turn,
-  .dz-dock {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .dz-turn__label {
-    position: static;
-    margin-bottom: 8px;
-    padding-top: 0;
-  }
-  .dz-prompt {
-    font-size: 1.1875rem;
+  .dz-bubble {
+    max-width: 88%;
   }
   .dz-dock {
     padding: 0 10px calc(10px + env(safe-area-inset-bottom));
-  }
-  .dz-dock > .dz-composer {
-    grid-column: 1;
   }
   .dz-jump {
     bottom: 128px;
@@ -2231,4 +2221,62 @@
   .dz-voice-btn {
     padding: 0 10px;
   }
+}
+
+/* ── Conversation: a chat layout ───────────────────────────────────── */
+/* Your messages sit right in bubbles; DAZUVO's replies are plain text across
+   the column, with a quiet line naming the model and icon actions beneath. */
+.dz-convo__head {
+  border-bottom-color: transparent;
+}
+.dz-thread .dz-turn__label {
+  position: static;
+  gap: 7px;
+  margin: 0 0 10px;
+  padding: 0;
+  font-family: var(--f-body);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-3);
+}
+.dz-thread .dz-turn__label span:not(.dz-tag) {
+  letter-spacing: 0;
+}
+.dz-turn__who {
+  font-weight: 600;
+  color: var(--ink);
+}
+.dz-thread .dz-turn__model {
+  flex-basis: auto;
+  font-size: 13px;
+}
+.dz-thread .dz-turn__model::before {
+  content: '·';
+  margin-right: 7px;
+}
+.dz-thread .dz-prose {
+  max-width: none;
+}
+.dz-actions {
+  margin-top: 8px;
+}
+.dz-action--icon {
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+  color: var(--text-2);
+}
+.dz-action--icon svg {
+  width: 16px;
+  height: 16px;
+}
+.dz-composer--dock {
+  border-radius: 24px;
+}
+.dz-composer--dock .dz-composer__input {
+  padding: 14px 18px 4px;
+}
+.dz-composer--dock .dz-composer__bar {
+  padding: 6px 8px 8px 10px;
 }

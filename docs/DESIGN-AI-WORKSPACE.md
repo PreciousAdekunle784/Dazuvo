@@ -49,20 +49,21 @@ session with a strategist who has already read your business. The interface
 should feel like writing a brief on an annotated working document, not like
 texting.
 
-**Signature: the context line.** A hairline strip on the composer states what
-DAZUVO will draw on:
+**Business Brain switch.** The composer carries one switch, "Business Brain";
+hovering it says what DAZUVO will draw on ("Acme Coffee · 3 offerings ·
+audience: café owners", or "Business Brain is empty"). The context panel,
+opened from the conversation header, lists each section with a lime tick when
+filled. (Until December 2026 a context line with ticks sat above the text in
+conversations; it was removed with the chat layout below.)
 
-> Business Brain · Acme Coffee · 3 offerings · audience: café owners
-
-Each Brain section has a tick: lime when filled, hollow when empty. Clicking
-it opens the context panel. No other product shows its grounding at the point
-of writing, and for DAZUVO the grounding is the product.
-
-**Conversation as an annotated document.** There are no chat bubbles.
-- **Margin labels:** each turn has a narrow left margin with a mono label ("You · 10:42" / "DAZUVO").
-- **The prompt:** typeset as the turn's heading, in the display face.
-- **The reply:** body prose at a 68-character measure.
-- **Message actions:** live in the margin (desktop) or under the turn (phone).
+**Conversation: a chat layout.** (Changed in December 2026 at the owner's
+request, from an annotated-document layout with margin labels and the prompt
+set as a heading.)
+- **Your messages:** right-aligned bubbles on the sunken grey; the send time shows on hover. Attachments sit above the bubble.
+- **DAZUVO's replies:** plain prose across the column, under a quiet line: the mark (which follows the reply's state), "DAZUVO", then the model and how it was chosen.
+- **Actions:** icon buttons under each reply: copy, retry on the latest, and "Open as document" for long or structured replies.
+- **One column:** the thread and the composer share a centred 760px column; the header has no rule beneath it.
+- **Composer:** a rounded box docked at the bottom; the text above, then attach, the Business Brain switch, Research when available, the model menu, the microphone and send or voice.
 - **Long or structured replies:** open in a document view beside the thread on wide screens, and full-screen on small ones.
 
 **Welcome: one thing to do.** (Simplified in December 2026; it used to carry
@@ -139,8 +140,8 @@ DAZUVO's own model server isn't running yet, so production has no available mode
 | --- | --- | --- |
 | Shell | `src/features/workspace/Shell.tsx`, `src/ui/styles/workspace.css` | Sidebar: one quiet list (new conversation, search, Intelligence, Research, Projects, Library, Business Brain), recent conversations when there are any, then workspace and account; rail, mobile drawer, inset sheet. The rail choice is a cookie, so the first render is right. |
 | Welcome | `src/features/intelligence/Welcome.tsx` | Centred: mark, greeting, one question, composer. Nothing below. |
-| Composer | `Composer.tsx` | In conversations: context line (5 Brain ticks + switch) above the text. On the welcome screen: the switch and the model menu sit beneath the box. Attachments (drop, paste, pick; private uploads), Chat/Research only when the provider can search, dictation and voice mode when configured, send/stop, Enter to send on desktop. |
-| Conversation | `ConversationView.tsx`, `ConversationHeader.tsx` | Annotated margin, streaming over NDJSON, stop keeps partial text, retry of the latest reply, copy, inline rename, save, archive, delete. |
+| Composer | `Composer.tsx` | In conversations: one rounded box, with the Business Brain switch in its bottom bar. On the welcome screen: the switch and the model menu sit beneath the box. Attachments (drop, paste, pick; private uploads), Chat/Research only when the provider can search, dictation and voice mode when configured, send/stop, Enter to send on desktop. |
+| Conversation | `ConversationView.tsx`, `ConversationHeader.tsx` | Chat layout (your bubbles right, replies as prose), streaming over NDJSON, stop keeps partial text, retry of the latest reply, copy, inline rename, save, archive, delete (also from the sidebar's Recent list). An empty provider reply is shown as an error, never a blank answer. |
 | Document view | `DocumentView.tsx` | Long or structured replies open beside the thread (full screen on smaller screens) with an outline, copy and Markdown export. |
 | Context panel | `ContextPanel.tsx` | Brain completeness and key facts, project link, files and sources used in the conversation. |
 | History | `/app/intelligence`, `/app/research`, `/app/library` | Recent / Saved / Archived, search over titles and message text, research list, saved conversations in the Library. |
