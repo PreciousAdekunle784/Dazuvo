@@ -8,21 +8,37 @@ import { connectionInfo } from '@/features/admin/aiInfo';
 import { AiNav } from '@/features/admin/AiNav';
 import { deleteProviderAction, deleteRouteAction, setRouteEnabledAction } from '@/features/admin/aiActions';
 import { relativeTime } from '@/lib/format';
-import { STRATEGY_LABEL, asStrategy, providerState } from '@/lib/routing';
+import { STRATEGY_LABEL, asStrategy, loadText, providerState } from '@/lib/routing';
 
 export const metadata: Metadata = { title: 'AI providers' };
 
 const KIND_LABEL = { self_hosted: 'DAZUVO server', external: 'External provider', test: 'Test (development only)' } as const;
+const SOURCE = { check: 'at the last check', poll: 'at the last scheduled reading', request: 'to the last request' } as const;
+
+/** The machine details an administrator entered, in one line. */
+function serverLine(s: NonNullable<ProviderInfo['server']>) {
+  return [
+    s.gpuType && `${s.gpuCount ? `${s.gpuCount} × ` : ''}${s.gpuType}`,
+    s.hosting,
+    s.region,
+    s.hourlyCostUsd !== null && `US$${s.hourlyCostUsd.toFixed(2)}/hour as entered`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 export default async function AdminAiProviders() {
   const { supabase } = await requireAdmin();
-  const [registry, { data: rows }, { data: routes }, { data: models }, { data: settings }] = await Promise.all([
+  const [registry, { data: rows }, { data: routes }, { data: models }, { data: settings }, { data: slots }] = await Promise.all([
     loadConnections({ fresh: true }),
-    supabase.from('ai_providers').select('id, base_url, secret_env, timeout_ms, data_handling'),
+    supabase.from('ai_providers').select('id, base_url, secret_env, timeout_ms, start_timeout_ms, adapter, data_handling'),
     supabase.from('model_routes').select('id, model_id, provider, provider_model_id, priority, enabled').order('priority'),
     supabase.from('ai_models').select('id, display_name, provider, model_id').order('sort').order('display_name'),
     supabase.from('ai_settings').select('routing_strategy, deployment_failover').eq('id', true).single(),
+    supabase.from('inference_slots').select('provider_id').gt('expires_at', new Date().toISOString()),
   ]);
+  const inUse = new Map<string, number>();
+  for (const s of slots ?? []) inUse.set(s.provider_id, (inUse.get(s.provider_id) ?? 0) + 1);
   const config = new Map((rows ?? []).map((r) => [r.id, r]));
   const connections = registry.list();
   const providers: (ProviderInfo & { health: (typeof connections)[number]['health'] })[] = connections.map((c) => {
@@ -32,7 +48,10 @@ export default async function AdminAiProviders() {
       base_url: r?.base_url ?? null,
       secret_env: r?.secret_env ?? null,
       timeout_ms: r?.timeout_ms ?? 60_000,
+      start_timeout_ms: r?.start_timeout_ms ?? 20_000,
+      adapter: r?.adapter === 'vllm' ? 'vllm' : 'openai_compatible',
       data_handling: r?.data_handling ?? '',
+      server: c.server,
       health: c.health,
     };
   });
@@ -70,16 +89,28 @@ export default async function AdminAiProviders() {
                   <div className="key__details">
                     <span className="ledger__title">{p.label}</span>
                     <span className="ledger__meta">
-                      {KIND_LABEL[p.kind]} · <span className="mono">{p.id}</span>
+                      {KIND_LABEL[p.kind]}
+                      {p.kind === 'self_hosted' && p.adapter === 'vllm' ? ' · vLLM' : ''} · <span className="mono">{p.id}</span>
                     </span>
+                    {p.server && serverLine(p.server) && <span className="ledger__meta">{serverLine(p.server)}</span>}
                     {p.base_url && <span className="ledger__meta mono">{p.base_url}</span>}
                     {p.secret_env && <span className="ledger__meta">Key from <span className="mono">{p.secret_env}</span></span>}
                     {p.problem && <span className="ledger__meta">{p.problem}</span>}
                     {p.health && (
                       <span className="ledger__meta">
-                        {p.health.status === 'healthy' ? 'Responding' : 'Not responding'} {p.health.source === 'check' ? 'at the last check' : 'to the last request'}, {relativeTime(p.health.checkedAt)}
+                        {p.health.status === 'healthy' ? 'Responding' : 'Not responding'} {SOURCE[p.health.source]}, {relativeTime(p.health.checkedAt)}
                         {p.health.latencyMs !== null && p.health.status === 'healthy' ? ` · ${p.health.latencyMs} ms` : ''}
                         {p.health.status === 'down' && p.health.error ? ` · ${p.health.error}` : ''}
+                      </span>
+                    )}
+                    {p.health?.status === 'healthy' && p.health.load && (
+                      <span className="ledger__meta" data-testid="load">
+                        Load reported {relativeTime(p.health.load.at)}: {loadText(p.health.load)}
+                      </span>
+                    )}
+                    {p.server?.maxConcurrency && (
+                      <span className="ledger__meta" data-testid="slots">
+                        DAZUVO requests in progress: {inUse.get(p.id) ?? 0} of {p.server.maxConcurrency}
                       </span>
                     )}
                     {p.health?.models && p.health.models.length > 0 && (
@@ -118,7 +149,7 @@ export default async function AdminAiProviders() {
           <details className="disclosure">
             <summary>Add a provider</summary>
             <p className="small muted">
-              Any server with the OpenAI-style API works, including vLLM. Set its key as a server environment variable starting <span className="mono">DAZUVO_PROVIDER_KEY_</span>, redeploy, then add it here. External providers aren’t used until you approve them.
+              Any server with the OpenAI-style API works, including vLLM. Set its key as a server environment variable starting <span className="mono">DAZUVO_PROVIDER_KEY_</span>, redeploy, then add it here. External providers aren’t used until you approve them. To set up a GPU server, follow docs/SELF_HOSTING.md.
             </p>
             <ProviderForm />
           </details>

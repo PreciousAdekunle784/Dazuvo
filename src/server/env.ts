@@ -73,3 +73,17 @@ export function apiKeyPepper(): string | null {
   }
   return v;
 }
+
+/**
+ * Secret that scheduled jobs (Supabase pg_cron, or another scheduler) send to
+ * DAZUVO's internal endpoints as a Bearer token. At least 32 characters; null when unset.
+ */
+export function cronSecret(): string | null {
+  const v = read('DAZUVO_CRON_SECRET');
+  if (!v) return null;
+  if (v.length < 32) {
+    console.error('[internal] DAZUVO_CRON_SECRET must be at least 32 characters.');
+    return null;
+  }
+  return v;
+}

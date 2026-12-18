@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState, useTransition } from 'reac
 import { Field, SubmitButton } from '@/ui/Form';
 import { Notice } from '@/ui/Feedback';
 import type { ActionState } from '@/lib/validation';
-import { STRATEGIES, STRATEGY_LABEL, providerState } from '@/lib/routing';
+import { STRATEGIES, STRATEGY_LABEL, loadText, providerState } from '@/lib/routing';
 import { addRouteAction, checkConnectionAction, saveModelAction, saveProviderAction, saveRoutingAction, saveVoiceAction, type ConnectionCheck } from './aiActions';
 
 export type ConnectionInfo = {
@@ -351,12 +351,12 @@ export function VoiceForm({ voice, connections }: { voice: VoiceInfo; connection
   );
 }
 
-/** Live check of a connection: lists the models the server reports. */
+/** Live check of a connection: lists the models the server reports, and a vLLM server's load. */
 export function CheckConnection({ id, label }: { id: string; label: string }) {
   const [result, setResult] = useState<ConnectionCheck | null>(null);
   const [pending, start] = useTransition();
   return (
-    <div className="check">
+    <div className="conn-check">
       <div>
         <button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={() => start(async () => setResult(await checkConnectionAction(id)))} aria-label={`Check ${label}`}>
           {pending ? 'Checking…' : 'Check now'}
@@ -365,9 +365,13 @@ export function CheckConnection({ id, label }: { id: string; label: string }) {
       {result && (
         <p className={`small ${result.ok ? 'muted' : 'field__error'}`} role="status">
           {result.ok
-            ? result.models.length
-              ? `Connected in ${result.latencyMs} ms. Serves: ${result.models.join(', ')}`
-              : `Connected in ${result.latencyMs} ms. It reported no models.`
+            ? [
+                result.models.length ? `Connected in ${result.latencyMs} ms. Serves: ${result.models.join(', ')}.` : `Connected in ${result.latencyMs} ms. It reported no models.`,
+                result.load ? `Load: ${loadText(result.load)}.` : '',
+                result.loadProblem ?? '',
+              ]
+                .filter(Boolean)
+                .join(' ')
             : result.message}
         </p>
       )}
@@ -375,14 +379,89 @@ export function CheckConnection({ id, label }: { id: string; label: string }) {
   );
 }
 
+export type ServerInfo = {
+  hosting: string;
+  gpuType: string;
+  gpuCount: number | null;
+  region: string;
+  maxConcurrency: number | null;
+  hourlyCostUsd: number | null;
+  notes: string;
+};
+
 export type ProviderInfo = ConnectionInfo & {
   base_url: string | null;
   secret_env: string | null;
   timeout_ms: number;
+  start_timeout_ms: number;
+  adapter: 'openai_compatible' | 'vllm';
   data_handling: string;
+  server: ServerInfo | null;
 };
 
-/** Registers a provider, or edits one. Built-in providers can only be switched on or off. */
+/** Server software and the two time limits. */
+function TimingFields({ p, provider, e, selfHosted }: { p: string; provider?: ProviderInfo; e: Record<string, string>; selfHosted: boolean }) {
+  return (
+    <>
+      {selfHosted ? (
+        <Field label="Server software" htmlFor={`${p}-adapter`} error={e.adapter} hint="With vLLM, DAZUVO also reads the server’s health and load and routes around a busy server.">
+          <select id={`${p}-adapter`} name="adapter" className="select" defaultValue={provider?.adapter ?? 'openai_compatible'}>
+            <option value="vllm">vLLM</option>
+            <option value="openai_compatible">Another server with the OpenAI-style API</option>
+          </select>
+        </Field>
+      ) : (
+        <input type="hidden" name="adapter" value="openai_compatible" />
+      )}
+      <div className="field-row">
+        <Field label="Request time limit (seconds)" htmlFor={`${p}-timeout`} error={e.timeout_s}>
+          <input id={`${p}-timeout`} name="timeout_s" className="input" inputMode="numeric" defaultValue={Math.round((provider?.timeout_ms ?? 60_000) / 1000)} />
+        </Field>
+        <Field label="Start time limit (seconds)" htmlFor={`${p}-start`} error={e.start_timeout_s} hint="If no text has arrived by then, the request moves to the model’s next deployment.">
+          <input id={`${p}-start`} name="start_timeout_s" className="input" inputMode="numeric" defaultValue={Math.round((provider?.start_timeout_ms ?? 20_000) / 1000)} />
+        </Field>
+      </div>
+    </>
+  );
+}
+
+/** What an administrator knows about the machine behind a self-hosted provider. Entered, never measured. */
+function ServerFields({ p, server, e }: { p: string; server: ServerInfo | null | undefined; e: Record<string, string> }) {
+  return (
+    <fieldset className="fieldset">
+      <legend className="eyebrow">Server</legend>
+      <div className="field-row">
+        <Field label="Hosting" htmlFor={`${p}-hosting`} optional error={e.hosting} hint="Where the GPU is rented.">
+          <input id={`${p}-hosting`} name="hosting" className="input" maxLength={80} defaultValue={server?.hosting} />
+        </Field>
+        <Field label="Region" htmlFor={`${p}-region`} optional error={e.region}>
+          <input id={`${p}-region`} name="region" className="input" maxLength={80} defaultValue={server?.region} />
+        </Field>
+      </div>
+      <div className="field-row">
+        <Field label="GPU" htmlFor={`${p}-gpu`} optional error={e.gpu_type}>
+          <input id={`${p}-gpu`} name="gpu_type" className="input" maxLength={80} defaultValue={server?.gpuType} />
+        </Field>
+        <Field label="Number of GPUs" htmlFor={`${p}-gpus`} optional error={e.gpu_count}>
+          <input id={`${p}-gpus`} name="gpu_count" className="input" inputMode="numeric" defaultValue={server?.gpuCount ?? ''} />
+        </Field>
+      </div>
+      <div className="field-row">
+        <Field label="Most requests at once" htmlFor={`${p}-conc`} optional error={e.max_concurrency} hint="DAZUVO sends no more than this; extra requests go to another deployment. Empty for no limit.">
+          <input id={`${p}-conc`} name="max_concurrency" className="input" inputMode="numeric" defaultValue={server?.maxConcurrency ?? ''} />
+        </Field>
+        <Field label="Rental cost (US$ per hour)" htmlFor={`${p}-cost`} optional error={e.hourly_cost_usd} hint="As your hosting bills it. Used for cost estimates later; DAZUVO doesn’t measure it.">
+          <input id={`${p}-cost`} name="hourly_cost_usd" className="input" inputMode="decimal" defaultValue={server?.hourlyCostUsd ?? ''} />
+        </Field>
+      </div>
+      <Field label="Notes" htmlFor={`${p}-notes`} optional error={e.notes}>
+        <textarea id={`${p}-notes`} name="notes" className="textarea" rows={2} maxLength={500} defaultValue={server?.notes} />
+      </Field>
+    </fieldset>
+  );
+}
+
+/** Registers a provider, or edits one. Built-in providers keep their address and key, which are environment variables. */
 export function ProviderForm({ provider }: { provider?: ProviderInfo }) {
   const [state, action] = useActionState<ActionState, FormData>(saveProviderAction, {});
   const [pending, start] = useTransition();
@@ -421,6 +500,8 @@ export function ProviderForm({ provider }: { provider?: ProviderInfo }) {
         <input type="hidden" name="id" value={provider.id} />
         <input type="hidden" name="builtin" value="true" />
         <p className="small muted">Built in. Its address and key are the DAZUVO_AI_BASE_URL and DAZUVO_AI_API_KEY environment variables.</p>
+        <TimingFields p={p} provider={provider} e={e} selfHosted />
+        <ServerFields p={p} server={provider.server} e={e} />
         <label className="check">
           <input type="checkbox" name="enabled" defaultChecked={provider.enabled} />
           <span>Switched on: models can be served from it.</span>
@@ -458,9 +539,8 @@ export function ProviderForm({ provider }: { provider?: ProviderInfo }) {
           <input id={`${p}-env`} name="secret_env" className="input mono" defaultValue={provider?.secret_env ?? ''} maxLength={80} placeholder="DAZUVO_PROVIDER_KEY_GPU_FRA_1" />
         </Field>
       </div>
-      <Field label="Request time limit (seconds)" htmlFor={`${p}-timeout`} error={e.timeout_s}>
-        <input id={`${p}-timeout`} name="timeout_s" className="input" inputMode="numeric" defaultValue={Math.round((provider?.timeout_ms ?? 60_000) / 1000)} />
-      </Field>
+      <TimingFields p={p} provider={provider} e={e} selfHosted={kind === 'self_hosted'} />
+      {kind === 'self_hosted' && <ServerFields p={p} server={provider?.server} e={e} />}
       <Field label="Data handling" htmlFor={`${p}-data`} optional={kind !== 'external'} error={e.data_handling} hint="Where it runs, what it keeps and for how long. Required before approving an external provider.">
         <textarea id={`${p}-data`} name="data_handling" className="textarea" rows={2} maxLength={500} defaultValue={provider?.data_handling} />
       </Field>

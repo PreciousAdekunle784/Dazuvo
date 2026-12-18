@@ -33,4 +33,4 @@ export {
   type RoutingContext,
 } from './catalog';
 export { streamChat, isUsable, STRATEGIES, STRATEGY_LABEL, asStrategy, MAX_ATTEMPTS, type Deployment, type Outcome, type Strategy } from './routing';
-export { checkProvider, type HealthCheck } from './health';
+export { checkProvider, pollProviders, type HealthCheck } from './health';

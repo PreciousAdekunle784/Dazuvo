@@ -8,6 +8,10 @@
 //
 //   node tests/mock-model-server.mjs          (port 4010, key "test-key")
 //   MOCK_MODEL_PORT=4012 MOCK_SERVER_LABEL=second node tests/mock-model-server.mjs   (a second, labelled server)
+//
+// Like vLLM it also serves /health and Prometheus /metrics at its root. Tests set
+// what those report, and make chat replies stall, through POST /__mock/state
+// (with the same key); POST /__mock/reset puts everything back.
 
 import { createServer } from 'node:http';
 
@@ -53,10 +57,46 @@ function json(res, status, body) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const INITIAL = { healthy: true, running: 0, waiting: 0, kv: 0.12, stallMs: 0 };
+let state = { ...INITIAL };
+
+/** The metrics a vLLM server reports, in Prometheus text format, from the test-controlled state. */
+function metrics() {
+  const label = '{model_name="mock-fast"}';
+  return [
+    '# HELP vllm:num_requests_running Number of requests in model execution batches.',
+    '# TYPE vllm:num_requests_running gauge',
+    `vllm:num_requests_running${label} ${state.running}`,
+    '# HELP vllm:num_requests_waiting Number of requests waiting to be processed.',
+    '# TYPE vllm:num_requests_waiting gauge',
+    `vllm:num_requests_waiting${label} ${state.waiting}`,
+    '# HELP vllm:kv_cache_usage_perc KV-cache usage. 1 means 100 percent usage.',
+    '# TYPE vllm:kv_cache_usage_perc gauge',
+    `vllm:kv_cache_usage_perc${label} ${state.kv}`,
+    '',
+  ].join('\n');
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
-  if (url.pathname === '/health') return json(res, 200, { ok: true });
+  // Unauthenticated, as Playwright waits on it to start the server. vLLM answers 200 with an empty body.
+  if (url.pathname === '/health') return state.healthy ? json(res, 200, {}) : json(res, 503, { error: { message: 'Engine is dead.' } });
   if (req.headers.authorization !== `Bearer ${KEY}`) return json(res, 401, { error: { message: 'Invalid API key.' } });
+
+  if (req.method === 'POST' && url.pathname === '/__mock/state') {
+    state = { ...state, ...JSON.parse((await read(req)).toString() || '{}') };
+    return json(res, 200, state);
+  }
+  if (req.method === 'POST' && url.pathname === '/__mock/reset') {
+    state = { ...INITIAL };
+    return json(res, 200, state);
+  }
+  // Behind the runbook's reverse proxy, /metrics needs the same key as the API.
+  if (req.method === 'GET' && url.pathname === '/metrics') {
+    res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' });
+    return res.end(metrics());
+  }
+  if (!state.healthy) return json(res, 503, { error: { message: 'Engine is dead.' } });
 
   if (req.method === 'GET' && url.pathname === '/v1/models') {
     return json(res, 200, { object: 'list', data: MODELS.map((id) => ({ id, object: 'model', owned_by: 'dazuvo-mock' })) });
@@ -68,6 +108,11 @@ const server = createServer(async (req, res) => {
     const last = [...(body.messages ?? [])].reverse().find((m) => m.role === 'user');
     const text = typeof last?.content === 'string' ? last.content : (last?.content ?? []).map((p) => p.text ?? '').join(' ');
     if (text.includes('[server-error]')) return json(res, 500, { error: { message: 'Mock failure.' } });
+    // A stalled server: headers and the first token arrive only after stallMs.
+    if (state.stallMs > 0) {
+      await sleep(state.stallMs);
+      if (res.destroyed || req.destroyed) return;
+    }
     const reply = `Mock model server reply (not AI). Model: ${body.model}.${LABEL ? ` Server: ${LABEL}.` : ''} You said: “${text.slice(0, 120)}”. This is the second sentence of the reply.`;
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
     const chunk = (delta, extra = {}) =>

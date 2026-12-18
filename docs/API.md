@@ -178,6 +178,10 @@ same model on its next deployment. Responses include:
 In a stream these two fields are in the final `usage` chunk, because they
 aren't known until the reply has started.
 
+DAZUVO limits how many requests each of its own servers handles at once. When
+every deployment of the model is at its limit, the request is refused with
+`503 upstream_busy` and a `Retry-After` header; nothing was sent to a model.
+
 **Response**
 
 ```json

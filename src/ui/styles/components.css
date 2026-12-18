@@ -124,6 +124,8 @@
 .field {
   display: grid;
   gap: 6px;
+  /* Beside a taller field (one with a hint), keep the label and input at the top. */
+  align-content: start;
 }
 .field__label {
   font-size: var(--fs-sm);
@@ -935,14 +937,14 @@ li.chip .chip__x {
   gap: var(--s-2);
 }
 /* A provider check's result goes on its own line, under the buttons. */
-.check {
+.conn-check {
   display: grid;
   gap: 6px;
 }
-.key__actions > .check {
+.key__actions > .conn-check {
   display: contents;
 }
-.key__actions > .check > p {
+.key__actions > .conn-check > p {
   order: 1;
   flex-basis: 100%;
 }

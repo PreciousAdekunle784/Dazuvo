@@ -3,6 +3,7 @@ import { after } from 'next/server';
 import { createAdminClient } from '@/server/supabase/admin';
 import { asStrategy, type Strategy } from '@/lib/routing';
 import type { Registry } from './connections';
+import { checkProvider } from './health';
 import { AiProviderError, type AiConnection, type AiStreamEvent, type AiStreamInput, type ProviderKind } from './types';
 
 /**
@@ -17,11 +18,20 @@ import { AiProviderError, type AiConnection, type AiStreamEvent, type AiStreamIn
  *   self_hosted_only   DAZUVO's servers only; the request never leaves them
  *
  * Within a group, deployments are ordered by health (a provider that failed in
- * the last minute goes last), then the administrator's priority, then the
- * latency measured at the last health check. If a deployment fails before it
- * has sent any text, the next one is tried (when failover is on), and the
- * request log records which deployment answered and how many were tried. The
- * model never changes here: every deployment serves the same registered model.
+ * the last minute goes last), then load (a self-hosted server that reported
+ * queued requests or a nearly full KV cache at its last reading goes after
+ * those that didn't), then the administrator's priority, then the latency
+ * measured at the last health check.
+ *
+ * A self-hosted server can have a concurrency limit. A request takes one of its
+ * slots before it is sent; when the server is full the request moves to the
+ * model's next deployment without calling it, and if every deployment is full
+ * it is refused as busy.
+ *
+ * If a deployment fails before it has sent any text, the next one is tried
+ * (when failover is on), and the request log records which deployment answered
+ * and how many were tried. The model never changes here: every deployment
+ * serves the same registered model.
  */
 
 export { STRATEGIES, STRATEGY_LABEL, asStrategy, type Strategy } from '@/lib/routing';
@@ -30,6 +40,12 @@ export { STRATEGIES, STRATEGY_LABEL, asStrategy, type Strategy } from '@/lib/rou
 const COOL_DOWN_MS = 60_000;
 /** At most this many deployments are tried for one request. */
 export const MAX_ATTEMPTS = 3;
+/** Load readings older than this aren't used for routing. */
+const LOAD_FRESH_MS = 120_000;
+/** A server whose reading is older than this is read again in the background after a request. */
+const LOAD_REFRESH_MS = 60_000;
+/** KV-cache use at or above this counts as saturated. */
+const KV_SATURATED = 0.95;
 
 export type RouteRow = { id: string; model_id: string; provider: string; provider_model_id: string; priority: number; enabled: boolean };
 
@@ -50,6 +66,13 @@ export function isUsable(connection: AiConnection | null | undefined): connectio
 
 function coolingDown(c: AiConnection) {
   return c.health?.status === 'down' && Date.now() - Date.parse(c.health.checkedAt) < COOL_DOWN_MS;
+}
+
+/** The server said at its last reading that it is queueing requests or nearly out of KV cache. */
+export function saturated(c: AiConnection) {
+  const load = c.health?.status === 'healthy' ? c.health.load : null;
+  if (!load || Date.now() - Date.parse(load.at) > LOAD_FRESH_MS) return false;
+  return (load.waiting ?? 0) > 0 || (load.kvCache ?? 0) >= KV_SATURATED;
 }
 
 /** Self-hosted, test and external providers, grouped by the strategy; null means "never". */
@@ -90,6 +113,7 @@ export function deploymentsFor(
       (a, b) =>
         a.g - b.g ||
         Number(coolingDown(a.connection)) - Number(coolingDown(b.connection)) ||
+        Number(saturated(a.connection)) - Number(saturated(b.connection)) ||
         a.priority - b.priority ||
         (a.connection.health?.latencyMs ?? Number.MAX_SAFE_INTEGER) - (b.connection.health?.latencyMs ?? Number.MAX_SAFE_INTEGER),
     )
@@ -114,7 +138,15 @@ export function reportHealth(connection: AiConnection, ok: boolean, error?: stri
   if (ok && connection.health?.status === 'healthy') return;
   if (!ok && coolingDown(connection)) return;
   // Keep this instance's view current until the registry cache refreshes.
-  connection.health = { status, checkedAt: new Date().toISOString(), source: 'request', latencyMs: connection.health?.latencyMs ?? null, error: error ?? null, models: connection.health?.models ?? null };
+  connection.health = {
+    status,
+    checkedAt: new Date().toISOString(),
+    source: 'request',
+    latencyMs: connection.health?.latencyMs ?? null,
+    error: error ?? null,
+    models: connection.health?.models ?? null,
+    load: ok ? (connection.health?.load ?? null) : null,
+  };
   schedule(async () => {
     const admin = createAdminClient();
     if (!admin) return;
@@ -123,6 +155,54 @@ export function reportHealth(connection: AiConnection, ok: boolean, error?: stri
       .upsert({ provider_id: connection.id, status, checked_at: new Date().toISOString(), source: 'request', error: error?.slice(0, 300) ?? null }, { onConflict: 'provider_id' });
     if (e) console.error('[ai] health record failed:', e.message);
   });
+}
+
+// ─────────────────────────── Load readings ───────────────────────────
+
+// Per server instance: when each server was last sent for a background reading.
+const refreshing = new Map<string, number>();
+
+/** Reads vLLM servers again in the background when their last reading is old, so routing works without the scheduled poll. */
+function refreshLoad(deployments: Deployment[]) {
+  for (const { connection: c } of deployments) {
+    if (!c.probe) continue;
+    const last = c.health?.load?.at ?? c.health?.checkedAt;
+    if (last && Date.now() - Date.parse(last) < LOAD_REFRESH_MS) continue;
+    if (Date.now() - (refreshing.get(c.id) ?? 0) < LOAD_REFRESH_MS) continue;
+    refreshing.set(c.id, Date.now());
+    schedule(() => checkProvider(c, 'poll').catch(() => {}));
+  }
+}
+
+// ─────────────────────────── Concurrency slots ───────────────────────────
+
+/** No slot is needed: the server has no limit, or the limiter couldn't be reached. */
+const NO_SLOT = 'none';
+
+/**
+ * Takes one of a server's concurrency slots. Returns null when the server is full.
+ * The slot expires after the request's time limit, so a crashed request can't hold it.
+ * If the database can't be reached the request goes ahead: the limit protects the
+ * server, and refusing every request would be worse.
+ */
+async function takeSlot(c: AiConnection): Promise<string | null> {
+  if (!c.server?.maxConcurrency) return NO_SLOT;
+  const admin = createAdminClient();
+  if (!admin) return NO_SLOT;
+  const ttl = Math.min(3600, Math.ceil(c.timeoutMs / 1000) + 30);
+  const { data, error } = await admin.rpc('acquire_inference_slot', { p_provider: c.id, p_ttl_seconds: ttl });
+  if (error) {
+    console.error('[ai] concurrency limiter unavailable:', error.message);
+    return NO_SLOT;
+  }
+  return data ?? null;
+}
+
+async function releaseSlot(slot: string) {
+  if (slot === NO_SLOT) return;
+  const admin = createAdminClient();
+  const { error } = (await admin?.rpc('release_inference_slot', { p_slot: slot })) ?? {};
+  if (error) console.error('[ai] slot release failed (it expires by itself):', error.message);
 }
 
 // ─────────────────────────── Failover ───────────────────────────
@@ -139,20 +219,34 @@ export type Outcome = {
 };
 
 /**
- * Streams a chat reply from the first deployment that works. Once text has
- * been sent, a failure ends the reply (switching servers mid-reply would
- * repeat or contradict it). `outcome` is updated as deployments are tried.
+ * Streams a chat reply from the first deployment that works.
+ *
+ * A deployment at its concurrency limit is passed over without being called.
+ * A deployment that fails before sending text hands over to the next one when
+ * failover is on, up to MAX_ATTEMPTS calls. Once text has been sent, a failure
+ * ends the reply (switching servers mid-reply would repeat or contradict it).
+ * `outcome` is updated as deployments are tried.
  */
 export async function* streamChat(
   deployments: Deployment[],
   input: Omit<AiStreamInput, 'model'>,
   opts: { failover: boolean; outcome: Outcome },
 ): AsyncIterable<AiStreamEvent> {
-  const tries = opts.failover ? deployments.slice(0, MAX_ATTEMPTS) : deployments.slice(0, 1);
-  for (let i = 0; i < tries.length; i++) {
-    const d = tries[i]!;
+  refreshLoad(deployments);
+  let attempts = 0;
+  let lastError: AiProviderError | null = null;
+  for (let i = 0; i < deployments.length && attempts < MAX_ATTEMPTS; i++) {
+    // Without failover, a failed deployment ends the request; a full one is still passed over.
+    if (lastError && !opts.failover) break;
+    const d = deployments[i]!;
+    const slot = await takeSlot(d.connection);
+    if (slot === null) {
+      console.warn(`[ai] ${d.connection.id} is at its concurrency limit; trying the next deployment.`);
+      continue;
+    }
+    attempts++;
     opts.outcome.deployment = d;
-    opts.outcome.attempts = i + 1;
+    opts.outcome.attempts = attempts;
     opts.outcome.fallback = i > 0;
     let sent = false;
     try {
@@ -165,9 +259,13 @@ export async function* streamChat(
     } catch (e) {
       if (!(e instanceof AiProviderError)) throw e;
       if (e.code !== 'bad_request') reportHealth(d.connection, false, `${e.code}: ${e.message}`);
-      const last = i === tries.length - 1;
-      if (sent || last || input.signal.aborted || !RETRYABLE.has(e.code)) throw e;
+      if (sent || input.signal.aborted || !RETRYABLE.has(e.code)) throw e;
+      lastError = e;
       console.warn(`[ai] ${d.connection.id} failed (${e.code}); trying the next deployment.`);
+    } finally {
+      await releaseSlot(slot);
     }
   }
+  if (lastError) throw lastError;
+  throw new AiProviderError('Every server for this model is busy. Try again in a moment.', 'rate_limited');
 }

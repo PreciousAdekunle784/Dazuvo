@@ -59,15 +59,50 @@ export interface RealtimeVoiceAdapter {
 /** Where a provider runs: DAZUVO's own servers, an approved external provider, or the development-only test echo. */
 export type ProviderKind = 'self_hosted' | 'external' | 'test';
 
-/** Last known health of a provider, from a check or from real requests. */
+/** The software a provider runs. vLLM also reports its health and load. */
+export type ProviderAdapter = 'openai_compatible' | 'vllm';
+
+/** A server's own report of its load (vLLM's Prometheus metrics). */
+export type ServerLoad = {
+  /** Requests being generated now. */
+  running: number | null;
+  /** Requests queued on the server. */
+  waiting: number | null;
+  /** Share of the KV cache in use, 0–1. */
+  kvCache: number | null;
+  at: string;
+};
+
+/** Last known health of a provider: from an administrator's check, a scheduled poll, or real requests. */
 export type ProviderHealth = {
   status: 'healthy' | 'down';
   checkedAt: string;
-  source: 'check' | 'request';
+  source: 'check' | 'poll' | 'request';
   latencyMs: number | null;
   error: string | null;
   /** Model IDs the provider reported at its last check. */
   models: string[] | null;
+  load: ServerLoad | null;
+};
+
+/** What an administrator entered about the machine behind a self-hosted provider. Nothing here is measured. */
+export type InferenceServer = {
+  hosting: string;
+  gpuType: string;
+  gpuCount: number | null;
+  region: string;
+  /** Most requests DAZUVO sends at once; null for no limit. */
+  maxConcurrency: number | null;
+  /** Rental cost as entered, US dollars per hour; null when not entered. */
+  hourlyCostUsd: number | null;
+  notes: string;
+};
+
+/** Reads a self-hosted server's liveness and load. Addresses and keys stay inside the adapter. */
+export type ServerProbe = {
+  /** Resolves when the server reports itself alive; throws AiProviderError otherwise. */
+  health(signal: AbortSignal): Promise<void>;
+  metrics(signal: AbortSignal): Promise<Omit<ServerLoad, 'at'>>;
 };
 
 /** A provider connection the server knows how to reach. Keys live in environment variables. */
@@ -78,6 +113,14 @@ export type AiConnection = {
   kind: ProviderKind;
   /** Built into the deployment (configured by fixed environment variables) rather than registered by an administrator. */
   builtin: boolean;
+  adapter: ProviderAdapter;
+  /** Longest a chat request may take, and longest before it must start replying, in milliseconds. */
+  timeoutMs: number;
+  startTimeoutMs: number;
+  /** Hardware and limits of a self-hosted server, when an administrator entered them. */
+  server: InferenceServer | null;
+  /** Health and load readings (vLLM). */
+  probe?: ServerProbe;
   /** Its address and key are set on this server. */
   configured: boolean;
   /** Why it isn't configured, for administrators. Never contains a secret. */
@@ -102,7 +145,7 @@ export type AiConnection = {
 };
 
 /** What an adapter provides; the provider registry adds kind, approval and health. */
-export type ConnectionBase = Omit<AiConnection, 'kind' | 'builtin' | 'enabled' | 'authorised' | 'health' | 'problem'>;
+export type ConnectionBase = Omit<AiConnection, 'kind' | 'builtin' | 'enabled' | 'authorised' | 'health' | 'problem' | 'adapter' | 'timeoutMs' | 'startTimeoutMs' | 'server'>;
 
 export class AiProviderError extends Error {
   constructor(

@@ -1,9 +1,10 @@
 # DAZUVO AI infrastructure: audit, architecture and plan
 
-Status: **stages 1–5 done** (audit and plan; API gateway; API keys; model
-registry; core routing). Sections 2–4
+Status: **stages 1–6 done** (audit and plan; API gateway; API keys; model
+registry; core routing; self-hosted adapter). Sections 2–4
 describe the target; section 5 says which stages are done. Nothing self-hosted
-is deployed. The public API is documented in [API.md](API.md).
+is deployed yet: [SELF_HOSTING.md](SELF_HOSTING.md) is the runbook for the
+first GPU server. The public API is documented in [API.md](API.md).
 
 ## 1. Audit of the current application
 
@@ -244,8 +245,8 @@ server extended per modality) and committed before the next.
 | 2 | API gateway | `/v1` routing, Bearer auth module separate from sessions, request IDs, structured errors, validation, request logging, idempotency, `/v1/models`, `/v1/chat/completions` (streaming and not) on the current registry. | Done |
 | 3 | API keys | `api_keys`, permissions, hashing with pepper, create (shown once), revoke, rotate; per-key rate limits and quotas; workspace settings UI for owners and admins; admin view. | Done, except the platform-admin view of all keys, which moves to stage 12 |
 | 4 | Model registry | `ai_providers`, `model_routes`, extended `ai_models`; providers and deployments become data; capability discovery (`GET /models` on a provider); health checks. | Done (scheduled health checks move to stage 6) |
-| 5 | Core routing | Strategies (self-hosted-first, provider-first, self-hosted-only), capability, availability, latency, cost and capacity scoring, recorded fallbacks, workspace and key permissions. | Done for strategy, availability, health, latency, priority and failover. Cost scoring waits for stage 11 prices and capacity scoring for stage 6 metrics |
-| 6 | Self-hosted adapter | `inference_servers`, vLLM health and metrics polling, capacity reporting, timeouts, concurrency limits; deployment runbook for rented GPUs. | Not started |
+| 5 | Core routing | Strategies (self-hosted-first, provider-first, self-hosted-only), capability, availability, latency, cost and capacity scoring, recorded fallbacks, workspace and key permissions. | Done for strategy, availability, health, latency, priority and failover. Capacity (load and concurrency) added in stage 6; cost scoring waits for stage 11 prices |
+| 6 | Self-hosted adapter | `inference_servers`, vLLM health and metrics polling, capacity reporting, timeouts, concurrency limits; deployment runbook for rented GPUs. | Done in code and tested against a stand-in server; no GPU server deployed yet |
 | 7 | Text integration | Dashboard and API both on Core routing; Business Brain context available to API callers who opt in. | Not started |
 | 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. | Not started |
 | 9 | Audio | `/v1/audio/transcriptions` and `/v1/audio/speech` on the gateway; audio types in storage. | Not started |
@@ -335,7 +336,74 @@ server extended per modality) and committed before the next.
 - Workspace-level provider restrictions are not built. The key's model
   allow-list still applies.
 
-**Waiting on you (none of this blocks stage 6 code, only its deployment):**
+### What stage 6 delivered
+
+- Migration `20261223000100_inference_servers.sql`:
+  - **Server software:** a self-hosted provider can be marked as running vLLM
+    (`ai_providers.adapter`).
+  - **Start time limit:** each provider has one (`start_timeout_ms`), alongside
+    the request time limit.
+  - **`inference_servers`:** what an admin enters about the machine — hosting,
+    region, GPU type and count, concurrency limit, and rental cost per hour.
+    Nothing in it is measured. Only self-hosted providers can have one.
+  - **Load readings:** `provider_health` gained running and waiting requests,
+    KV-cache use and when they were read. Only the server writes them, and
+    they aren't audited.
+  - **`inference_slots`:** one row per request in flight to a server with a
+    limit. Slots are taken and released only by the server, through
+    `acquire_inference_slot` and `release_inference_slot`, which only the
+    service role can run. A slot expires after its request's time limit, so a
+    crashed request can't hold it.
+  - Every change to server details is audited (`inference_server.*`).
+- vLLM adapter (`src/server/ai/adapters/vllm.ts`, `src/server/ai/prometheus.ts`):
+  - reads `/health` and Prometheus `/metrics` (`vllm:num_requests_running`,
+    `vllm:num_requests_waiting`, `vllm:kv_cache_usage_perc`, and the older
+    `vllm:gpu_cache_usage_perc`);
+  - sends the provider's key to them, since vLLM's own key check doesn't cover
+    them;
+  - a figure the server doesn't report stays empty.
+- Routing additions (`src/server/ai/routing.ts`):
+  - Within a strategy group, a server whose reading in the last two minutes
+    showed queued requests, or a KV cache at least 95% full, is tried after
+    those that didn't.
+  - A server at its concurrency limit is passed over without being called. If
+    every deployment is full, the request is refused as busy
+    (`503 upstream_busy` on the API).
+  - If no text arrives within the start limit, the request moves to the next
+    deployment.
+- Scheduled poll: `POST /api/internal/inference/poll`, with
+  `Authorization: Bearer <DAZUVO_CRON_SECRET>`, checks every configured,
+  switched-on provider. The runbook schedules it every minute with Supabase
+  `pg_cron`. Without it, a vLLM server whose last reading is over a minute old
+  is checked again in the background after a request.
+- Admin → Providers and deployments:
+  - server software, both time limits and the server details;
+  - each server's GPU, hosting, region and entered cost;
+  - its last reported load, and how many DAZUVO requests are in progress out
+    of its limit. "Check now" shows the load too.
+- Runbook: [SELF_HOSTING.md](SELF_HOSTING.md) covers choosing a model (licence,
+  vLLM support, memory), the server, vLLM in Docker, HTTPS and the key at a
+  reverse proxy, registration, scheduled readings, evaluation and operations.
+- Tests:
+  - `supabase/tests/database/08_inference_servers.test.sql`;
+  - `tests/e2e/inference.spec.ts`: admin flow, poll and its secret,
+    load-aware ordering, concurrency slots, start time limit;
+  - `tests/unit/prometheus.test.ts`.
+  The mock server now serves `/health` and `/metrics` like vLLM.
+
+**Not done yet, honestly:**
+- No GPU server is rented or deployed, so nothing self-hosted is serving
+  requests. The code has only been tested against the stand-in server.
+- The runbook's vLLM details follow vLLM's documentation as of December 2026.
+  Check them against the version you pin.
+- Cost isn't used in routing, and entered rental costs aren't turned into
+  per-request estimates yet (stage 11).
+- There's no admin-only preview of a model before switching it on for
+  everyone.
+- Hostnames in provider addresses still aren't DNS-checked for private
+  addresses (stage 13).
+
+**Waiting on you (needed to deploy, not to build the next stages):**
 - **Domain:** buying `dazuvo.com` (for `api.dazuvo.com`).
 - **GPU provider:** choosing and funding a rented GPU provider (stage 6
   deployment).

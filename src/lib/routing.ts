@@ -15,3 +15,14 @@ export function providerState(c: { configured: boolean; enabled: boolean; author
   if (!c.authorised) return 'awaiting approval';
   return '';
 }
+
+/** A server's reported load in words. Figures it didn't report are left out. */
+export function loadText(l: { running: number | null; waiting: number | null; kvCache: number | null }) {
+  return [
+    l.running !== null && `${l.running} running`,
+    l.waiting !== null && `${l.waiting} waiting`,
+    l.kvCache !== null && `KV cache ${Math.round(l.kvCache * 100)}% used`,
+  ]
+    .filter(Boolean)
+    .join(' · ') || 'not reported';
+}

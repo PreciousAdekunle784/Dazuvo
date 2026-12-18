@@ -39,14 +39,14 @@ export type Database = {
                   ]
                 },"ai_providers": {
                   Row: {
-                    "adapter": string,"authorised": boolean,"base_url": string | null,"builtin": boolean,"created_at": string,"data_handling": string,"enabled": boolean,"id": string,"kind": string,"label": string,"secret_env": string | null,"timeout_ms": number,"updated_at": string,"updated_by": string | null
+                    "adapter": string,"authorised": boolean,"base_url": string | null,"builtin": boolean,"created_at": string,"data_handling": string,"enabled": boolean,"id": string,"kind": string,"label": string,"secret_env": string | null,"start_timeout_ms": number,"timeout_ms": number,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "adapter"?: string,"authorised"?: boolean,"base_url"?: string | null,"builtin"?: boolean,"created_at"?: string,"data_handling"?: string,"enabled"?: boolean,"id": string,"kind": string,"label": string,"secret_env"?: string | null,"timeout_ms"?: number,"updated_at"?: string,"updated_by"?: string | null
+                    "adapter"?: string,"authorised"?: boolean,"base_url"?: string | null,"builtin"?: boolean,"created_at"?: string,"data_handling"?: string,"enabled"?: boolean,"id": string,"kind": string,"label": string,"secret_env"?: string | null,"start_timeout_ms"?: number,"timeout_ms"?: number,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "adapter"?: string,"authorised"?: boolean,"base_url"?: string | null,"builtin"?: boolean,"created_at"?: string,"data_handling"?: string,"enabled"?: boolean,"id"?: string,"kind"?: string,"label"?: string,"secret_env"?: string | null,"timeout_ms"?: number,"updated_at"?: string,"updated_by"?: string | null
+                    "adapter"?: string,"authorised"?: boolean,"base_url"?: string | null,"builtin"?: boolean,"created_at"?: string,"data_handling"?: string,"enabled"?: boolean,"id"?: string,"kind"?: string,"label"?: string,"secret_env"?: string | null,"start_timeout_ms"?: number,"timeout_ms"?: number,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -401,6 +401,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"inference_servers": {
+                  Row: {
+                    "created_at": string,"gpu_count": number | null,"gpu_type": string,"hosting": string,"hourly_cost_usd": number | null,"max_concurrency": number | null,"notes": string,"provider_id": string,"region": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"gpu_count"?: number | null,"gpu_type"?: string,"hosting"?: string,"hourly_cost_usd"?: number | null,"max_concurrency"?: number | null,"notes"?: string,"provider_id": string,"region"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"gpu_count"?: number | null,"gpu_type"?: string,"hosting"?: string,"hourly_cost_usd"?: number | null,"max_concurrency"?: number | null,"notes"?: string,"provider_id"?: string,"region"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inference_servers_provider_id_fkey"
+      columns: ["provider_id"]
+isOneToOne: true
+      referencedRelation: "ai_providers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "inference_servers_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"inference_slots": {
+                  Row: {
+                    "acquired_at": string,"expires_at": string,"id": string,"provider_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acquired_at"?: string,"expires_at": string,"id"?: string,"provider_id": string
+                  }
+                  Update: {
+                    "acquired_at"?: string,"expires_at"?: string,"id"?: string,"provider_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inference_slots_provider_id_fkey"
+      columns: ["provider_id"]
+isOneToOne: false
+      referencedRelation: "ai_providers"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"invitation_redemptions": {
                   Row: {
                     "id": string,"invitation_id": string,"redeemed_at": string,"user_id": string
@@ -697,14 +743,14 @@ isOneToOne: false
                   ]
                 },"provider_health": {
                   Row: {
-                    "checked_at": string,"error": string | null,"latency_ms": number | null,"models": (string)[] | null,"provider_id": string,"source": string,"status": string
+                    "checked_at": string,"error": string | null,"kv_cache_usage": number | null,"latency_ms": number | null,"load_at": string | null,"models": (string)[] | null,"provider_id": string,"running_requests": number | null,"source": string,"status": string,"waiting_requests": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "checked_at"?: string,"error"?: string | null,"latency_ms"?: number | null,"models"?: (string)[] | null,"provider_id": string,"source": string,"status": string
+                    "checked_at"?: string,"error"?: string | null,"kv_cache_usage"?: number | null,"latency_ms"?: number | null,"load_at"?: string | null,"models"?: (string)[] | null,"provider_id": string,"running_requests"?: number | null,"source": string,"status": string,"waiting_requests"?: number | null
                   }
                   Update: {
-                    "checked_at"?: string,"error"?: string | null,"latency_ms"?: number | null,"models"?: (string)[] | null,"provider_id"?: string,"source"?: string,"status"?: string
+                    "checked_at"?: string,"error"?: string | null,"kv_cache_usage"?: number | null,"latency_ms"?: number | null,"load_at"?: string | null,"models"?: (string)[] | null,"provider_id"?: string,"running_requests"?: number | null,"source"?: string,"status"?: string,"waiting_requests"?: number | null
                   }
                   Relationships: [
                     {
@@ -835,6 +881,9 @@ isOneToOne: false
           Functions: {
             "accept_workspace_invitation":
 { Args: { "p_token": string }; Returns: string
+                           },
+"acquire_inference_slot":
+{ Args: { "p_provider": string,"p_ttl_seconds": number }; Returns: string
                            },
 "active_member_count":
 { Args: Record<PropertyKey, never>; Returns: number
@@ -991,6 +1040,9 @@ isOneToOne: false
                            },
 "registration_refusal_public":
 { Args: { "p_email": string,"p_token"?: string }; Returns: string
+                           },
+"release_inference_slot":
+{ Args: { "p_slot": string }; Returns: undefined
                            },
 "remove_member":
 { Args: { "p_user": string,"p_workspace": string }; Returns: undefined

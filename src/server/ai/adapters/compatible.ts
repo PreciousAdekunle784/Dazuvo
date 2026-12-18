@@ -9,6 +9,7 @@ import {
   type SpeechToTextAdapter,
   type TextToSpeechAdapter,
 } from '../types';
+import { vllmProbe } from './vllm';
 
 /**
  * Adapter for a model server that speaks the widely used OpenAI-style HTTP API:
@@ -20,7 +21,14 @@ import {
  * others) offer this API, which is how DAZUVO's own models connect. The key,
  * if the server needs one, is sent as a bearer token and never leaves the server.
  */
-type Config = { baseUrl: string; apiKey?: string; /** Longest a chat request may take, in milliseconds. */ timeoutMs?: number };
+type Config = {
+  baseUrl: string;
+  apiKey?: string;
+  /** Longest a chat request may take, in milliseconds. */
+  timeoutMs?: number;
+  /** Longest before the first text arrives; after that the request fails and can move to another deployment. */
+  startTimeoutMs?: number;
+};
 
 const TEXT_TYPES = /^(text\/|application\/(json|csv|xml))/;
 
@@ -118,6 +126,11 @@ export function compatibleChat(config: Config): ChatAdapter {
           messages.push({ role: 'user', content: [{ type: 'text', text: m.content }, ...attachmentParts(input.attachments)] });
         } else messages.push({ role: m.role, content: m.content });
       });
+      // Until the first text arrives, a stalled server can be abandoned for another deployment.
+      const start = new AbortController();
+      const startTimer = setTimeout(() => start.abort(), config.startTimeoutMs ?? config.timeoutMs ?? 60_000);
+      const stalled = () => start.signal.aborted && !input.signal.aborted;
+      const stallError = () => new AiProviderError('The model server didn’t start replying in time.', 'unavailable');
       let res: Response;
       try {
         res = await fetch(`${config.baseUrl}/chat/completions`, {
@@ -133,23 +146,37 @@ export function compatibleChat(config: Config): ChatAdapter {
             ...(input.options?.maxTokens !== undefined && { max_tokens: input.options.maxTokens }),
             ...(input.options?.stop?.length && { stop: input.options.stop }),
           }),
-          signal: withTimeout(input.signal, config.timeoutMs ?? 60_000),
+          signal: AbortSignal.any([withTimeout(input.signal, config.timeoutMs ?? 60_000), start.signal]),
         });
       } catch (e) {
+        clearTimeout(startTimer);
+        if (stalled()) throw stallError();
         network(e, input.signal);
         return;
       }
-      if (!res.ok || !res.body) throw await failure(res, 'chat');
+      if (!res.ok || !res.body) {
+        clearTimeout(startTimer);
+        throw await failure(res, 'chat');
+      }
       try {
+        // Aborting the start signal also ends the body read, since the fetch was made with it.
         for await (const raw of sse(res.body, input.signal)) {
+          if (stalled()) throw stallError();
           const chunk = raw as ChunkShape;
           if (chunk.error) throw new AiProviderError('The model server stopped with an error.', 'failed');
           const text = chunk.choices?.[0]?.delta?.content;
-          if (text) yield { type: 'text', text };
+          if (text) {
+            clearTimeout(startTimer);
+            yield { type: 'text', text };
+          }
           if (chunk.usage) yield { type: 'usage', inputTokens: chunk.usage.prompt_tokens, outputTokens: chunk.usage.completion_tokens };
         }
+        if (stalled()) throw stallError();
       } catch (e) {
+        if (stalled()) throw stallError();
         network(e, input.signal);
+      } finally {
+        clearTimeout(startTimer);
       }
     },
   };
@@ -199,7 +226,7 @@ export function compatibleSpeech(config: Config): TextToSpeechAdapter {
   };
 }
 
-export function compatibleConnection(id: string, label: string, config: Config | null): ConnectionBase {
+export function compatibleConnection(id: string, label: string, config: Config | null, opts: { vllm?: boolean } = {}): ConnectionBase {
   const offers: ConnectionBase['offers'] = ['chat', 'stt', 'tts'];
   if (!config) return { id, label, configured: false, supportsWebSearch: false, isTest: false, offers };
   return {
@@ -212,6 +239,7 @@ export function compatibleConnection(id: string, label: string, config: Config |
     chat: compatibleChat(config),
     stt: compatibleTranscription(config),
     tts: compatibleSpeech(config),
+    ...(opts.vllm && { probe: vllmProbe(config) }),
     async listModels(signal) {
       let res: Response;
       try {

@@ -243,6 +243,36 @@ export async function checkConnectionAction(provider: string): Promise<Connectio
 
 // ─────────────────────────── Providers ───────────────────────────
 
+const optionalInt = (min: number, max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .transform((v) => (v === '' ? null : Number(v)))
+    .refine((v) => v === null || (Number.isInteger(v) && v >= min && v <= max), message);
+
+const seconds = (max: number) => z.coerce.number().int('Use a whole number of seconds.').min(1, 'Use at least 1 second.').max(max, `Use ${max} seconds or fewer.`);
+
+/** Server software and time limits, for every provider DAZUVO runs or calls. */
+const timingSchema = z
+  .object({
+    adapter: z.enum(['openai_compatible', 'vllm'], 'Choose the server software.'),
+    timeout_s: seconds(600),
+    start_timeout_s: seconds(300),
+  })
+  .refine((v) => v.start_timeout_s <= v.timeout_s, { path: ['start_timeout_s'], message: 'Use no more than the request time limit.' });
+
+/** What an administrator knows about the machine behind a self-hosted provider. */
+const serverSchema = z.object({
+  hosting: z.string().trim().max(80, 'Use 80 characters or fewer.'),
+  gpu_type: z.string().trim().max(80, 'Use 80 characters or fewer.'),
+  gpu_count: optionalInt(1, 64, 'Use 1 to 64, or leave it empty.'),
+  region: z.string().trim().max(80, 'Use 80 characters or fewer.'),
+  max_concurrency: optionalInt(1, 10_000, 'Use 1 to 10,000, or leave it empty for no limit.'),
+  hourly_cost_usd: optionalNumber(100_000),
+  notes: z.string().trim().max(500, 'Use 500 characters or fewer.'),
+});
+type ServerFields = z.infer<typeof serverSchema>;
+
 const providerSchema = z.object({
   isNew: z.boolean(),
   id: z
@@ -259,22 +289,56 @@ const providerSchema = z.object({
     .trim()
     .transform((v) => (v === '' ? null : v))
     .refine((v) => v === null || /^DAZUVO_PROVIDER_KEY_[A-Z0-9_]{1,60}$/.test(v), 'Use a variable name starting DAZUVO_PROVIDER_KEY_, in capitals.'),
-  timeout_s: z.coerce.number().int('Use a whole number of seconds.').min(1, 'Use at least 1 second.').max(600, 'Use 600 seconds or fewer.'),
   data_handling: z.string().trim().max(500, 'Use 500 characters or fewer.'),
   enabled: z.boolean(),
   authorised: z.boolean(),
 });
 
-/** Registers or edits a provider. Built-in providers can only be switched on or off. */
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? '');
+
+function parseTiming(fd: FormData) {
+  return timingSchema.safeParse({ adapter: fd.get('adapter') || 'openai_compatible', timeout_s: fd.get('timeout_s') || 60, start_timeout_s: fd.get('start_timeout_s') || 20 });
+}
+function parseServer(fd: FormData) {
+  return serverSchema.safeParse(Object.fromEntries(['hosting', 'gpu_type', 'gpu_count', 'region', 'max_concurrency', 'hourly_cost_usd', 'notes'].map((k) => [k, str(fd, k)])));
+}
+
+/** Keeps the machine details of a self-hosted provider; nothing entered removes them. */
+async function saveServer(supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'], providerId: string, v: ServerFields, userId: string) {
+  const empty = !v.hosting && !v.gpu_type && v.gpu_count === null && !v.region && v.max_concurrency === null && v.hourly_cost_usd === null && !v.notes;
+  if (empty) return supabase.from('inference_servers').delete().eq('provider_id', providerId);
+  return supabase.from('inference_servers').upsert({ provider_id: providerId, ...v, updated_by: userId }, { onConflict: 'provider_id' });
+}
+
+/**
+ * Registers or edits a provider. A built-in provider keeps its identity (its
+ * address and key are environment variables); its software, time limits,
+ * machine details and on/off switch can change.
+ */
 export async function saveProviderAction(_: ActionState, fd: FormData): Promise<ActionState> {
   const { supabase, profile } = await requireAdmin();
-  if (fd.get('builtin') === 'true') {
-    const enabled = fd.get('enabled') === 'on';
-    const { error } = await supabase.from('ai_providers').update({ enabled, updated_by: profile.id }).eq('id', String(fd.get('id'))).eq('builtin', true);
+  const timing = parseTiming(fd);
+  const builtin = fd.get('builtin') === 'true';
+  const selfHosted = builtin || fd.get('kind') === 'self_hosted';
+  const server = selfHosted ? parseServer(fd) : null;
+  const sub = { ...(timing.success ? {} : fieldErrors(timing.error)), ...(server && !server.success ? fieldErrors(server.error) : {}) };
+
+  if (builtin) {
+    if (!timing.success || (server && !server.success)) return { errors: sub };
+    const id = 'dazuvo';
+    const t = timing.data;
+    const { error } = await supabase
+      .from('ai_providers')
+      .update({ enabled: fd.get('enabled') === 'on', adapter: t.adapter, timeout_ms: t.timeout_s * 1000, start_timeout_ms: t.start_timeout_s * 1000, updated_by: profile.id })
+      .eq('id', id)
+      .eq('builtin', true);
     if (error) return { message: 'The provider couldn’t be saved. Try again.' };
+    const { error: e2 } = await saveServer(supabase, id, server!.data!, profile.id);
+    if (e2) return { message: 'The server details couldn’t be saved. Try again.' };
     changed();
     return { ok: true, message: 'Provider saved.' };
   }
+
   const parsed = providerSchema.safeParse({
     isNew: fd.get('isNew') === 'true',
     id: fd.get('id') ?? '',
@@ -282,24 +346,42 @@ export async function saveProviderAction(_: ActionState, fd: FormData): Promise<
     kind: fd.get('kind') ?? '',
     base_url: fd.get('base_url') ?? '',
     secret_env: fd.get('secret_env') ?? '',
-    timeout_s: fd.get('timeout_s') || 60,
     data_handling: fd.get('data_handling') ?? '',
     enabled: fd.get('enabled') === 'on',
     authorised: fd.get('authorised') === 'on',
   });
-  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
-  const { isNew, timeout_s, ...v } = parsed.data;
+  if (!parsed.success || !timing.success || (server && !server.success)) return { errors: { ...(parsed.success ? {} : fieldErrors(parsed.error)), ...sub } };
+  const { isNew, ...v } = parsed.data;
+  const t = timing.data;
   const base_url = normaliseProviderUrl(v.base_url);
   const urlProblem = providerUrlProblem(base_url);
   if (urlProblem) return { errors: { base_url: urlProblem } };
   if (v.kind === 'external' && v.enabled && v.authorised && !v.data_handling) {
     return { errors: { data_handling: 'Before approving an external provider, note how it handles the data DAZUVO sends.' } };
   }
-  const row = { ...v, base_url, timeout_ms: timeout_s * 1000, authorised: v.kind === 'external' ? v.authorised : true, updated_by: profile.id };
+  if (v.kind === 'external' && t.adapter === 'vllm') return { errors: { adapter: 'vLLM is for DAZUVO’s own servers. Choose OpenAI-compatible for an external provider.' } };
+  const row = {
+    ...v,
+    base_url,
+    adapter: t.adapter,
+    timeout_ms: t.timeout_s * 1000,
+    start_timeout_ms: t.start_timeout_s * 1000,
+    authorised: v.kind === 'external' ? v.authorised : true,
+    updated_by: profile.id,
+  };
+  // An external provider has no machine details: remove them before the provider changes kind.
+  if (!isNew && v.kind === 'external') await supabase.from('inference_servers').delete().eq('provider_id', v.id);
   const { error } = isNew ? await supabase.from('ai_providers').insert(row) : await supabase.from('ai_providers').update(row).eq('id', v.id).eq('builtin', false);
   if (error) {
     if (error.code === '23505') return { errors: { id: 'Another provider already uses this ID.' } };
     return { message: 'The provider couldn’t be saved. Try again.' };
+  }
+  if (server?.success) {
+    const { error: e2 } = await saveServer(supabase, v.id, server.data, profile.id);
+    if (e2) {
+      changed();
+      return { message: `${v.label} was saved, but its server details weren’t. Try saving again.` };
+    }
   }
   changed();
   return { ok: true, message: isNew ? `${v.label} added.` : `${v.label} saved.` };

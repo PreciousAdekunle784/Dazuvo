@@ -61,6 +61,8 @@ export default defineConfig({
         DAZUVO_PROVIDER_KEY_MOCK: 'test-key',
         // Provider changes made by tests apply to the next request.
         DAZUVO_PROVIDER_CACHE_MS: '0',
+        // Test-only secret for the scheduled health poll. Never use this value anywhere else.
+        DAZUVO_CRON_SECRET: 'e2e-only-cron-secret-0123456789abcdef0123',
       },
     },
   ],

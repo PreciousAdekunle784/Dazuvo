@@ -8,7 +8,7 @@ platform admin console.
 - **Next.js 16** (App Router, TypeScript) on Vercel
 - **Supabase**: Postgres with row-level security, Auth, private Storage
 - **Plain CSS design system** (`src/ui/styles`), no UI framework
-- **Tests**: 159 database tests (pgTAP) + 5 unit tests + 77 browser tests (Playwright; 4 run only with email confirmation switched off, 1 only with AI switched off)
+- **Tests**: 177 database tests (pgTAP) + 12 unit tests + 82 browser tests (Playwright; 4 run only with email confirmation switched off, 1 only with AI switched off)
 
 > **Status:** works end to end against a local Supabase stack. Production needs
 > a Supabase project, environment variables and SMTP. See
@@ -58,7 +58,7 @@ routing tests) and a dev server with rate limits off and the labelled test
 provider on. To start them yourself:
 `node tests/mock-model-server.mjs`,
 `MOCK_MODEL_PORT=4012 MOCK_SERVER_LABEL=second node tests/mock-model-server.mjs` and
-`DAZUVO_DISABLE_RATE_LIMIT=true DAZUVO_TEST_AI=true DAZUVO_AI_BASE_URL=http://127.0.0.1:4010/v1 DAZUVO_AI_API_KEY=test-key DAZUVO_API_KEY_PEPPER=e2e-only-pepper-0123456789abcdef0123456789 DAZUVO_PROVIDER_KEY_MOCK=test-key DAZUVO_PROVIDER_CACHE_MS=0 npm run dev`
+`DAZUVO_DISABLE_RATE_LIMIT=true DAZUVO_TEST_AI=true DAZUVO_AI_BASE_URL=http://127.0.0.1:4010/v1 DAZUVO_AI_API_KEY=test-key DAZUVO_API_KEY_PEPPER=e2e-only-pepper-0123456789abcdef0123456789 DAZUVO_PROVIDER_KEY_MOCK=test-key DAZUVO_PROVIDER_CACHE_MS=0 DAZUVO_CRON_SECRET=e2e-only-cron-secret-0123456789abcdef0123 npm run dev`
 (Playwright starts it that way if no server is running). These flags are ignored in production.
 
 ## Where things are
@@ -89,6 +89,9 @@ tests/e2e/             Playwright tests
 docs/
   ARCHITECTURE.md      audit, decisions, security model, registration policy, Business Brain
   SETUP.md             environments, Supabase, email, storage, admin, deployment
+  INFRASTRUCTURE.md    AI infrastructure plan and what each stage delivered
+  API.md               the developer API (/v1)
+  SELF_HOSTING.md      runbook: a model on a rented GPU with vLLM
 ```
 
 ## Landing page

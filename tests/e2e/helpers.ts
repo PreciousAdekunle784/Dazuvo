@@ -117,6 +117,19 @@ export function collectErrors(page: Page) {
 // Fixed ids, so specs can refer to models directly. The test echo model runs on
 // the development-only test connection; the mock models run on the real
 // "DAZUVO model server" adapter, pointed at tests/mock-model-server.mjs.
+/** The mock model servers' roots (see playwright.config.ts). */
+export const MOCK_SERVERS = ['http://127.0.0.1:4010', 'http://127.0.0.1:4012'] as const;
+const MOCK_KEY = 'test-key';
+
+/** Sets what a mock server reports at /health and /metrics, and whether its replies stall. */
+export async function mockState(root: string, state: { healthy?: boolean; running?: number; waiting?: number; kv?: number; stallMs?: number }) {
+  const res = await fetch(`${root}/__mock/state`, { method: 'POST', headers: { authorization: `Bearer ${MOCK_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify(state) });
+  if (!res.ok) throw new Error(`mock state: ${res.status}`);
+}
+async function resetMock(root: string) {
+  await fetch(`${root}/__mock/reset`, { method: 'POST', headers: { authorization: `Bearer ${MOCK_KEY}` } }).catch(() => {});
+}
+
 export const MODEL = {
   test: '00000000-0000-4000-a000-0000000000e1',
   fast: '00000000-0000-4000-a000-0000000000f1',
@@ -164,8 +177,12 @@ export async function seedAi(settings: Settings = {}, opts: { enabled?: Partial<
   // Providers registered by earlier tests go (with their deployments and health); the built-in one is reset.
   await service.from('model_routes').delete().not('id', 'is', null);
   await service.from('ai_providers').delete().eq('builtin', false);
-  await service.from('ai_providers').update({ enabled: true }).eq('id', 'dazuvo');
+  await service.from('ai_providers').update({ enabled: true, adapter: 'openai_compatible', timeout_ms: 60_000, start_timeout_ms: 20_000 }).eq('id', 'dazuvo');
+  await service.from('inference_servers').delete().eq('provider_id', 'dazuvo');
+  await service.from('inference_slots').delete().not('id', 'is', null);
   await service.from('provider_health').delete().eq('provider_id', 'dazuvo');
+  // The mock servers report a quiet, healthy server again.
+  await Promise.all(MOCK_SERVERS.map((url) => resetMock(url)));
   // Models added by earlier tests go, so every spec sees the same registry.
   await service.from('ai_models').delete().not('id', 'in', `(${Object.values(MODEL).join(',')})`);
   const { error } = await service.from('ai_models').upsert(rows);
