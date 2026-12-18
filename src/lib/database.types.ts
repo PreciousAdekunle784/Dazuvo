@@ -1,0 +1,779 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
+          Tables: {
+            "assets": {
+                  Row: {
+                    "bucket": string,"created_at": string,"file_name": string,"id": string,"kind": string,"mime_type": string,"project_id": string | null,"size_bytes": number,"status": string,"storage_path": string,"updated_at": string,"uploaded_by": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bucket"?: string,"created_at"?: string,"file_name": string,"id"?: string,"kind": string,"mime_type": string,"project_id"?: string | null,"size_bytes": number,"status"?: string,"storage_path": string,"updated_at"?: string,"uploaded_by"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "bucket"?: string,"created_at"?: string,"file_name"?: string,"id"?: string,"kind"?: string,"mime_type"?: string,"project_id"?: string | null,"size_bytes"?: number,"status"?: string,"storage_path"?: string,"updated_at"?: string,"uploaded_by"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assets_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assets_uploaded_by_fkey"
+      columns: ["uploaded_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assets_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"audience_segments": {
+                  Row: {
+                    "created_at": string,"description": string | null,"id": string,"is_primary": boolean,"motivations": string | null,"name": string,"needs": string | null,"objections": string | null,"position": number,"problems": string | null,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"is_primary"?: boolean,"motivations"?: string | null,"name": string,"needs"?: string | null,"objections"?: string | null,"position"?: number,"problems"?: string | null,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"is_primary"?: boolean,"motivations"?: string | null,"name"?: string,"needs"?: string | null,"objections"?: string | null,"position"?: number,"problems"?: string | null,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "audience_segments_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"audit_logs": {
+                  Row: {
+                    "action": string,"actor_id": string | null,"created_at": string,"id": number,"metadata": NonNullable<Json>,"scope": string,"target_id": string | null,"target_type": string | null,"workspace_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_id"?: string | null,"created_at"?: string,"id"?: never,"metadata"?: NonNullable<Json>,"scope": string,"target_id"?: string | null,"target_type"?: string | null,"workspace_id"?: string | null
+                  }
+                  Update: {
+                    "action"?: string,"actor_id"?: string | null,"created_at"?: string,"id"?: never,"metadata"?: NonNullable<Json>,"scope"?: string,"target_id"?: string | null,"target_type"?: string | null,"workspace_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "audit_logs_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"brand_colors": {
+                  Row: {
+                    "created_at": string,"hex": string,"id": string,"name": string | null,"position": number,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"hex": string,"id"?: string,"name"?: string | null,"position"?: number,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"hex"?: string,"id"?: string,"name"?: string | null,"position"?: number,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_colors_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"brand_profiles": {
+                  Row: {
+                    "created_at": string,"messaging_guidelines": string | null,"positioning": string | null,"tagline": string | null,"updated_at": string,"voice": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"messaging_guidelines"?: string | null,"positioning"?: string | null,"tagline"?: string | null,"updated_at"?: string,"voice"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"messaging_guidelines"?: string | null,"positioning"?: string | null,"tagline"?: string | null,"updated_at"?: string,"voice"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_profiles_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"business_profiles": {
+                  Row: {
+                    "business_name": string | null,"business_type": string | null,"created_at": string,"description": string | null,"differentiators": string | null,"industry": string | null,"pricing_notes": string | null,"updated_at": string,"value_proposition": string | null,"website": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_name"?: string | null,"business_type"?: string | null,"created_at"?: string,"description"?: string | null,"differentiators"?: string | null,"industry"?: string | null,"pricing_notes"?: string | null,"updated_at"?: string,"value_proposition"?: string | null,"website"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "business_name"?: string | null,"business_type"?: string | null,"created_at"?: string,"description"?: string | null,"differentiators"?: string | null,"industry"?: string | null,"pricing_notes"?: string | null,"updated_at"?: string,"value_proposition"?: string | null,"website"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "business_profiles_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"invitation_redemptions": {
+                  Row: {
+                    "id": string,"invitation_id": string,"redeemed_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"invitation_id": string,"redeemed_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "id"?: string,"invitation_id"?: string,"redeemed_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invitation_redemptions_invitation_id_fkey"
+      columns: ["invitation_id"]
+isOneToOne: false
+      referencedRelation: "invitations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invitation_redemptions_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"invitations": {
+                  Row: {
+                    "batch_id": string | null,"cohort": string | null,"created_at": string,"created_by": string | null,"email": string | null,"expires_at": string | null,"id": string,"label": string | null,"max_uses": number | null,"revoked_at": string | null,"revoked_by": string | null,"token_hash": string,"token_hint": string,"use_count": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "batch_id"?: string | null,"cohort"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"expires_at"?: string | null,"id"?: string,"label"?: string | null,"max_uses"?: number | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"token_hash": string,"token_hint": string,"use_count"?: number
+                  }
+                  Update: {
+                    "batch_id"?: string | null,"cohort"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"expires_at"?: string | null,"id"?: string,"label"?: string | null,"max_uses"?: number | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"token_hash"?: string,"token_hint"?: string,"use_count"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invitations_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invitations_revoked_by_fkey"
+      columns: ["revoked_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"knowledge_items": {
+                  Row: {
+                    "asset_id": string | null,"body": string | null,"category": string,"created_at": string,"created_by": string | null,"id": string,"kind": string,"title": string,"updated_at": string,"url": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "asset_id"?: string | null,"body"?: string | null,"category"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": string,"title": string,"updated_at"?: string,"url"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "asset_id"?: string | null,"body"?: string | null,"category"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: string,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "knowledge_items_asset_fk"
+      columns: ["asset_id"]
+isOneToOne: false
+      referencedRelation: "assets"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "knowledge_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "knowledge_items_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"marketing_objectives": {
+                  Row: {
+                    "created_at": string,"detail": string | null,"id": string,"position": number,"status": string,"title": string,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"detail"?: string | null,"id"?: string,"position"?: number,"status"?: string,"title": string,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"detail"?: string | null,"id"?: string,"position"?: number,"status"?: string,"title"?: string,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "marketing_objectives_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"marketing_profiles": {
+                  Row: {
+                    "challenges": string | null,"channels": (string)[],"created_at": string,"current_activities": string | null,"growth_priorities": string | null,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "challenges"?: string | null,"channels"?: (string)[],"created_at"?: string,"current_activities"?: string | null,"growth_priorities"?: string | null,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "challenges"?: string | null,"channels"?: (string)[],"created_at"?: string,"current_activities"?: string | null,"growth_priorities"?: string | null,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "marketing_profiles_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"offerings": {
+                  Row: {
+                    "created_at": string,"description": string | null,"id": string,"kind": string,"name": string,"position": number,"pricing": string | null,"updated_at": string,"value_proposition": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"kind"?: string,"name": string,"position"?: number,"pricing"?: string | null,"updated_at"?: string,"value_proposition"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"position"?: number,"pricing"?: string | null,"updated_at"?: string,"value_proposition"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "offerings_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"profiles": {
+                  Row: {
+                    "account_status": Database["public"]['Enums']["account_status"],"activated_at": string | null,"cohort": string | null,"created_at": string,"current_workspace_id": string | null,"email": string,"full_name": string,"id": string,"invitation_id": string | null,"onboarding_completed_at": string | null,"onboarding_step": number,"platform_role": Database["public"]['Enums']["platform_role"],"professional_role": string | null,"suspended_at": string | null,"suspended_reason": string | null,"terms_accepted_at": string | null,"terms_version": string | null,"updated_at": string,"verified_at": string | null,"waitlist_notified_at": string | null,"waitlisted_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"email": string,"full_name"?: string,"id": string,"invitation_id"?: string | null,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"professional_role"?: string | null,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"updated_at"?: string,"verified_at"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
+                  }
+                  Update: {
+                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"email"?: string,"full_name"?: string,"id"?: string,"invitation_id"?: string | null,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"professional_role"?: string | null,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"updated_at"?: string,"verified_at"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "profiles_current_workspace_fk"
+      columns: ["current_workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "profiles_invitation_fk"
+      columns: ["invitation_id"]
+isOneToOne: false
+      referencedRelation: "invitations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"project_members": {
+                  Row: {
+                    "created_at": string,"project_id": string,"role": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"project_id": string,"role"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"project_id"?: string,"role"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_members_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_members_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"projects": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"description": string | null,"due_on": string | null,"id": string,"module": string | null,"name": string,"status": string,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"module"?: string | null,"name": string,"status"?: string,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"module"?: string | null,"name"?: string,"status"?: string,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "projects_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"rate_limits": {
+                  Row: {
+                    "hits": number,"key": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "hits": number,"key": string,"window_start": string
+                  }
+                  Update: {
+                    "hits"?: number,"key"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"registration_settings": {
+                  Row: {
+                    "allowed_domains": (string)[],"capacity": number | null,"default_cohort": string | null,"id": boolean,"mode": Database["public"]['Enums']["registration_mode"],"registration_enabled": boolean,"updated_at": string,"updated_by": string | null,"waitlist_enabled": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "allowed_domains"?: (string)[],"capacity"?: number | null,"default_cohort"?: string | null,"id"?: boolean,"mode"?: Database["public"]['Enums']["registration_mode"],"registration_enabled"?: boolean,"updated_at"?: string,"updated_by"?: string | null,"waitlist_enabled"?: boolean
+                  }
+                  Update: {
+                    "allowed_domains"?: (string)[],"capacity"?: number | null,"default_cohort"?: string | null,"id"?: boolean,"mode"?: Database["public"]['Enums']["registration_mode"],"registration_enabled"?: boolean,"updated_at"?: string,"updated_by"?: string | null,"waitlist_enabled"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "registration_settings_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspace_invitations": {
+                  Row: {
+                    "accepted_at": string | null,"accepted_by": string | null,"created_at": string,"email": string,"expires_at": string,"id": string,"invited_by": string | null,"revoked_at": string | null,"role": Database["public"]['Enums']["workspace_role"],"token_hash": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"email": string,"expires_at"?: string,"id"?: string,"invited_by"?: string | null,"revoked_at"?: string | null,"role"?: Database["public"]['Enums']["workspace_role"],"token_hash": string,"workspace_id": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"email"?: string,"expires_at"?: string,"id"?: string,"invited_by"?: string | null,"revoked_at"?: string | null,"role"?: Database["public"]['Enums']["workspace_role"],"token_hash"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_invitations_accepted_by_fkey"
+      columns: ["accepted_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_invitations_invited_by_fkey"
+      columns: ["invited_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_invitations_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspace_members": {
+                  Row: {
+                    "created_at": string,"role": Database["public"]['Enums']["workspace_role"],"updated_at": string,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"role"?: Database["public"]['Enums']["workspace_role"],"updated_at"?: string,"user_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"role"?: Database["public"]['Enums']["workspace_role"],"updated_at"?: string,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_members_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_members_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspaces": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"name": string,"plan": string,"slug": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"plan"?: string,"slug": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"plan"?: string,"slug"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspaces_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "accept_workspace_invitation":
+{ Args: { "p_token": string }; Returns: string
+                           },
+"active_member_count":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"admin_overview":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"admin_release_waitlist":
+{ Args: { "p_cohort"?: string,"p_count": number }; Returns: {
+              "account_status": Database["public"]['Enums']["account_status"],
+"activated_at": string | null,
+"cohort": string | null,
+"created_at": string,
+"current_workspace_id": string | null,
+"email": string,
+"full_name": string,
+"id": string,
+"invitation_id": string | null,
+"onboarding_completed_at": string | null,
+"onboarding_step": number,
+"platform_role": Database["public"]['Enums']["platform_role"],
+"professional_role": string | null,
+"suspended_at": string | null,
+"suspended_reason": string | null,
+"terms_accepted_at": string | null,
+"terms_version": string | null,
+"updated_at": string,
+"verified_at": string | null,
+"waitlist_notified_at": string | null,
+"waitlisted_at": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "profiles"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"admin_set_account_status":
+{ Args: { "p_reason"?: string,"p_status": Database["public"]['Enums']["account_status"],"p_user": string }; Returns: {
+              "account_status": Database["public"]['Enums']["account_status"],
+"activated_at": string | null,
+"cohort": string | null,
+"created_at": string,
+"current_workspace_id": string | null,
+"email": string,
+"full_name": string,
+"id": string,
+"invitation_id": string | null,
+"onboarding_completed_at": string | null,
+"onboarding_step": number,
+"platform_role": Database["public"]['Enums']["platform_role"],
+"professional_role": string | null,
+"suspended_at": string | null,
+"suspended_reason": string | null,
+"terms_accepted_at": string | null,
+"terms_version": string | null,
+"updated_at": string,
+"verified_at": string | null,
+"waitlist_notified_at": string | null,
+"waitlisted_at": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "profiles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"can_write_object":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
+"check_invitation":
+{ Args: { "p_token": string }; Returns: string
+                           },
+"confirm_asset_upload":
+{ Args: { "p_asset": string }; Returns: {
+              "bucket": string,
+"created_at": string,
+"file_name": string,
+"id": string,
+"kind": string,
+"mime_type": string,
+"project_id": string | null,
+"size_bytes": number,
+"status": string,
+"storage_path": string,
+"updated_at": string,
+"uploaded_by": string | null,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "assets"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"consume_rate_limit":
+{ Args: { "p_key": string,"p_limit": number,"p_window_seconds": number }; Returns: boolean
+                           },
+"create_workspace":
+{ Args: { "p_name": string }; Returns: string
+                           },
+"get_registration_policy":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "mode": Database["public"]['Enums']["registration_mode"],"registration_enabled": boolean,"waitlist_enabled": boolean
+            }[]
+                           },
+"grant_platform_admin":
+{ Args: { "p_email": string }; Returns: string
+                           },
+"has_workspace_role":
+{ Args: { "roles": (Database["public"]['Enums']["workspace_role"])[],"ws": string }; Returns: boolean
+                           },
+"hash_token":
+{ Args: { "p": string }; Returns: string
+                           },
+"is_active_user":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"is_platform_admin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"is_user_in_workspace":
+{ Args: { "uid": string,"ws": string }; Returns: boolean
+                           },
+"is_workspace_member":
+{ Args: { "ws": string }; Returns: boolean
+                           },
+"project_workspace":
+{ Args: { "p": string }; Returns: string
+                           },
+"remove_member":
+{ Args: { "p_user": string,"p_workspace": string }; Returns: undefined
+                           },
+"resolve_account_access":
+{ Args: { "p_user": string }; Returns: Database["public"]['Enums']["account_status"]
+                           },
+"revoke_platform_admin":
+{ Args: { "p_email": string }; Returns: string
+                           },
+"set_member_role":
+{ Args: { "p_role": Database["public"]['Enums']["workspace_role"],"p_user": string,"p_workspace": string }; Returns: undefined
+                           },
+"shares_workspace_with":
+{ Args: { "other": string }; Returns: boolean
+                           },
+"slugify":
+{ Args: { "p": string }; Returns: string
+                           },
+"try_uuid":
+{ Args: { "p": string }; Returns: string
+                           },
+"write_audit":
+{ Args: { "p_action": string,"p_metadata"?: Json,"p_scope": string,"p_target_id": string,"p_target_type": string,"p_workspace": string }; Returns: undefined
+                           }
+          }
+          Enums: {
+            "account_status": "pending_verification"|"active"|"waitlisted"|"suspended","platform_role": "user"|"admin","registration_mode": "open"|"controlled"|"invite_only","workspace_role": "owner"|"admin"|"member"
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
+          Enums: {
+            "account_status": ["pending_verification", "active", "waitlisted", "suspended"],"platform_role": ["user", "admin"],"registration_mode": ["open", "controlled", "invite_only"],"workspace_role": ["owner", "admin", "member"]
+          }
+        }
+} as const
