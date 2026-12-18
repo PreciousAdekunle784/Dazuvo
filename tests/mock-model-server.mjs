@@ -160,6 +160,8 @@ const server = createServer(async (req, res) => {
     const imageParts = (body.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((p) => p.type === 'image_url');
     const seen = imageParts.length ? ` Images received: ${imageParts.length} (${imageParts.map((p) => p.image_url.url.slice(5, p.image_url.url.indexOf(';'))).join(', ')}).` : '';
     if (text.includes('[server-error]')) return json(res, 500, { error: { message: 'Mock failure.' } });
+    // A model name this server doesn't have, as a hosted provider answers it.
+    if (String(body.model).includes('missing')) return json(res, 404, { error: { message: `Model ${body.model} not found.` } });
     // A stalled server: headers and the first token arrive only after stallMs.
     if (state.stallMs > 0) {
       await sleep(state.stallMs);

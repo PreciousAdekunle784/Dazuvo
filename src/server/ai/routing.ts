@@ -126,6 +126,13 @@ export function deploymentsFor(
 
 // ─────────────────────────── Health from real requests ───────────────────────────
 
+/**
+ * Failures that say something about the request, not the server: a request it
+ * couldn't handle, or a model name it doesn't serve. The server answered, so it
+ * isn't marked as not responding.
+ */
+const ABOUT_THE_REQUEST = new Set(['bad_request', 'not_found']);
+
 function schedule(task: () => Promise<unknown>) {
   try {
     after(task);
@@ -262,7 +269,7 @@ export async function* streamChat(
       return;
     } catch (e) {
       if (!(e instanceof AiProviderError)) throw e;
-      if (e.code !== 'bad_request') reportHealth(d.connection, false, `${e.code}: ${e.message}`);
+      if (!ABOUT_THE_REQUEST.has(e.code)) reportHealth(d.connection, false, `${e.code}: ${e.message}`);
       if (sent || input.signal.aborted || !RETRYABLE.has(e.code)) throw e;
       lastError = e;
       console.warn(`[ai] ${d.connection.id} failed (${e.code}); trying the next deployment.`);
@@ -307,7 +314,7 @@ export async function runOnDeployments<T>(
       return result;
     } catch (e) {
       if (!(e instanceof AiProviderError)) throw e;
-      if (e.code !== 'bad_request') reportHealth(d.connection, false, `${e.code}: ${e.message}`);
+      if (!ABOUT_THE_REQUEST.has(e.code)) reportHealth(d.connection, false, `${e.code}: ${e.message}`);
       if (signal.aborted || !RETRYABLE.has(e.code)) throw e;
       lastError = e;
       console.warn(`[ai] ${d.connection.id} failed (${e.code}); trying the next deployment.`);

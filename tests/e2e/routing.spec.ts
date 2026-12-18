@@ -182,6 +182,21 @@ test('a deployment that is down fails over to the next one, and the log says so'
   expect(await logOf(error.request_id)).toMatchObject({ provider: 'dead', status: 'error', attempts: 1, http_status: 503 });
 });
 
+test('a model name the server doesn’t have fails that request without marking the server down', async ({ request }) => {
+  const ws = await apiWorkspace('missing');
+  const { key } = await makeApiKey(ws);
+  await provider('named', 'self_hosted', SECOND);
+  await service.from('ai_models').update({ provider: 'named', model_id: 'missing-model' }).eq('id', MODEL.reasoning);
+
+  const res = await apiChat(request, key, chatBody('mock-reasoning'));
+  expect(res.status()).toBeGreaterThanOrEqual(400);
+  const { error } = await res.json();
+  expect(await logOf(error.request_id)).toMatchObject({ provider: 'named', status: 'error' });
+  // The server answered, so it isn't recorded as not responding.
+  await new Promise((r) => setTimeout(r, 500));
+  expect((await service.from('provider_health').select('status').eq('provider_id', 'named').maybeSingle()).data).toBeNull();
+});
+
 test('dashboard replies use the same routing and failover', async ({ page }) => {
   const errors = collectErrors(page);
   await provider('dead', 'self_hosted', DEAD);
