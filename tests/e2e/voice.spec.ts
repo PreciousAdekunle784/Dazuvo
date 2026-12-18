@@ -53,7 +53,7 @@ test('dictation records, transcribes into the composer for review, and never sen
   await expect(replies(page).last()).toContainText('Keep it brief.', { timeout: 20_000 });
 
   // Transcription is logged for administrators without the audio or the words.
-  const { data: events } = await service.from('ai_events').select('kind, model, status, audio_ms, characters').eq('user_id', userId).eq('kind', 'transcription');
+  const { data: events } = await service.from('ai_requests').select('kind, model, status, audio_ms, characters').eq('user_id', userId).eq('kind', 'transcription');
   expect(events).toHaveLength(1);
   expect(events![0]).toMatchObject({ model: 'mock-whisper', status: 'ok', characters: TRANSCRIPT.length });
   expect(events![0]!.audio_ms).toBeGreaterThan(500);

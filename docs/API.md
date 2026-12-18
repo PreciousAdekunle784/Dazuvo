@@ -1,0 +1,228 @@
+# DAZUVO API reference (v1)
+
+DAZUVO's developer API lets a workspace's own software use the same models as
+the dashboard. Its requests and responses follow the widely used chat
+completions format, so most OpenAI-compatible client libraries work if you
+change their base URL and key.
+
+| | |
+| --- | --- |
+| Base URL | `https://dazuvo.vercel.app/v1` for now. It moves to `https://api.dazuvo.com/v1` once that domain exists; the paths stay the same. Settings → API keys shows the current one. |
+| Auth | `Authorization: Bearer dzv_…` with a workspace API key |
+| Format | JSON in, JSON out (or server-sent events when streaming) |
+| Status | **Available:** `GET /models`, `POST /chat/completions`. Every other endpoint below is a planned contract and answers `404 not_found` today. |
+
+## Endpoints at a glance
+
+| Method and path | Permission | Status |
+| --- | --- | --- |
+| `GET /v1/models` | `models:read` | Available |
+| `POST /v1/chat/completions` | `chat` | Available (text content only) |
+| `POST /v1/images/generations` | `images` | Not yet available |
+| `POST /v1/images/edits` | `images` | Not yet available |
+| `POST /v1/audio/transcriptions` | `audio` | Not yet available |
+| `POST /v1/audio/speech` | `audio` | Not yet available |
+| `POST /v1/videos/generations` | `video` | Not yet available |
+| `GET /v1/jobs/{job_id}` | `jobs` | Not yet available |
+
+## Authentication
+
+Workspace owners and admins create keys in **Settings → API keys**. A key:
+
+- belongs to the workspace, not to a person. Its requests count against that
+  workspace;
+- is shown once, when it is created. DAZUVO stores only an HMAC-SHA256
+  fingerprint of it, so a lost key can't be recovered. Create a new one or
+  rotate it;
+- has permissions (`models:read`, `chat`), an optional list of allowed models,
+  an optional expiry, a per-minute request limit and an optional monthly
+  request limit;
+- can be **revoked**, which stops it straight away, or **rotated**, which
+  creates a replacement with the same settings and lets the old key keep
+  working for 24 hours.
+
+Creating, rotating and revoking keys are recorded in the workspace audit log.
+
+Dashboard sign-in and API keys are separate. A browser session cookie is not
+accepted by `/v1`, and an API key cannot sign in to the dashboard. The API
+sends no CORS headers: call it from your server, never from a web page, where
+the key would be visible to anyone.
+
+## Requests and responses
+
+**Request IDs.** Every response has an `x-request-id` header. Errors repeat it
+as `error.request_id`, and chat responses as `dazuvo.request_id`. Quote it when
+reporting a problem.
+
+**Errors.** Every error has the same shape:
+
+```json
+{
+  "error": {
+    "type": "invalid_request_error",
+    "code": "invalid_request",
+    "message": "Send at least one message.",
+    "param": "messages",
+    "request_id": "8f0c…"
+  }
+}
+```
+
+| HTTP | `type` | `code` values | Retry? |
+| --- | --- | --- | --- |
+| 400 | `invalid_request_error` | `invalid_request`, `invalid_json`, `unsupported_content_type`, `unsupported_content`, `context_too_large`, `idempotency_not_supported` | No; fix the request |
+| 401 | `authentication_error` | `missing_api_key`, `invalid_api_key`, `api_key_revoked`, `api_key_expired` | No |
+| 403 | `permission_error` | `missing_scope`, `owner_suspended` | No |
+| 404 | `not_found_error` | `not_found` (endpoint), `model_not_found` | No |
+| 405 | `invalid_request_error` | `method_not_allowed` (the `Allow` header lists the accepted method) | No |
+| 409 | `idempotency_error` | `idempotency_in_progress`, `idempotency_conflict` | Yes, shortly |
+| 413 | `invalid_request_error` | `body_too_large` (over 2 MB) | No |
+| 422 | `idempotency_error` | `idempotency_key_reused` | No; use a new key |
+| 429 | `rate_limit_error` | `rate_limited`, `quota_exceeded`, `auth_rate_limited` | After `Retry-After` seconds |
+| 500 | `api_error` | `internal_error` | Yes, with backoff |
+| 502 | `upstream_error` | `upstream_<reason>` | Yes, with backoff |
+| 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured` | After `Retry-After` when sent |
+
+**Limits.** Each key has a per-minute request limit (60 by default, set when
+it is created) and may have a monthly request limit, counted per calendar
+month in UTC. Repeated requests with wrong keys from one address are limited
+too.
+
+**Idempotency.** Send `Idempotency-Key: <your unique value>` (up to 255
+characters) on a non-streamed `POST` to make retries safe. For 24 hours the
+same key with the same body returns the first result, with the header
+`Idempotent-Replayed: true`, and nothing runs again. The same key with a
+different body is refused (`422`). Results of server errors aren't kept, so a
+retry after a `5xx` or `429` runs normally. Streamed requests don't accept the
+header.
+
+**Recording.** Every chat request that reaches a model is recorded with its
+request ID, key, workspace, requested and actual model, route, tokens, latency
+and status. Message content is never stored.
+
+## `GET /v1/models`
+
+Lists the models this key can use now: switched on by DAZUVO's administrators,
+reachable, and on the key's allow-list if it has one. `dazuvo-auto` is listed
+when DAZUVO Auto is on.
+
+```json
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "dazuvo-auto",
+      "object": "model",
+      "created": 0,
+      "owned_by": "dazuvo",
+      "name": "DAZUVO Auto",
+      "description": "Picks a Fast, Reasoning or Creative model for each request. The model used is reported in each response.",
+      "category": "auto",
+      "modalities": { "input": ["text"], "output": ["text"] },
+      "context_window": null
+    },
+    {
+      "id": "<model id set by administrators>",
+      "object": "model",
+      "created": 1797600000,
+      "owned_by": "dazuvo",
+      "name": "…",
+      "description": "…",
+      "category": "fast | reasoning | creative",
+      "modalities": { "input": ["text"], "output": ["text"] },
+      "context_window": 32000
+    }
+  ]
+}
+```
+
+Model IDs are set by DAZUVO's administrators (Admin → AI, "API model ID").
+Don't hard-code a list: read it from this endpoint.
+
+## `POST /v1/chat/completions`
+
+**Request**
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `model` | string, required | An `id` from `/v1/models`, or `dazuvo-auto` |
+| `messages` | array, required | 1–500 messages, `role` one of `system`, `developer`, `user`, `assistant`; `content` a string or an array of `{ "type": "text", "text": "…" }` parts. At least one `user` message. At most 400,000 characters in total. Image, audio and file parts are refused with `unsupported_content` for now. |
+| `stream` | boolean | Server-sent events when `true` |
+| `max_tokens` / `max_completion_tokens` | integer 1–65,536 | Upper bound on the reply |
+| `temperature` | number 0–2 | |
+| `top_p` | number (0, 1] | |
+| `stop` | string or up to 4 strings | |
+| `n` | `1` | Only one choice is supported |
+| `user` | string ≤ 128 | Your own identifier for the end user. Accepted; not stored yet. |
+
+Unknown fields are ignored.
+
+**Model choice.** A named model is used exactly as asked, or the request is
+refused (`404 model_not_found` if it doesn't exist, is switched off or isn't on
+the key's allow-list; `503 model_unavailable` if it can't be reached). DAZUVO
+never swaps a named model for another. With `dazuvo-auto`, DAZUVO picks the
+model, and every response says which one in `model` and in `dazuvo.routing`.
+`dazuvo.fallback` is `true` when Auto used a model outside the category it
+chose because none in that category was available.
+
+**Response**
+
+```json
+{
+  "id": "chatcmpl-8f0c…",
+  "object": "chat.completion",
+  "created": 1797607713,
+  "model": "<the model that answered>",
+  "choices": [
+    { "index": 0, "message": { "role": "assistant", "content": "…" }, "finish_reason": "stop" }
+  ],
+  "usage": { "prompt_tokens": 21, "completion_tokens": 48, "total_tokens": 69 },
+  "dazuvo": {
+    "request_id": "8f0c…",
+    "requested_model": "dazuvo-auto",
+    "routing": "auto:reasoning",
+    "fallback": false
+  }
+}
+```
+
+`usage` is `null` when the model server doesn't report token counts.
+
+**Streaming.** With `"stream": true` the response is `text/event-stream`. Each
+event is `data: <json>`; the stream ends with `data: [DONE]`.
+
+1. The first chunk has `choices[0].delta.role = "assistant"` and the `dazuvo`
+   object.
+2. Content chunks: `{"object":"chat.completion.chunk","model":"…","choices":[{"index":0,"delta":{"content":"…"},"finish_reason":null}]}`.
+3. A chunk with `finish_reason: "stop"`, then one with empty `choices` and
+   `usage`.
+4. If the model fails part-way, an error object (same shape as above) is sent
+   as an event instead and the stream closes without `[DONE]`.
+
+Example:
+
+```bash
+curl https://dazuvo.vercel.app/v1/chat/completions \
+  -H "Authorization: Bearer $DAZUVO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"dazuvo-auto","messages":[{"role":"user","content":"Summarise our refund policy in two lines."}]}'
+```
+
+## Planned contracts (not yet available)
+
+These describe the intended shape so integrations can plan. They aren't
+served: each path returns `404 not_found` until it ships, and the details may
+change before then. Long-running work returns a job, polled with
+`GET /v1/jobs/{job_id}`. Input media will be uploaded with the request (or
+referenced by a DAZUVO file ID). DAZUVO won't fetch arbitrary URLs you send,
+so server-side requests can't be pointed at internal addresses. Results will
+be private files served through short-lived signed URLs.
+
+| Endpoint | Request | Response |
+| --- | --- | --- |
+| `POST /v1/images/generations` | JSON: `model`, `prompt`, `size`, `n` (1–4) | `{ data: [{ url, expires_at }], dazuvo }`, or a job for slow models |
+| `POST /v1/images/edits` | multipart: `model`, `image` (PNG/JPEG/WebP ≤ 10 MB), optional `mask`, `prompt` | As above |
+| `POST /v1/audio/transcriptions` | multipart: `model`, `file` (≤ 25 MB, common audio types), optional `language`, `response_format` (`json`, `text`) | `{ text, duration_ms, dazuvo }` |
+| `POST /v1/audio/speech` | JSON: `model`, `input` (≤ 4,096 chars), `voice`, `format` (`mp3`, `wav`) | Audio bytes |
+| `POST /v1/videos/generations` | JSON: `model`, `prompt`, optional `image` file ID, `duration_s`, `resolution` | `202` with `{ id, object: "job", status: "queued" }` |
+| `GET /v1/jobs/{job_id}` | | `{ id, object: "job", status: "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled", result, error, created, updated }`, visible only to keys of the same workspace |

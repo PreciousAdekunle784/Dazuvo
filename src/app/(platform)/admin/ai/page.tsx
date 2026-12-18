@@ -23,7 +23,7 @@ export default async function AdminAi() {
     supabase.from('ai_models').select('*').order('sort').order('display_name'),
     supabase.from('ai_settings').select('*, editor:profiles!ai_settings_updated_by_fkey(full_name, email)').eq('id', true).single(),
     supabase
-      .from('ai_events')
+      .from('ai_requests')
       .select('kind, provider, model, status, input_tokens, output_tokens, audio_ms, characters, cost_estimate, latency_ms, error, created_at')
       .gte('created_at', since)
       .order('created_at', { ascending: false })
@@ -48,6 +48,7 @@ export default async function AdminAi() {
       id: r.id,
       provider: r.provider,
       model_id: r.model_id,
+      slug: r.slug,
       display_name: r.display_name,
       description: r.description,
       intended_use: r.intended_use,
@@ -64,11 +65,11 @@ export default async function AdminAi() {
   const live = models.filter((m) => m.enabled && configured.get(m.provider));
 
   // Usage over the last week, grouped by service and model.
-  type Row = { kind: string; model: string; requests: number; errors: number; input: number; output: number; audioMs: number; chars: number; cost: number; latency: number[] };
+  type Row = { key: string; kind: string; model: string; refused: boolean; requests: number; errors: number; input: number; output: number; audioMs: number; chars: number; cost: number; latency: number[] };
   const usage = new Map<string, Row>();
   for (const e of events ?? []) {
     const key = `${e.kind}:${e.provider}:${e.model}`;
-    const u = usage.get(key) ?? { kind: e.kind, model: e.model, requests: 0, errors: 0, input: 0, output: 0, audioMs: 0, chars: 0, cost: 0, latency: [] };
+    const u = usage.get(key) ?? { key, kind: e.kind, model: e.model, refused: e.provider === 'none', requests: 0, errors: 0, input: 0, output: 0, audioMs: 0, chars: 0, cost: 0, latency: [] };
     u.requests++;
     if (e.status === 'error') u.errors++;
     u.input += e.input_tokens ?? 0;
@@ -252,9 +253,12 @@ export default async function AdminAi() {
                   {usageRows.map((u) => {
                     const m = median(u.latency);
                     return (
-                      <tr key={`${u.kind}:${u.model}`}>
+                      <tr key={u.key}>
                         <td>{KIND_LABEL[u.kind] ?? u.kind}</td>
-                        <td className="mono small">{u.model}</td>
+                        <td className="mono small">
+                          {u.model}
+                          {u.refused && <span className="muted"> (refused before reaching a model)</span>}
+                        </td>
                         <td className="mono">{num(u.requests)}</td>
                         <td className="mono">
                           {u.errors > 0 ? (

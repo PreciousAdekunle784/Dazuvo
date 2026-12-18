@@ -11,6 +11,7 @@ export type ModelInfo = {
   id: string;
   provider: string;
   model_id: string;
+  slug: string;
   display_name: string;
   description: string;
   intended_use: string;
@@ -86,6 +87,11 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
         <Field label="Display name" htmlFor={`${p}-name`} error={e.display_name} hint="What people see in the model menu.">
           <input id={`${p}-name`} name="display_name" className="input" defaultValue={model?.display_name} maxLength={60} required />
         </Field>
+        <Field label="API model ID" htmlFor={`${p}-slug`} optional error={e.slug} hint="What developers pass as “model” in DAZUVO’s API. Left empty, it’s made from the display name.">
+          <input id={`${p}-slug`} name="slug" className="input mono" defaultValue={model?.slug} maxLength={63} placeholder="dazuvo-fast-1" />
+        </Field>
+      </div>
+      <div className="field-row">
         <Field label="Category" htmlFor={`${p}-cat`} error={e.category}>
           <select id={`${p}-cat`} name="category" className="select" defaultValue={model?.category ?? 'fast'}>
             {CATEGORIES.map((c) => (

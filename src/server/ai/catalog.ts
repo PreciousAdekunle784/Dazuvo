@@ -12,7 +12,7 @@ export type ModelRow = Tables<'ai_models'>;
 export type AiSettings = Tables<'ai_settings'>;
 
 const MODEL_COLUMNS =
-  'id, provider, model_id, display_name, description, intended_use, category, capabilities, context_window, input_cost_per_mtok, output_cost_per_mtok, enabled, sort, created_at, updated_at';
+  'id, provider, model_id, slug, display_name, description, intended_use, category, capabilities, context_window, input_cost_per_mtok, output_cost_per_mtok, enabled, sort, created_at, updated_at';
 
 /** Platform AI settings, read with the service role (people can't read them directly). */
 export async function loadAiSettings(): Promise<AiSettings | null> {
@@ -111,9 +111,16 @@ export function classify(prompt: string, settings: Pick<AiSettings, 'reasoning_k
  */
 export async function resolveModel(
   supabase: Client,
-  input: { selection: string; prompt: string; needs: { attachments: boolean; webSearch: boolean } },
+  input: {
+    selection: string;
+    prompt: string;
+    needs: { attachments: boolean; webSearch: boolean };
+    /** Restricts the choice to these model IDs (an API key's model allow-list). */
+    allowed?: ReadonlySet<string> | null;
+  },
 ): Promise<Resolved> {
-  const [rows, settings] = await Promise.all([enabledModels(supabase), loadAiSettings()]);
+  const [all, settings] = await Promise.all([enabledModels(supabase), loadAiSettings()]);
+  const rows = input.allowed ? all.filter((r) => input.allowed!.has(r.id)) : all;
   const usable = rows
     .map((row) => ({ row, connection: getConnection(row.provider) }))
     .filter((x): x is { row: ModelRow; connection: AiConnection } => isUsable(x.connection));
@@ -162,7 +169,7 @@ export async function resolveModel(
 // ─────────────────────────── Usage ───────────────────────────
 
 export type AiEvent = {
-  userId: string;
+  userId: string | null;
   workspaceId?: string | null;
   conversationId?: string | null;
   kind: 'chat' | 'transcription' | 'speech';
@@ -178,9 +185,17 @@ export type AiEvent = {
   latencyMs?: number;
   error?: string;
   costs?: { input: number | null; output: number | null };
+  /** Request log fields. Dashboard requests leave most of these empty. */
+  requestId?: string;
+  source?: 'dashboard' | 'api';
+  apiKeyId?: string | null;
+  endpoint?: string;
+  requestedModel?: string;
+  httpStatus?: number;
+  errorCode?: string;
 };
 
-/** Records one AI request for administrators' usage and failure monitoring. Never stores content. */
+/** Records one AI request in the request log (ai_requests), for usage and failure monitoring. Never stores content. */
 export async function recordAiEvent(e: AiEvent) {
   const admin = createAdminClient();
   if (!admin) return;
@@ -188,7 +203,7 @@ export async function recordAiEvent(e: AiEvent) {
     e.costs && (e.inputTokens || e.outputTokens)
       ? ((e.inputTokens ?? 0) * Number(e.costs.input ?? 0) + (e.outputTokens ?? 0) * Number(e.costs.output ?? 0)) / 1_000_000
       : null;
-  const { error } = await admin.from('ai_events').insert({
+  const { error } = await admin.from('ai_requests').insert({
     user_id: e.userId,
     workspace_id: e.workspaceId ?? null,
     conversation_id: e.conversationId ?? null,
@@ -205,6 +220,13 @@ export async function recordAiEvent(e: AiEvent) {
     latency_ms: e.latencyMs ?? null,
     cost_estimate: cost,
     error: e.error?.slice(0, 500) ?? null,
+    ...(e.requestId && { request_id: e.requestId }),
+    source: e.source ?? 'dashboard',
+    api_key_id: e.apiKeyId ?? null,
+    endpoint: e.endpoint?.slice(0, 80) ?? null,
+    requested_model: e.requestedModel?.slice(0, 80) ?? null,
+    http_status: e.httpStatus ?? null,
+    error_code: e.errorCode?.slice(0, 60) ?? null,
   });
   if (error) console.error('[ai] usage record failed:', error.message);
 }

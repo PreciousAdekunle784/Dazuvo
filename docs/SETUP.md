@@ -32,6 +32,7 @@ Production and Preview**.
 | `EMAIL_FROM` | No | Sender, e.g. `DAZUVO <no-reply@dazuvo.com>`. Must be allowed by your SMTP provider. |
 | `DAZUVO_AI_BASE_URL` | No | Base URL of DAZUVO's own model server, e.g. `https://models.dazuvo.com/v1`. It must speak the OpenAI-style HTTP API (`/chat/completions` with streaming, `/audio/transcriptions`, `/audio/speech`, `/models`). Leave empty until the server exists: the app says AI isn't connected and offers no model, dictation or voice controls. |
 | `DAZUVO_AI_API_KEY` | **Yes** | The model server's key, sent from the server only as `Authorization: Bearer …`. Never shown in the admin console or sent to browsers. |
+| `DAZUVO_API_KEY_PEPPER` | **Yes** | Secret used to fingerprint developer API keys (HMAC-SHA256), at least 32 characters; generate with `openssl rand -hex 32`. Without it the `/v1` API answers `503 api_not_configured` and Settings → API keys can't create keys. Keep it stable: changing it invalidates every existing key. |
 | `DAZUVO_TEST_AI` | No | `true` turns on the labelled "Test echo" provider for local development and browser tests (not AI). Ignored when `NODE_ENV=production`. Never set it on Vercel. |
 | `DAZUVO_DISABLE_RATE_LIMIT` | No | `true` disables app rate limits for local tests. Ignored when `NODE_ENV=production`. Never set it on Vercel. |
 

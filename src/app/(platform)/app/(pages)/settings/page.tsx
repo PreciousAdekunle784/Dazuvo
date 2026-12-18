@@ -6,6 +6,12 @@ import { AiPrefsForm, CreateWorkspaceForm, EmailForm, PasswordForm, ProfileForm,
 import { signOutEverywhereAction } from '@/features/settings/actions';
 import { shortDate } from '@/lib/format';
 import { loadCatalog } from '@/server/ai/provider';
+import { ApiKeyList, CreateApiKeyForm, type KeyRow } from '@/features/settings/ApiKeyForms';
+import { apiKeyPepper } from '@/server/env';
+import { displayKey } from '@/server/gateway/keys';
+import { siteUrl } from '@/lib/site';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/lib/database.types';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -14,6 +20,7 @@ const TABS = [
   { key: 'security', label: 'Security' },
   { key: 'ai', label: 'AI & voice' },
   { key: 'workspace', label: 'Workspace' },
+  { key: 'api', label: 'API keys' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -25,6 +32,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const tab: Tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as Tab) : sp.tab === 'workspaces' ? 'workspace' : 'account';
   const manage = canManageWorkspace(role);
   const ai = tab === 'ai' ? await loadCatalog(supabase, profile) : null;
+  const api = tab === 'api' && manage ? await loadKeys(supabase, workspace.id) : null;
 
   return (
     <>
@@ -153,6 +161,39 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               </section>
             </>
           )}
+
+          {tab === 'api' && (
+            <>
+              <section className="section" aria-labelledby="api-keys">
+                <div className="section__head">
+                  <h2 className="eyebrow" id="api-keys">
+                    API keys
+                  </h2>
+                  {api && <span className="mono">{api.keys.filter((k) => k.status === 'active' || k.status === 'expiring').length} active</span>}
+                </div>
+                {!manage && <p className="muted">Only workspace owners and admins can see and manage the {workspace.name} workspace’s API keys.</p>}
+                {manage && !apiKeyPepper() && <p className="muted">DAZUVO’s developer API isn’t switched on for this platform yet, so keys can’t be created.</p>}
+                {api && (
+                  <>
+                    <p className="muted">
+                      Keys let your own software call DAZUVO. Each key belongs to the {workspace.name} workspace, and every request it makes is counted against it. Treat a key like a password.
+                    </p>
+                    <ApiKeyList keys={api.keys} />
+                  </>
+                )}
+              </section>
+              {api && apiKeyPepper() && (
+                <section className="section" aria-labelledby="new-key">
+                  <div className="section__head">
+                    <h2 className="eyebrow" id="new-key">
+                      New key
+                    </h2>
+                  </div>
+                  <CreateApiKeyForm models={api.models} />
+                </section>
+              )}
+            </>
+          )}
         </div>
         <aside className="stack-lg">
           <section className="section">
@@ -168,6 +209,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <dt>Member since</dt>
                 <dd>{shortDate(profile.created_at)}</dd>
               </div>
+              {tab === 'api' && (
+                <div>
+                  <dt>API base URL</dt>
+                  <dd className="mono" data-testid="api-base">{`${siteUrl()}/v1`}</dd>
+                </div>
+              )}
               {profile.terms_accepted_at && (
                 <div>
                   <dt>Terms accepted</dt>
@@ -180,4 +227,48 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </div>
     </>
   );
+}
+
+/** The workspace's keys, as RLS lets an owner or admin see them (never the hash). */
+async function loadKeys(supabase: SupabaseClient<Database>, workspaceId: string) {
+  const monthStart = new Date();
+  monthStart.setUTCDate(1);
+  monthStart.setUTCHours(0, 0, 0, 0);
+  const [{ data: rows }, { data: models }, { data: usage }] = await Promise.all([
+    supabase
+      .from('api_keys')
+      .select('id, name, lookup, created_at, expires_at, revoked_at, last_used_at, rotated_from, rate_limit_per_minute, monthly_request_quota, api_key_permissions(scope), api_key_models(model_id)')
+      .eq('workspace_id', workspaceId)
+      .order('created_at', { ascending: false })
+      .limit(100),
+    supabase.from('ai_models').select('id, display_name, slug, enabled').order('display_name'),
+    supabase.from('ai_requests').select('api_key_id').eq('workspace_id', workspaceId).eq('source', 'api').gte('created_at', monthStart.toISOString()).limit(50000),
+  ]);
+  const counts = new Map<string, number>();
+  for (const u of usage ?? []) if (u.api_key_id) counts.set(u.api_key_id, (counts.get(u.api_key_id) ?? 0) + 1);
+  const modelName = new Map((models ?? []).map((m) => [m.id, m.slug]));
+  const now = Date.now();
+  const keys: KeyRow[] = (rows ?? []).map((k) => {
+    const expired = k.expires_at && new Date(k.expires_at).getTime() <= now;
+    // A key with an expiry inside the next day that a newer key replaced is in its rotation grace period.
+    const rotating = !expired && k.expires_at && (rows ?? []).some((o) => o.rotated_from === k.id);
+    return {
+      id: k.id,
+      name: k.name,
+      prefix: displayKey(k.lookup),
+      scopes: k.api_key_permissions.map((p) => p.scope),
+      models: k.api_key_models.map((m) => modelName.get(m.model_id) ?? 'removed model'),
+      created: shortDate(k.created_at),
+      lastUsed: k.last_used_at ? shortDate(k.last_used_at) : null,
+      expires: k.expires_at ? shortDate(k.expires_at) : null,
+      status: k.revoked_at ? 'revoked' : expired ? 'expired' : rotating ? 'expiring' : 'active',
+      rateLimit: k.rate_limit_per_minute,
+      quota: k.monthly_request_quota,
+      usedThisMonth: counts.get(k.id) ?? 0,
+    };
+  });
+  return {
+    keys,
+    models: (models ?? []).filter((m) => m.enabled).map((m) => ({ id: m.id, name: m.display_name, slug: m.slug })),
+  };
 }

@@ -26,6 +26,12 @@ const modelSchema = z.object({
   provider: z.string().refine((v) => CONNECTION_IDS.includes(v), 'Choose a connection.'),
   model_id: z.string().trim().min(1, 'Enter the model’s ID on the provider.').max(200),
   display_name: z.string().trim().min(1, 'Enter a name people will see.').max(60, 'Use 60 characters or fewer.'),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(63)
+    .refine((v) => v === '' || (/^[a-z0-9][a-z0-9.-]{1,62}$/.test(v) && v !== 'dazuvo-auto'), 'Use lowercase letters, numbers, dots and dashes (2–63 characters).'),
   description: z.string().trim().max(300, 'Use 300 characters or fewer.'),
   intended_use: z.string().trim().max(200, 'Use 200 characters or fewer.'),
   category: z.enum(['fast', 'reasoning', 'creative'], 'Choose a category.'),
@@ -45,6 +51,7 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
     provider: fd.get('provider') ?? '',
     model_id: fd.get('model_id') ?? '',
     display_name: fd.get('display_name') ?? '',
+    slug: fd.get('slug') ?? '',
     description: fd.get('description') ?? '',
     intended_use: fd.get('intended_use') ?? '',
     category: fd.get('category') ?? '',
@@ -57,13 +64,19 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
     sort: fd.get('sort') || 0,
   });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
-  const { id, attachments, webSearch, ...v } = parsed.data;
+  const { id, attachments, webSearch, slug, ...v } = parsed.data;
   // Web research is only claimed for connections that can actually do it.
   const connection = getConnection(v.provider);
-  const row = { ...v, capabilities: { attachments, webSearch: webSearch && !!connection?.supportsWebSearch } };
+  // The public API ID: given, or derived from the display name.
+  const derived = v.display_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+  const row = { ...v, slug: slug || (derived.length >= 2 ? derived : `model-${Date.now().toString(36)}`), capabilities: { attachments, webSearch: webSearch && !!connection?.supportsWebSearch } };
   const { error } = id ? await supabase.from('ai_models').update(row).eq('id', id) : await supabase.from('ai_models').insert(row);
   if (error) {
-    if (error.code === '23505') return { errors: { model_id: 'This model is already registered for that connection.' } };
+    if (error.code === '23505') {
+      return error.message.includes('slug')
+        ? { errors: { slug: 'Another model already uses this API model ID.' } }
+        : { errors: { model_id: 'This model is already registered for that connection.' } };
+    }
     return { message: 'The model couldn’t be saved. Try again.' };
   }
   revalidatePath('/admin/ai');

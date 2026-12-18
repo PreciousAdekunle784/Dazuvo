@@ -14,6 +14,9 @@ export const LIMITS = {
   ai: { limit: 40, windowSeconds: 600 },
   transcribe: { limit: 60, windowSeconds: 600 },
   speech: { limit: 200, windowSeconds: 600 },
+  // Requests with a missing or wrong API key, per client address.
+  apiAuth: { limit: 30, windowSeconds: 60 },
+  apiKeys: { limit: 10, windowSeconds: 600 },
 } satisfies Record<string, Rule>;
 
 // Development fallback when the secret key is absent. Not shared across instances.
@@ -52,6 +55,23 @@ export async function consume(bucket: keyof typeof LIMITS, ...parts: string[]): 
   });
   if (error) {
     console.error('[rate-limit] check failed', error.message);
+    return consumeInMemory(key, rule);
+  }
+  return data === true;
+}
+
+/**
+ * A limit configured per API key (requests per minute). Unlike the abuse
+ * limits above it is part of the product, so it applies in every environment.
+ */
+export async function consumeKeyLimit(keyId: string, perMinute: number): Promise<boolean> {
+  const rule = { limit: perMinute, windowSeconds: 60 };
+  const key = `apikey:${keyId}`;
+  const admin = createAdminClient();
+  if (!admin) return consumeInMemory(key, rule);
+  const { data, error } = await admin.rpc('consume_rate_limit', { p_key: key, p_limit: rule.limit, p_window_seconds: rule.windowSeconds });
+  if (error) {
+    console.error('[rate-limit] key check failed', error.message);
     return consumeInMemory(key, rule);
   }
   return data === true;

@@ -1,7 +1,8 @@
 # DAZUVO AI infrastructure: audit, architecture and plan
 
-Status: **stage 1 (audit and plan).** Sections 2–4 describe the target; section 5
-says which stages are done. Nothing self-hosted is deployed.
+Status: **stages 1–3 done** (audit and plan; API gateway; API keys). Sections 2–4
+describe the target; section 5 says which stages are done. Nothing self-hosted
+is deployed. The public API is documented in [API.md](API.md).
 
 ## 1. Audit of the current application
 
@@ -49,7 +50,7 @@ says which stages are done. Nothing self-hosted is deployed.
 - Routing (`resolveModel`): a chosen model is never swapped. DAZUVO Auto
   classifies each request and records its route (`chosen`, `auto:<category>`,
   `auto:<category>:fallback`).
-- Usage records (`ai_events`), with no content stored.
+- Usage records (`ai_events`, renamed `ai_requests` in stage 2), with no content stored.
 - Dashboard endpoints: streamed replies (NDJSON), dictation and speech.
 - Admin console at `/admin/ai`.
 - **Production has no available model.** The connection is not configured, and
@@ -236,23 +237,45 @@ through the API (column grants).
 Each stage is built, tested (database and browser tests, plus the mock model
 server extended per modality) and committed before the next.
 
-| # | Stage | Delivers |
-| --- | --- | --- |
-| 1 | Audit and architecture | This document. |
-| 2 | API gateway | `/v1` routing, Bearer auth module separate from sessions, request IDs, structured errors, validation, request logging, idempotency, `/v1/models`, `/v1/chat/completions` (streaming and not) on the current registry. |
-| 3 | API keys | `api_keys`, permissions, hashing with pepper, create (shown once), revoke, rotate; per-key rate limits and quotas; workspace settings UI for owners and admins; admin view. |
-| 4 | Model registry | `ai_providers`, `model_routes`, extended `ai_models`; providers and deployments become data; capability discovery (`GET /models` on a provider); health checks. |
-| 5 | Core routing | Strategies (self-hosted-first, provider-first, self-hosted-only), capability, availability, latency, cost and capacity scoring, recorded fallbacks, workspace and key permissions. |
-| 6 | Self-hosted adapter | `inference_servers`, vLLM health and metrics polling, capacity reporting, timeouts, concurrency limits; deployment runbook for rented GPUs. |
-| 7 | Text integration | Dashboard and API both on Core routing; Business Brain context available to API callers who opt in. |
-| 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. |
-| 9 | Audio | `/v1/audio/transcriptions` and `/v1/audio/speech` on the gateway; audio types in storage. |
-| 10 | Video | `ai_jobs`, worker and sweeper, `/v1/videos/generations`, `GET /v1/jobs/{id}`; provider-job polling. |
-| 11 | Usage accounting | `ai_requests` and `ai_usage` replace `ai_events`; configurable prices; self-hosted cost from entered GPU hourly rates; quota enforcement hooks. |
-| 12 | Admin infrastructure | The admin sections listed in section 2 D. |
-| 13 | Hardening | Abuse controls, retention jobs, error monitoring, load and failure tests. |
+| # | Stage | Delivers | State |
+| --- | --- | --- | --- |
+| 1 | Audit and architecture | This document. | Done |
+| 2 | API gateway | `/v1` routing, Bearer auth module separate from sessions, request IDs, structured errors, validation, request logging, idempotency, `/v1/models`, `/v1/chat/completions` (streaming and not) on the current registry. | Done |
+| 3 | API keys | `api_keys`, permissions, hashing with pepper, create (shown once), revoke, rotate; per-key rate limits and quotas; workspace settings UI for owners and admins; admin view. | Done, except the platform-admin view of all keys, which moves to stage 12 |
+| 4 | Model registry | `ai_providers`, `model_routes`, extended `ai_models`; providers and deployments become data; capability discovery (`GET /models` on a provider); health checks. | Not started |
+| 5 | Core routing | Strategies (self-hosted-first, provider-first, self-hosted-only), capability, availability, latency, cost and capacity scoring, recorded fallbacks, workspace and key permissions. | Not started |
+| 6 | Self-hosted adapter | `inference_servers`, vLLM health and metrics polling, capacity reporting, timeouts, concurrency limits; deployment runbook for rented GPUs. | Not started |
+| 7 | Text integration | Dashboard and API both on Core routing; Business Brain context available to API callers who opt in. | Not started |
+| 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. | Not started |
+| 9 | Audio | `/v1/audio/transcriptions` and `/v1/audio/speech` on the gateway; audio types in storage. | Not started |
+| 10 | Video | `ai_jobs`, worker and sweeper, `/v1/videos/generations`, `GET /v1/jobs/{id}`; provider-job polling. | Not started |
+| 11 | Usage accounting | `ai_usage` alongside `ai_requests` (which replaced `ai_events` in stage 2); configurable prices; self-hosted cost from entered GPU hourly rates; quota enforcement hooks. | Not started |
+| 12 | Admin infrastructure | The admin sections listed in section 2 D. | Not started |
+| 13 | Hardening | Abuse controls, retention jobs, error monitoring, load and failure tests. | Not started |
 
-**Waiting on you (none of this blocks stages 2–5):**
+### What stages 2–3 delivered
+
+- `/v1` route handlers in this app (`src/app/v1`), with the gateway in
+  `src/server/gateway`: Bearer-key authentication that never reads cookies,
+  request IDs, one error shape, JSON validation with a 2 MB body cap,
+  per-key rate limits and monthly quotas, idempotency for non-streamed POSTs,
+  and a JSON 404 for every other path.
+- `GET /v1/models` and `POST /v1/chat/completions` (streamed and not) on the
+  existing model registry and DAZUVO Auto. A named model is used exactly or
+  refused; Auto reports the model it chose and whether it fell back.
+- Migration `20261221000100_api_gateway.sql`: `ai_models.slug` (public model
+  IDs), `api_keys`, `api_key_permissions`, `api_key_models`,
+  `idempotency_keys`; `ai_events` renamed `ai_requests` with request ID,
+  source, key, endpoint, requested model, HTTP status and error code. Keys are
+  created and revoked only through `create_api_key` and `revoke_api_key`,
+  which check the caller's role and write the audit log.
+- Settings → API keys for workspace owners and admins: create (shown once),
+  rotate (24-hour overlap), revoke, usage this month. Admin → AI gained the
+  "API model ID" field.
+- Tests: `supabase/tests/database/06_api_gateway.test.sql` and
+  `tests/e2e/api.spec.ts`.
+
+**Waiting on you (none of this blocks stages 4–5):**
 - **Domain:** buying `dazuvo.com` (for `api.dazuvo.com`).
 - **GPU provider:** choosing and funding a rented GPU provider (stage 6
   deployment).

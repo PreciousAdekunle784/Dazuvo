@@ -23,16 +23,30 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "ai_events": {
+            "ai_models": {
                   Row: {
-                    "audio_ms": number | null,"characters": number | null,"conversation_id": string | null,"cost_estimate": number | null,"created_at": string,"error": string | null,"id": number,"input_tokens": number | null,"kind": string,"latency_ms": number | null,"model": string,"model_ref": string | null,"output_tokens": number | null,"provider": string,"selection": string | null,"status": string,"user_id": string | null,"workspace_id": string | null
+                    "capabilities": NonNullable<Json>,"category": string,"context_window": number | null,"created_at": string,"description": string,"display_name": string,"enabled": boolean,"id": string,"input_cost_per_mtok": number | null,"intended_use": string,"model_id": string,"output_cost_per_mtok": number | null,"provider": string,"slug": string,"sort": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"error"?: string | null,"id"?: never,"input_tokens"?: number | null,"kind": string,"latency_ms"?: number | null,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider": string,"selection"?: string | null,"status": string,"user_id"?: string | null,"workspace_id"?: string | null
+                    "capabilities"?: NonNullable<Json>,"category": string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name": string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"model_id": string,"output_cost_per_mtok"?: number | null,"provider": string,"slug": string,"sort"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"error"?: string | null,"id"?: never,"input_tokens"?: number | null,"kind"?: string,"latency_ms"?: number | null,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider"?: string,"selection"?: string | null,"status"?: string,"user_id"?: string | null,"workspace_id"?: string | null
+                    "capabilities"?: NonNullable<Json>,"category"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name"?: string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"model_id"?: string,"output_cost_per_mtok"?: number | null,"provider"?: string,"slug"?: string,"sort"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"ai_requests": {
+                  Row: {
+                    "api_key_id": string | null,"audio_ms": number | null,"characters": number | null,"conversation_id": string | null,"cost_estimate": number | null,"created_at": string,"endpoint": string | null,"error": string | null,"error_code": string | null,"http_status": number | null,"id": number,"input_tokens": number | null,"kind": string,"latency_ms": number | null,"model": string,"model_ref": string | null,"output_tokens": number | null,"provider": string,"request_id": string,"requested_model": string | null,"selection": string | null,"source": string,"status": string,"user_id": string | null,"workspace_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "api_key_id"?: string | null,"audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"input_tokens"?: number | null,"kind": string,"latency_ms"?: number | null,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider": string,"request_id"?: string,"requested_model"?: string | null,"selection"?: string | null,"source"?: string,"status": string,"user_id"?: string | null,"workspace_id"?: string | null
+                  }
+                  Update: {
+                    "api_key_id"?: string | null,"audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"input_tokens"?: number | null,"kind"?: string,"latency_ms"?: number | null,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider"?: string,"request_id"?: string,"requested_model"?: string | null,"selection"?: string | null,"source"?: string,"status"?: string,"user_id"?: string | null,"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -41,21 +55,13 @@ export type Database = {
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_requests_api_key_id_fkey"
+      columns: ["api_key_id"]
+isOneToOne: false
+      referencedRelation: "api_keys"
+      referencedColumns: ["id"]
     }
-                  ]
-                },"ai_models": {
-                  Row: {
-                    "capabilities": NonNullable<Json>,"category": string,"context_window": number | null,"created_at": string,"description": string,"display_name": string,"enabled": boolean,"id": string,"input_cost_per_mtok": number | null,"intended_use": string,"model_id": string,"output_cost_per_mtok": number | null,"provider": string,"sort": number,"updated_at": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "capabilities"?: NonNullable<Json>,"category": string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name": string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"model_id": string,"output_cost_per_mtok"?: number | null,"provider": string,"sort"?: number,"updated_at"?: string
-                  }
-                  Update: {
-                    "capabilities"?: NonNullable<Json>,"category"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name"?: string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"model_id"?: string,"output_cost_per_mtok"?: number | null,"provider"?: string,"sort"?: number,"updated_at"?: string
-                  }
-                  Relationships: [
-                    
                   ]
                 },"ai_settings": {
                   Row: {
@@ -98,6 +104,90 @@ isOneToOne: false
       columns: ["updated_by"]
 isOneToOne: false
       referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"api_key_models": {
+                  Row: {
+                    "key_id": string,"model_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "key_id": string,"model_id": string
+                  }
+                  Update: {
+                    "key_id"?: string,"model_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "api_key_models_key_id_fkey"
+      columns: ["key_id"]
+isOneToOne: false
+      referencedRelation: "api_keys"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "api_key_models_model_id_fkey"
+      columns: ["model_id"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"api_key_permissions": {
+                  Row: {
+                    "id": number,"key_id": string,"scope": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: never,"key_id": string,"scope": string
+                  }
+                  Update: {
+                    "id"?: never,"key_id"?: string,"scope"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "api_key_permissions_key_id_fkey"
+      columns: ["key_id"]
+isOneToOne: false
+      referencedRelation: "api_keys"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"api_keys": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"expires_at": string | null,"id": string,"key_hash": string,"last_used_at": string | null,"lookup": string,"monthly_request_quota": number | null,"name": string,"rate_limit_per_minute": number,"revoked_at": string | null,"revoked_by": string | null,"rotated_from": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"id"?: string,"key_hash": string,"last_used_at"?: string | null,"lookup": string,"monthly_request_quota"?: number | null,"name": string,"rate_limit_per_minute"?: number,"revoked_at"?: string | null,"revoked_by"?: string | null,"rotated_from"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"id"?: string,"key_hash"?: string,"last_used_at"?: string | null,"lookup"?: string,"monthly_request_quota"?: number | null,"name"?: string,"rate_limit_per_minute"?: number,"revoked_at"?: string | null,"revoked_by"?: string | null,"rotated_from"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "api_keys_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "api_keys_revoked_by_fkey"
+      columns: ["revoked_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "api_keys_rotated_from_fkey"
+      columns: ["rotated_from"]
+isOneToOne: false
+      referencedRelation: "api_keys"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "api_keys_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
       referencedColumns: ["id"]
     }
                   ]
@@ -262,6 +352,26 @@ isOneToOne: false
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"idempotency_keys": {
+                  Row: {
+                    "api_key_id": string,"created_at": string,"expires_at": string,"fingerprint": string,"id": number,"key": string,"response_body": Json | null,"response_status": number | null,"state": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "api_key_id": string,"created_at"?: string,"expires_at"?: string,"fingerprint": string,"id"?: never,"key": string,"response_body"?: Json | null,"response_status"?: number | null,"state"?: string
+                  }
+                  Update: {
+                    "api_key_id"?: string,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string,"id"?: never,"key"?: string,"response_body"?: Json | null,"response_status"?: number | null,"state"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "idempotency_keys_api_key_id_fkey"
+      columns: ["api_key_id"]
+isOneToOne: false
+      referencedRelation: "api_keys"
       referencedColumns: ["id"]
     }
                   ]
@@ -763,6 +873,9 @@ isOneToOne: false
 "consume_rate_limit":
 { Args: { "p_key": string,"p_limit": number,"p_window_seconds": number }; Returns: boolean
                            },
+"create_api_key":
+{ Args: { "p_expires_at": string,"p_hash": string,"p_lookup": string,"p_models": (string)[],"p_name": string,"p_quota": number,"p_rate_limit": number,"p_rotated_from"?: string,"p_scopes": (string)[],"p_workspace": string }; Returns: string
+                           },
 "create_workspace":
 { Args: { "p_name": string }; Returns: string
                            },
@@ -812,6 +925,9 @@ isOneToOne: false
                            },
 "resolve_account_access":
 { Args: { "p_user": string }; Returns: Database["public"]['Enums']["account_status"]
+                           },
+"revoke_api_key":
+{ Args: { "p_key": string,"p_until"?: string }; Returns: undefined
                            },
 "revoke_platform_admin":
 { Args: { "p_email": string }; Returns: string

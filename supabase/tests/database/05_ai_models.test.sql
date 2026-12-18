@@ -29,10 +29,10 @@ update registration_settings set mode = 'open';
 insert into ids values ('amy', pg_temp.new_user('amy@ai.test')), ('root', pg_temp.new_user('root@ai.test'));
 update profiles set platform_role = 'admin' where id = (select v from ids where k = 'root');
 
-insert into ai_models (id, provider, model_id, display_name, category, enabled)
-values ('00000000-0000-4000-b000-000000000001', 'dazuvo', 'db-fast', 'DB Fast', 'fast', true),
-       ('00000000-0000-4000-b000-000000000002', 'dazuvo', 'db-secret', 'DB Hidden', 'reasoning', false);
-insert into ai_events (kind, provider, model, status, user_id) values ('chat', 'dazuvo', 'db-fast', 'ok', (select v from ids where k = 'amy'));
+insert into ai_models (id, provider, model_id, slug, display_name, category, enabled)
+values ('00000000-0000-4000-b000-000000000001', 'dazuvo', 'db-fast', 'db-fast', 'DB Fast', 'fast', true),
+       ('00000000-0000-4000-b000-000000000002', 'dazuvo', 'db-secret', 'db-secret', 'DB Hidden', 'reasoning', false);
+insert into ai_requests (kind, provider, model, status, user_id) values ('chat', 'dazuvo', 'db-fast', 'ok', (select v from ids where k = 'amy'));
 
 -- ── People: read only what's switched on, change nothing ───────────────
 select pg_temp.act_as((select v from ids where k = 'amy'));
@@ -43,14 +43,14 @@ select pg_temp.reset_role();
 select is((select model_id from ai_models where id = '00000000-0000-4000-b000-000000000001'), 'db-fast', 'people cannot change a model');
 select pg_temp.act_as((select v from ids where k = 'amy'));
 select throws_ok(
-  $$ insert into ai_models (provider, model_id, display_name, category) values ('dazuvo', 'mine', 'Mine', 'fast') $$,
+  $$ insert into ai_models (provider, model_id, slug, display_name, category) values ('dazuvo', 'mine', 'mine', 'Mine', 'fast') $$,
   '42501', null, 'people cannot register models');
 select is((select count(*)::int from ai_settings), 0, 'people cannot read routing settings');
 update ai_settings set auto_enabled = false;
 select throws_ok($$ delete from ai_settings $$, '42501', null, 'nobody deletes the settings row through the API');
-select is((select count(*)::int from ai_events), 0, 'people cannot read usage records, even their own');
+select is((select count(*)::int from ai_requests), 0, 'people cannot read usage records, even their own');
 select throws_ok(
-  $$ insert into ai_events (kind, provider, model, status) values ('chat', 'dazuvo', 'x', 'ok') $$,
+  $$ insert into ai_requests (kind, provider, model, status) values ('chat', 'dazuvo', 'x', 'ok') $$,
   '42501', null, 'people cannot write usage records');
 select pg_temp.reset_role();
 select is((select auto_enabled from ai_settings), true, 'people cannot change routing');
@@ -98,7 +98,7 @@ update ai_models set enabled = true where id = '00000000-0000-4000-b000-00000000
 select is((select enabled from ai_models where id = '00000000-0000-4000-b000-000000000002'), true, 'admins can switch models on');
 update ai_settings set long_prompt_chars = 900, updated_by = auth.uid();
 select is((select long_prompt_chars from ai_settings), 900, 'admins can change routing');
-select is((select count(*)::int from ai_events where model = 'db-fast'), 1, 'admins can read usage');
+select is((select count(*)::int from ai_requests where model = 'db-fast'), 1, 'admins can read usage');
 select pg_temp.reset_role();
 select ok(exists (select 1 from audit_logs where action = 'ai_model.updated' and target_id = '00000000-0000-4000-b000-000000000002'), 'model changes are audited');
 select ok(exists (select 1 from audit_logs where action = 'ai_settings.updated'), 'routing changes are audited');

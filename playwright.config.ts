@@ -47,6 +47,8 @@ export default defineConfig({
         DAZUVO_TEST_AI: 'true',
         DAZUVO_AI_BASE_URL: 'http://127.0.0.1:4010/v1',
         DAZUVO_AI_API_KEY: 'test-key',
+        // Test-only pepper for hashing developer API keys. Never use this value anywhere else.
+        DAZUVO_API_KEY_PEPPER: 'e2e-only-pepper-0123456789abcdef0123456789',
       },
     },
   ],

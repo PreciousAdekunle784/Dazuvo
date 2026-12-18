@@ -17,6 +17,8 @@ export type AiStreamInput = {
   attachments?: AiAttachment[];
   /** Ask for web research. Only sent to models whose connection can search. */
   webSearch?: boolean;
+  /** Generation settings from API callers. Adapters pass on the ones their server supports. */
+  options?: { temperature?: number; topP?: number; maxTokens?: number; stop?: string[] };
   signal: AbortSignal;
 };
 

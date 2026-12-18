@@ -14,4 +14,4 @@ import 'server-only';
  */
 export * from './types';
 export { getConnection, listConnections, CONNECTION_IDS } from './connections';
-export { loadCatalog, loadAiSettings, resolveModel, recordAiEvent, classify, capabilitiesOf, enabledModels } from './catalog';
+export { loadCatalog, loadAiSettings, resolveModel, recordAiEvent, classify, capabilitiesOf, enabledModels, isUsable as isUsableConnection, type ModelRow } from './catalog';

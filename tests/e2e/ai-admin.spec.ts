@@ -164,12 +164,12 @@ test('the database refuses model and routing changes from people who aren’t ad
   await client.from('ai_models').update({ enabled: true, model_id: 'hijack' }).eq('id', MODEL.creative);
   const { data: still } = await service.from('ai_models').select('model_id').eq('id', MODEL.creative).single();
   expect(still!.model_id).toBe('mock-creative');
-  const insert = await client.from('ai_models').insert({ provider: 'dazuvo', model_id: 'x', display_name: 'X', category: 'fast' });
+  const insert = await client.from('ai_models').insert({ provider: 'dazuvo', model_id: 'x', slug: 'x-model', display_name: 'X', category: 'fast' });
   expect(insert.error).not.toBeNull();
   await client.from('ai_settings').update({ default_model: MODEL.fast }).eq('id', true);
   const { data: settings } = await service.from('ai_settings').select('default_model').eq('id', true).single();
   expect(settings!.default_model).toBeNull();
-  const { data: events } = await client.from('ai_events').select('id').limit(1);
+  const { data: events } = await client.from('ai_requests').select('id').limit(1);
   expect(events).toEqual([]);
   // A person can't make themselves an admin through their own profile either.
   await client.from('profiles').update({ platform_role: 'admin' }).eq('email', email);

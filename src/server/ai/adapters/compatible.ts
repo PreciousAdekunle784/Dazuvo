@@ -123,7 +123,16 @@ export function compatibleChat(config: Config): ChatAdapter {
         res = await fetch(`${config.baseUrl}/chat/completions`, {
           method: 'POST',
           headers: headers(config),
-          body: JSON.stringify({ model: input.model, messages, stream: true, stream_options: { include_usage: true } }),
+          body: JSON.stringify({
+            model: input.model,
+            messages,
+            stream: true,
+            stream_options: { include_usage: true },
+            ...(input.options?.temperature !== undefined && { temperature: input.options.temperature }),
+            ...(input.options?.topP !== undefined && { top_p: input.options.topP }),
+            ...(input.options?.maxTokens !== undefined && { max_tokens: input.options.maxTokens }),
+            ...(input.options?.stop?.length && { stop: input.options.stop }),
+          }),
           signal: withTimeout(input.signal, 60_000),
         });
       } catch (e) {

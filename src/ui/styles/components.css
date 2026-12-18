@@ -901,3 +901,41 @@ li.chip .chip__x {
 .disclosure[open] {
   padding-bottom: 20px;
 }
+
+/* ───────────── API keys ───────────── */
+.fieldset {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fieldset > legend {
+  padding: 0;
+  margin-bottom: var(--s-2);
+}
+.keys > li.key {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s-2) var(--s-4);
+}
+.key__details {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.key__details .ledger__meta {
+  display: block;
+}
+.key__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.key > .notice,
+.key > .key__secret,
+.key > .key__actions {
+  grid-column: 1 / -1;
+}

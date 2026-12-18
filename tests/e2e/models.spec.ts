@@ -92,7 +92,7 @@ test('the chosen model answers, is remembered for the conversation and becomes t
   await expect(pickerButton(page)).toHaveAccessibleName('Model: Mock Reasoning. Change model');
 
   // Usage is recorded for administrators, without content.
-  const { data: events } = await service.from('ai_events').select('kind, provider, model, status, input_tokens').eq('conversation_id', id).order('created_at');
+  const { data: events } = await service.from('ai_requests').select('kind, provider, model, status, input_tokens').eq('conversation_id', id).order('created_at');
   expect(events!.map((e) => e.model)).toEqual(['mock-fast', 'mock-reasoning']);
   expect(events!.every((e) => e.status === 'ok' && e.kind === 'chat' && e.input_tokens === 42)).toBe(true);
   expect(errors).toEqual([]);

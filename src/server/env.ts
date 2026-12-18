@@ -58,3 +58,18 @@ export function modelServerConfig(): { baseUrl: string; apiKey?: string } | null
     return null;
   }
 }
+
+/**
+ * Server-side secret mixed into every API key hash (HMAC-SHA256). Without it
+ * the public API and key creation are switched off. At least 32 characters.
+ * Changing it invalidates every existing API key.
+ */
+export function apiKeyPepper(): string | null {
+  const v = read('DAZUVO_API_KEY_PEPPER');
+  if (!v) return null;
+  if (v.length < 32) {
+    console.error('[api] DAZUVO_API_KEY_PEPPER must be at least 32 characters.');
+    return null;
+  }
+  return v;
+}
