@@ -8,7 +8,7 @@ platform admin console.
 - **Next.js 16** (App Router, TypeScript) on Vercel
 - **Supabase**: Postgres with row-level security, Auth, private Storage
 - **Plain CSS design system** (`src/ui/styles`), no UI framework
-- **Tests**: 177 database tests (pgTAP) + 12 unit tests + 82 browser tests (Playwright; 4 run only with email confirmation switched off, 1 only with AI switched off)
+- **Tests**: 183 database tests (pgTAP) + 12 unit tests + 85 browser tests (Playwright; 4 run only with email confirmation switched off, 1 only with AI switched off)
 
 > **Status:** works end to end against a local Supabase stack. Production needs
 > a Supabase project, environment variables and SMTP. See

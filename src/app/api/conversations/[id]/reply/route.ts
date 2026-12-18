@@ -1,8 +1,8 @@
 import { type NextRequest } from 'next/server';
 import { getSession } from '@/server/auth/session';
 import { createAdminClient } from '@/server/supabase/admin';
-import { AiProviderError, resolveModel, recordAiEvent, capabilitiesOf, streamChat, type AiAttachment, type AiMessage, type Outcome } from '@/server/ai/provider';
-import { getBusinessContext, formatContextForPrompt } from '@/server/context/businessContext';
+import { AiProviderError, resolveModel, capabilitiesOf, type AiAttachment, type AiMessage } from '@/server/ai/provider';
+import { DAZUVO_SYSTEM, businessContextBlock, runText, systemPrompt } from '@/server/ai/text';
 import { consume } from '@/server/security/rateLimit';
 
 export const maxDuration = 120;
@@ -23,12 +23,10 @@ export const maxDuration = 120;
  * the caller (checked under their RLS), and the reply is written by the
  * server only. Closing the request (the Stop button) stops generation and
  * keeps what was written so far, marked as stopped.
+ *
+ * Generation, routing and the request log go through Core (runText), the
+ * same path the developer API uses.
  */
-const SYSTEM = [
-  'You are DAZUVO, an AI strategist for marketing and business growth.',
-  'Be specific and practical. Ground advice in the business context provided, and say when information is missing rather than inventing it.',
-  'Never invent statistics, customers, results or sources.',
-].join(' ');
 
 const json = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } });
@@ -88,8 +86,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   const { model, deployments, routing } = resolved;
   const caps = capabilitiesOf(model, deployments);
-  // Updated as deployments are tried; it says which server actually answered.
-  const outcome: Outcome = { deployment: deployments[0]!, attempts: 1, fallback: false };
 
   if (retryId) {
     const last = rows.at(-1);
@@ -103,15 +99,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!lastTurn || lastTurn.role !== 'user') return json({ error: 'nothing_to_answer', message: 'There’s no message waiting for a reply.' }, 409);
 
   // Business Brain context, read under the caller's RLS.
-  let system = SYSTEM;
+  let brain: string | null = null;
   if (conversation.use_brain) {
     try {
-      const context = await getBusinessContext(supabase, conversation.workspace_id);
-      system += `\n\n${formatContextForPrompt(context)}`;
+      brain = await businessContextBlock(supabase, conversation.workspace_id);
     } catch {
       // The conversation continues without context rather than failing.
     }
   }
+  const system = systemPrompt(DAZUVO_SYSTEM, brain);
 
   const messages: AiMessage[] = rows
     .filter((m) => m.status !== 'error' && m.content.trim())
@@ -127,6 +123,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
   }
 
+  const abort = new AbortController();
+  req.signal.addEventListener('abort', () => abort.abort());
+  const run = runText(
+    resolved,
+    {
+      system,
+      messages,
+      attachments: attachments.length ? attachments : undefined,
+      webSearch: conversation.mode === 'research' && caps.webSearch,
+      signal: abort.signal,
+    },
+    { userId: profile.id, workspaceId: conversation.workspace_id, conversationId: id, businessContext: brain !== null },
+  );
+  // Updated as deployments are tried; it says which server actually answered.
+  const { outcome } = run;
+
   const { data: reply, error: insertError } = await admin
     .from('messages')
     .insert({ conversation_id: id, role: 'assistant', status: 'streaming', provider: outcome.deployment.connection.id, model: outcome.deployment.providerModelId, model_ref: model.id, routing })
@@ -136,8 +148,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (insertError?.code === '23505') return json({ error: 'busy', message: 'DAZUVO is already replying in this conversation.' }, 409);
   if (insertError || !reply) return json({ error: 'server_error', message: 'The reply couldn’t be started.' }, 500);
 
-  const abort = new AbortController();
-  req.signal.addEventListener('abort', () => abort.abort());
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
@@ -159,46 +169,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           .update({ content: text, sources, provider: outcome.deployment.connection.id, model: outcome.deployment.providerModelId, ...patch })
           .eq('id', reply.id);
 
-      const started = Date.now();
-      let usage: { inputTokens?: number; outputTokens?: number } = {};
-      const record = (status: 'ok' | 'error' | 'stopped', error?: string) =>
-        recordAiEvent({
-          userId: profile.id,
-          workspaceId: conversation.workspace_id,
-          conversationId: id,
-          kind: 'chat',
-          provider: outcome.deployment.connection.id,
-          model: outcome.deployment.providerModelId,
-          modelRef: model.id,
-          selection: routing,
-          routeId: outcome.deployment.routeId,
-          providerKind: outcome.deployment.kind,
-          deploymentFallback: outcome.fallback,
-          attempts: outcome.attempts,
-          status,
-          ...usage,
-          characters: text.length,
-          latencyMs: Date.now() - started,
-          error,
-          costs: { input: model.input_cost_per_mtok, output: model.output_cost_per_mtok },
-        });
-
       send({ type: 'start', id: reply.id, model: model.display_name, routing });
       try {
-        for await (const event of streamChat(
-          deployments,
-          {
-            system,
-            messages,
-            attachments: attachments.length ? attachments : undefined,
-            webSearch: conversation.mode === 'research' && caps.webSearch,
-            signal: abort.signal,
-          },
-          { failover: resolved.failover, outcome },
-        )) {
-          if (event.type === 'usage') {
-            usage = { inputTokens: event.inputTokens, outputTokens: event.outputTokens };
-          } else if (event.type === 'text') {
+        for await (const event of run.events) {
+          if (event.type === 'text') {
             text += event.text;
             send(event);
           } else if (event.type === 'source' && /^https?:\/\//.test(event.url) && sources.length < 30) {
@@ -213,13 +187,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const status = abort.signal.aborted ? 'stopped' : 'complete';
         await save({ status });
         send({ type: 'done', status });
-        await record(status === 'stopped' ? 'stopped' : 'ok');
+        await run.record(status === 'stopped' ? 'stopped' : 'ok');
       } catch (e) {
         const message = e instanceof AiProviderError ? e.message : 'The AI provider didn’t respond. Try again.';
         if (!(e instanceof AiProviderError)) console.error('[ai] stream failed:', e);
         await save({ status: abort.signal.aborted ? 'stopped' : 'error', error: message.slice(0, 500) });
         send({ type: 'error', message });
-        await record(abort.signal.aborted ? 'stopped' : 'error', message);
+        await run.record(abort.signal.aborted ? 'stopped' : 'error', { error: message });
       } finally {
         try {
           controller.close();

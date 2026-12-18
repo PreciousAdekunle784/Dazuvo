@@ -113,7 +113,11 @@ const server = createServer(async (req, res) => {
       await sleep(state.stallMs);
       if (res.destroyed || req.destroyed) return;
     }
-    const reply = `Mock model server reply (not AI). Model: ${body.model}.${LABEL ? ` Server: ${LABEL}.` : ''} You said: “${text.slice(0, 120)}”. This is the second sentence of the reply.`;
+    // Says whether the prompt carried a workspace's Business Brain, and whose, so tests can check what reached the model.
+    const system = (body.messages ?? []).filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');
+    const business = system.includes('# Business context for workspace') ? (system.match(/^Name: (.+)$/m)?.[1] ?? 'unnamed') : null;
+    const context = business ? ` Business context: “${business}”.` : '';
+    const reply = `Mock model server reply (not AI). Model: ${body.model}.${LABEL ? ` Server: ${LABEL}.` : ''}${context} You said: “${text.slice(0, 120)}”. This is the second sentence of the reply.`;
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
     const chunk = (delta, extra = {}) =>
       res.write(`data: ${JSON.stringify({ id: 'mock', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`);

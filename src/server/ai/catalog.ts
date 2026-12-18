@@ -241,6 +241,8 @@ export type AiEvent = {
   providerKind?: 'self_hosted' | 'external' | 'test';
   deploymentFallback?: boolean;
   attempts?: number;
+  /** The prompt included the workspace's Business Brain. */
+  businessContext?: boolean;
 };
 
 /** Records one AI request in the request log (ai_requests), for usage and failure monitoring. Never stores content. */
@@ -278,6 +280,7 @@ export async function recordAiEvent(e: AiEvent) {
     route_id: e.routeId ?? null,
     provider_kind: e.providerKind ?? null,
     deployment_fallback: e.deploymentFallback ?? false,
+    business_context: e.businessContext ?? false,
     attempts: Math.min(Math.max(e.attempts ?? 1, 1), 10),
   });
   if (error) console.error('[ai] usage record failed:', error.message);

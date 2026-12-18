@@ -9,12 +9,11 @@ import {
   loadRoutingContext,
   recordAiEvent,
   resolveModel,
-  streamChat,
   type AiMessage,
   type Deployment,
   type ModelRow,
-  type Outcome,
 } from '@/server/ai/provider';
+import { businessContextBlock, runText, systemPrompt } from '@/server/ai/text';
 import { ApiError, errorBody, errors } from './errors';
 import { json, readJson, withIdempotency, type GatewayContext } from './handler';
 
@@ -86,6 +85,11 @@ const chatSchema = z
     stop: z.union([z.string().max(100), z.array(z.string().max(100)).max(4)]).optional(),
     n: z.literal(1).optional(),
     user: z.string().max(128).optional(),
+    // DAZUVO's own options. Unknown keys inside are refused, so a typo doesn't silently do nothing.
+    dazuvo: z
+      .object({ business_context: z.boolean().optional() }, 'Send dazuvo as an object.')
+      .strict()
+      .optional(),
   })
   .loose();
 
@@ -127,6 +131,7 @@ function parseChat(body: unknown) {
   if (!lastUser) throw errors.invalid('Include at least one user message.', 'messages');
   return {
     v,
+    businessContext: v.dazuvo?.business_context === true,
     system: system.join('\n\n'),
     messages,
     prompt: lastUser.content,
@@ -153,6 +158,15 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
   const endpoint = 'chat.completions';
   const base = { userId: caller.userId, workspaceId: caller.workspaceId, kind: 'chat' as const, requestId, source: 'api' as const, apiKeyId: caller.keyId, endpoint, requestedModel: chat.v.model };
 
+  // Business Brain context needs both the key's permission and the request asking for it.
+  if (chat.businessContext && !caller.scopes.has('business_context')) {
+    await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 403, errorCode: 'business_context_not_allowed', error: 'Key lacks business_context' });
+    throw errors.forbidden(
+      'This key isn’t allowed to use the workspace’s Business Brain. A workspace owner or admin can create a key with that permission in Settings → API keys.',
+      'business_context_not_allowed',
+    );
+  }
+
   // Resolve the requested model. A named model is used exactly or refused; Auto reports what it chose.
   let selection: string;
   if (chat.v.model === AUTO_ID) selection = AUTO;
@@ -169,33 +183,33 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
     await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 503, errorCode: resolved.code, error: resolved.message });
     throw new ApiError(503, 'model_unavailable', resolved.code, resolved.message, { retryAfter: 30 });
   }
-  const { model, deployments, routing } = resolved;
-  const meta = { request_id: requestId, requested_model: chat.v.model, routing, fallback: routing.endsWith(':fallback') };
-  // Updated as deployments are tried: which kind of server answered, and whether it was a failover.
-  const outcome: Outcome = { deployment: deployments[0]!, attempts: 1, fallback: false };
-  const served = () => ({ served_by: outcome.deployment.kind === 'external' ? 'external_provider' : 'dazuvo', deployment_fallback: outcome.fallback });
+  const { model, routing } = resolved;
+
+  // The workspace is the key's own, verified at authentication.
+  let brain: string | null = null;
+  if (chat.businessContext) {
+    try {
+      brain = await businessContextBlock(caller.admin, caller.workspaceId);
+    } catch (e) {
+      console.error(`[api] ${requestId} business context unavailable:`, e);
+      await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 503, errorCode: 'business_context_unavailable', error: 'Business context unavailable' });
+      throw errors.unavailable('The Business Brain couldn’t be read. Retry shortly, or send the request without it.', 'business_context_unavailable');
+    }
+  }
+  const meta = {
+    request_id: requestId,
+    requested_model: chat.v.model,
+    routing,
+    fallback: routing.endsWith(':fallback'),
+    ...(chat.businessContext && { business_context: brain ? 'included' : 'empty' }),
+  };
+  // Core text generation: the same routing, failover and request log as the dashboard.
   const run = (signal: AbortSignal) =>
-    streamChat(deployments, { system: chat.system, messages: chat.messages, options: chat.options, signal }, { failover: resolved.failover, outcome });
-  const record = (status: 'ok' | 'error' | 'stopped', httpStatus: number, usage: { input?: number; output?: number }, error?: string, errorCode?: string) =>
-    recordAiEvent({
-      ...base,
-      provider: outcome.deployment.connection.id,
-      model: outcome.deployment.providerModelId,
-      modelRef: model.id,
-      selection: routing,
-      routeId: outcome.deployment.routeId,
-      providerKind: outcome.deployment.kind,
-      deploymentFallback: outcome.fallback,
-      attempts: outcome.attempts,
-      status,
-      httpStatus,
-      inputTokens: usage.input,
-      outputTokens: usage.output,
-      latencyMs: Date.now() - started,
-      error,
-      errorCode,
-      costs: { input: model.input_cost_per_mtok, output: model.output_cost_per_mtok },
-    });
+    runText(resolved, { system: systemPrompt(chat.system, brain), messages: chat.messages, options: chat.options, signal }, { ...base, businessContext: brain !== null });
+  const served = (outcome: ReturnType<typeof run>['outcome']) => ({
+    served_by: outcome.deployment.kind === 'external' ? 'external_provider' : 'dazuvo',
+    deployment_fallback: outcome.fallback,
+  });
 
   const created = Math.floor(started / 1000);
   const id = `chatcmpl-${requestId}`;
@@ -212,31 +226,27 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
       choices: [{ index: 0, delta, finish_reason: finish }],
     });
     const abort = ctx.req.signal;
+    const r = run(abort);
     const stream = new ReadableStream<Uint8Array>({
       async start(c) {
-        const usage: { input?: number; output?: number } = {};
         try {
           send(c, { ...chunk({ role: 'assistant', content: '' }), dazuvo: meta });
-          for await (const ev of run(abort)) {
+          for await (const ev of r.events) {
             if (ev.type === 'text') send(c, chunk({ content: ev.text }));
-            else if (ev.type === 'usage') {
-              usage.input = ev.inputTokens;
-              usage.output = ev.outputTokens;
-            }
           }
           if (abort.aborted) {
-            await record('stopped', 200, usage);
+            await r.record('stopped', { httpStatus: 200 });
             return c.close();
           }
           send(c, chunk({}, 'stop'));
-          send(c, { id, object: 'chat.completion.chunk', created, model: model.slug, choices: [], usage: usageBody(usage), dazuvo: { ...meta, ...served() } });
+          send(c, { id, object: 'chat.completion.chunk', created, model: model.slug, choices: [], usage: usageBody(r.usage()), dazuvo: { ...meta, ...served(r.outcome) } });
           c.enqueue(encoder.encode('data: [DONE]\n\n'));
-          await record('ok', 200, usage);
+          await r.record('ok', { httpStatus: 200 });
         } catch (e) {
           const err = e instanceof AiProviderError ? providerFailure(e) : new ApiError(500, 'api_error', 'internal_error', 'The response was interrupted.');
           if (!(e instanceof AiProviderError)) console.error(`[api] ${requestId} stream failed:`, e);
           send(c, errorBody(err, requestId));
-          await record('error', err.status, usage, err.message, err.code);
+          await r.record('error', { httpStatus: err.status, error: err.message, errorCode: err.code });
         }
         c.close();
       },
@@ -246,22 +256,18 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
 
   return withIdempotency(ctx, raw, async () => {
     let text = '';
-    const usage: { input?: number; output?: number } = {};
+    const r = run(ctx.req.signal);
     try {
-      for await (const ev of run(ctx.req.signal)) {
+      for await (const ev of r.events) {
         if (ev.type === 'text') text += ev.text;
-        else if (ev.type === 'usage') {
-          usage.input = ev.inputTokens;
-          usage.output = ev.outputTokens;
-        }
       }
     } catch (e) {
       if (!(e instanceof AiProviderError)) throw e;
       const err = providerFailure(e);
-      await record('error', err.status, usage, err.message, err.code);
+      await r.record('error', { httpStatus: err.status, error: err.message, errorCode: err.code });
       throw err;
     }
-    await record('ok', 200, usage);
+    await r.record('ok', { httpStatus: 200 });
     return {
       status: 200,
       body: {
@@ -270,17 +276,17 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
         created,
         model: model.slug,
         choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
-        usage: usageBody(usage),
-        dazuvo: { ...meta, ...served() },
+        usage: usageBody(r.usage()),
+        dazuvo: { ...meta, ...served(r.outcome) },
       },
     };
   });
 }
 
-function usageBody(u: { input?: number; output?: number }) {
-  return u.input === undefined && u.output === undefined
+function usageBody(u: { inputTokens?: number; outputTokens?: number }) {
+  return u.inputTokens === undefined && u.outputTokens === undefined
     ? null
-    : { prompt_tokens: u.input ?? 0, completion_tokens: u.output ?? 0, total_tokens: (u.input ?? 0) + (u.output ?? 0) };
+    : { prompt_tokens: u.inputTokens ?? 0, completion_tokens: u.outputTokens ?? 0, total_tokens: (u.inputTokens ?? 0) + (u.outputTokens ?? 0) };
 }
 
 export async function listModels(ctx: GatewayContext): Promise<Response> {

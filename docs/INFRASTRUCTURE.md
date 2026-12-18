@@ -247,7 +247,7 @@ server extended per modality) and committed before the next.
 | 4 | Model registry | `ai_providers`, `model_routes`, extended `ai_models`; providers and deployments become data; capability discovery (`GET /models` on a provider); health checks. | Done (scheduled health checks move to stage 6) |
 | 5 | Core routing | Strategies (self-hosted-first, provider-first, self-hosted-only), capability, availability, latency, cost and capacity scoring, recorded fallbacks, workspace and key permissions. | Done for strategy, availability, health, latency, priority and failover. Capacity (load and concurrency) added in stage 6; cost scoring waits for stage 11 prices |
 | 6 | Self-hosted adapter | `inference_servers`, vLLM health and metrics polling, capacity reporting, timeouts, concurrency limits; deployment runbook for rented GPUs. | Done in code and tested against a stand-in server; no GPU server deployed yet |
-| 7 | Text integration | Dashboard and API both on Core routing; Business Brain context available to API callers who opt in. | Not started |
+| 7 | Text integration | Dashboard and API both on Core routing; Business Brain context available to API callers who opt in. | Done (the API still takes text only; attachments and web research stay dashboard-only) |
 | 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. | Not started |
 | 9 | Audio | `/v1/audio/transcriptions` and `/v1/audio/speech` on the gateway; audio types in storage. | Not started |
 | 10 | Video | `ai_jobs`, worker and sweeper, `/v1/videos/generations`, `GET /v1/jobs/{id}`; provider-job polling. | Not started |
@@ -335,6 +335,53 @@ server extended per modality) and committed before the next.
 - Routing doesn't weigh cost or GPU capacity yet.
 - Workspace-level provider restrictions are not built. The key's model
   allow-list still applies.
+
+### What stage 7 delivered
+
+- One text path, `src/server/ai/text.ts`, now used by both the dashboard reply
+  route and `POST /v1/chat/completions`:
+  - `runText` wraps Core routing (`streamChat`): deployment choice, failover,
+    capacity slots and time limits. It counts tokens and characters and writes
+    the `ai_requests` row.
+  - `businessContextBlock` reads the workspace's Business Brain and frames it
+    for the prompt. It is limited to 24,000 characters, and a cut is marked as
+    such.
+  - The DAZUVO system prompt lives here, rather than in the reply route.
+- Migration `20261224000100_text_integration.sql`:
+  - adds the `business_context` key permission (and reserves `images`,
+    `audio`, `video` and `jobs` for later stages; no endpoint accepts them
+    yet);
+  - adds `ai_requests.business_context`, recording whether stored business
+    details were added to the prompt. The details themselves aren't stored.
+- API opt-in. A request with `"dazuvo": { "business_context": true }`:
+  - needs a key with the `business_context` permission, or it is refused with
+    `403 business_context_not_allowed`;
+  - gets the context of the key's own workspace only. A request can't name
+    another workspace;
+  - is answered with `dazuvo.business_context`: `"included"`, or `"empty"`
+    when the workspace has stored nothing yet;
+  - is refused with `503 business_context_unavailable` if the Brain can't be
+    read. It is never answered without the context it asked for.
+  Without the option, nothing from the Brain is sent, even when the key has
+  the permission.
+- Settings → API keys has a "Business Brain" permission. It needs "Chat
+  completions" too, and the form says what holding it lets someone do.
+- Empty Business Brain sections are no longer sent as bare headings. A new
+  workspace's context is empty, rather than a list of titles.
+- Tests:
+  - `supabase/tests/database/09_text_integration.test.sql`;
+  - `tests/e2e/text.spec.ts`: API opt-in, refusal without the permission,
+    isolation between workspaces, streaming, the settings form, and the
+    dashboard's Brain switch with an empty and a filled Brain.
+  The mock server now says which business it was given.
+
+**Not done yet, honestly:**
+- The API accepts text only. Image and file parts are still refused, and web
+  research isn't offered on the API (stages 8 and later).
+- There's no endpoint for reading the Business Brain directly. It reaches API
+  callers only as prompt context.
+- Context is the whole Brain, cut at 24,000 characters. There's no retrieval
+  of the relevant parts, and documents in the Brain aren't included.
 
 ### What stage 6 delivered
 

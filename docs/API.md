@@ -34,7 +34,8 @@ Workspace owners and admins create keys in **Settings → API keys**. A key:
 - is shown once, when it is created. DAZUVO stores only an HMAC-SHA256
   fingerprint of it, so a lost key can't be recovered. Create a new one or
   rotate it;
-- has permissions (`models:read`, `chat`), an optional list of allowed models,
+- has permissions (`models:read`, `chat`, `business_context`), an optional
+  list of allowed models,
   an optional expiry, a per-minute request limit and an optional monthly
   request limit;
 - can be **revoked**, which stops it straight away, or **rotated**, which
@@ -72,7 +73,7 @@ reporting a problem.
 | --- | --- | --- | --- |
 | 400 | `invalid_request_error` | `invalid_request`, `invalid_json`, `unsupported_content_type`, `unsupported_content`, `context_too_large`, `idempotency_not_supported` | No; fix the request |
 | 401 | `authentication_error` | `missing_api_key`, `invalid_api_key`, `api_key_revoked`, `api_key_expired` | No |
-| 403 | `permission_error` | `missing_scope`, `owner_suspended` | No |
+| 403 | `permission_error` | `missing_scope`, `owner_suspended`, `business_context_not_allowed` | No |
 | 404 | `not_found_error` | `not_found` (endpoint), `model_not_found` | No |
 | 405 | `invalid_request_error` | `method_not_allowed` (the `Allow` header lists the accepted method) | No |
 | 409 | `idempotency_error` | `idempotency_in_progress`, `idempotency_conflict` | Yes, shortly |
@@ -81,7 +82,7 @@ reporting a problem.
 | 429 | `rate_limit_error` | `rate_limited`, `quota_exceeded`, `auth_rate_limited` | After `Retry-After` seconds |
 | 500 | `api_error` | `internal_error` | Yes, with backoff |
 | 502 | `upstream_error` | `upstream_<reason>` | Yes, with backoff |
-| 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured` | After `Retry-After` when sent |
+| 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured`, `business_context_unavailable` | After `Retry-After` when sent |
 
 **Limits.** Each key has a per-minute request limit (60 by default, set when
 it is created) and may have a monthly request limit, counted per calendar
@@ -154,6 +155,7 @@ Don't hard-code a list: read it from this endpoint.
 | `stop` | string or up to 4 strings | |
 | `n` | `1` | Only one choice is supported |
 | `user` | string ≤ 128 | Your own identifier for the end user. Accepted; not stored yet. |
+| `dazuvo` | object | DAZUVO options. Only `business_context` (boolean) is accepted; any other field here is refused. |
 
 Unknown fields are ignored.
 
@@ -182,6 +184,18 @@ DAZUVO limits how many requests each of its own servers handles at once. When
 every deployment of the model is at its limit, the request is refused with
 `503 upstream_busy` and a `Retry-After` header; nothing was sent to a model.
 
+**Business Brain context.** Send `"dazuvo": { "business_context": true }` to
+have the workspace's stored business details (business profile, products and
+services, audience, brand, marketing and notes) added to the prompt, after your own
+system messages. This needs a key with the `business_context` permission;
+without it the request is refused with `403 business_context_not_allowed`.
+Only the key's own workspace is used. The response's
+`dazuvo.business_context` is `"included"`, or `"empty"` when the workspace
+hasn't stored anything yet. If the Brain can't be read, the request is refused
+with `503 business_context_unavailable` rather than answered without it.
+Requests that don't ask get nothing from the Brain, whatever the key's
+permissions. The context counts towards the model's input tokens.
+
 **Response**
 
 ```json
@@ -204,6 +218,8 @@ every deployment of the model is at its limit, the request is refused with
   }
 }
 ```
+
+`dazuvo.business_context` is present only when the request asked for it.
 
 `usage` is `null` when the model server doesn't report token counts.
 

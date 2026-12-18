@@ -26,6 +26,7 @@ export type KeyRow = {
 const SCOPE_LABEL: Record<string, string> = {
   'models:read': 'List models',
   chat: 'Chat completions',
+  business_context: 'Business Brain',
 };
 
 /** Shows a just-made key once, with a copy button. */
@@ -78,6 +79,12 @@ export function CreateApiKeyForm({ models }: { models: KeyModel[] }) {
         <label className="check">
           <input type="checkbox" name="scopes" value="chat" defaultChecked />
           <span>Chat completions (POST /v1/chat/completions)</span>
+        </label>
+        <label className="check">
+          <input type="checkbox" name="scopes" value="business_context" />
+          <span>
+            Business Brain: chat requests that ask for it get this workspace’s business details, brand, audience and notes added to the prompt. Whoever holds the key can then get replies based on them.
+          </span>
         </label>
         {e.scopes && (
           <p className="field__error" id="k-scopes-error">

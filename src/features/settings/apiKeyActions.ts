@@ -19,7 +19,11 @@ const EXPIRY_DAYS = { never: null, '30': 30, '90': 90, '365': 365 } as const;
 
 const createSchema = z.object({
   name: z.string().trim().min(1, 'Name the key so you can recognise it later.').max(60, 'Use 60 characters or fewer.'),
-  scopes: z.array(z.enum(SCOPES)).min(1, 'Choose at least one permission.'),
+  scopes: z
+    .array(z.enum(SCOPES))
+    .min(1, 'Choose at least one permission.')
+    // Business Brain context is only ever sent with chat requests.
+    .refine((s) => !s.includes('business_context') || s.includes('chat'), 'Business Brain context needs Chat completions too.'),
   models: z.array(z.uuid()).max(100),
   expiry: z.enum(['never', '30', '90', '365']),
   rateLimit: z.coerce.number().int('Use a whole number.').min(1, 'Use at least 1.').max(600, 'Use 600 or fewer.'),

@@ -68,56 +68,61 @@ export async function getBusinessContext(supabase: ServerClient, workspaceId: st
  */
 export function formatContextForPrompt(c: BusinessContext): string {
   const lines: string[] = [];
-  const add = (label: string, v: string | null | undefined) => {
-    if (v && v.trim()) lines.push(`${label}: ${v.trim()}`);
+  // Each section is written only if it has something in it, so an empty profile adds no hollow headings.
+  const section = (title: string, fill: (out: string[]) => void) => {
+    const out: string[] = [];
+    fill(out);
+    if (out.length) lines.push('', `## ${title}`, ...out);
+  };
+  const field = (out: string[], label: string, v: string | null | undefined) => {
+    if (v && v.trim()) out.push(`${label}: ${v.trim()}`);
   };
   lines.push(`# Business context for workspace "${c.workspace.name}"`);
-  if (c.business) {
-    lines.push('', '## Business');
-    add('Name', c.business.business_name);
-    add('Website', c.business.website);
-    add('Industry', c.business.industry);
-    add('Type', c.business.business_type);
-    add('Description', c.business.description);
-    add('Value proposition', c.business.value_proposition);
-    add('Differentiators', c.business.differentiators);
-    add('Pricing', c.business.pricing_notes);
-  }
-  if (c.offerings.length) {
-    lines.push('', '## Products and services');
+  section('Business', (out) => {
+    const b = c.business;
+    if (!b) return;
+    field(out, 'Name', b.business_name);
+    field(out, 'Website', b.website);
+    field(out, 'Industry', b.industry);
+    field(out, 'Type', b.business_type);
+    field(out, 'Description', b.description);
+    field(out, 'Value proposition', b.value_proposition);
+    field(out, 'Differentiators', b.differentiators);
+    field(out, 'Pricing', b.pricing_notes);
+  });
+  section('Products and services', (out) => {
     for (const o of c.offerings) {
-      lines.push(`- ${o.name} (${o.kind})${o.pricing ? ` — ${o.pricing}` : ''}${o.description ? `: ${o.description}` : ''}`);
+      out.push(`- ${o.name} (${o.kind})${o.pricing ? ` — ${o.pricing}` : ''}${o.description ? `: ${o.description}` : ''}`);
     }
-  }
-  if (c.audiences.length) {
-    lines.push('', '## Audience');
+  });
+  section('Audience', (out) => {
     for (const a of c.audiences) {
-      lines.push(`- ${a.name}${a.is_primary ? ' (primary)' : ''}`);
+      out.push(`- ${a.name}${a.is_primary ? ' (primary)' : ''}`);
       for (const [k, v] of [['Who', a.description], ['Problems', a.problems], ['Motivations', a.motivations], ['Needs', a.needs], ['Objections', a.objections]] as const) {
-        if (v && v.trim()) lines.push(`  ${k}: ${v.trim()}`);
+        if (v && v.trim()) out.push(`  ${k}: ${v.trim()}`);
       }
     }
-  }
-  if (c.brand) {
-    lines.push('', '## Brand');
-    add('Voice', c.brand.voice);
-    add('Positioning', c.brand.positioning);
-    add('Tagline', c.brand.tagline);
-    add('Messaging guidelines', c.brand.messaging_guidelines);
-    if (c.brand.colors.length) lines.push(`Colours: ${c.brand.colors.map((x) => `${x.name ? `${x.name} ` : ''}${x.hex}`).join(', ')}`);
-  }
-  if (c.marketing) {
-    lines.push('', '## Marketing');
-    if (c.marketing.objectives.length) lines.push(`Objectives: ${c.marketing.objectives.map((o) => o.title).join('; ')}`);
-    if (c.marketing.channels.length) lines.push(`Channels: ${c.marketing.channels.join(', ')}`);
-    add('Challenges', c.marketing.challenges);
-    add('Current activities', c.marketing.current_activities);
-    add('Growth priorities', c.marketing.growth_priorities);
-  }
-  const notes = c.knowledge.filter((k) => k.kind === 'note' && k.body);
-  if (notes.length) {
-    lines.push('', '## Notes');
-    for (const n of notes.slice(0, 20)) lines.push(`- ${n.title}: ${n.body!.slice(0, 800)}`);
-  }
+  });
+  section('Brand', (out) => {
+    const b = c.brand;
+    if (!b) return;
+    field(out, 'Voice', b.voice);
+    field(out, 'Positioning', b.positioning);
+    field(out, 'Tagline', b.tagline);
+    field(out, 'Messaging guidelines', b.messaging_guidelines);
+    if (b.colors.length) out.push(`Colours: ${b.colors.map((x) => `${x.name ? `${x.name} ` : ''}${x.hex}`).join(', ')}`);
+  });
+  section('Marketing', (out) => {
+    const m = c.marketing;
+    if (!m) return;
+    if (m.objectives.length) out.push(`Objectives: ${m.objectives.map((o) => o.title).join('; ')}`);
+    if (m.channels.length) out.push(`Channels: ${m.channels.join(', ')}`);
+    field(out, 'Challenges', m.challenges);
+    field(out, 'Current activities', m.current_activities);
+    field(out, 'Growth priorities', m.growth_priorities);
+  });
+  section('Notes', (out) => {
+    for (const n of c.knowledge.filter((k) => k.kind === 'note' && k.body).slice(0, 20)) out.push(`- ${n.title}: ${n.body!.slice(0, 800)}`);
+  });
   return lines.join('\n');
 }
