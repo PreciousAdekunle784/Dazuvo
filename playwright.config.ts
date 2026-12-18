@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: 'tests/e2e',
+  globalSetup: './tests/e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
   timeout: 60_000,
@@ -17,12 +18,36 @@ export default defineConfig({
     trace: 'off',
     viewport: { width: 1440, height: 900 },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
-  webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:3000/login',
-    reuseExistingServer: true,
-    timeout: 120_000,
-    env: { DAZUVO_DISABLE_RATE_LIMIT: 'true', DAZUVO_TEST_AI: 'true', AI_PROVIDER: 'test' },
-  },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        // Voice tests use a generated microphone and play spoken replies without a click first.
+        launchOptions: { args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream'] },
+      },
+    },
+  ],
+  webServer: [
+    {
+      // Stand-in for DAZUVO's own model server (not AI): same HTTP API, labelled replies.
+      command: 'node tests/mock-model-server.mjs',
+      url: 'http://127.0.0.1:4010/health',
+      reuseExistingServer: true,
+      timeout: 10_000,
+    },
+    {
+      command: 'npm run dev',
+      url: 'http://localhost:3000/login',
+      reuseExistingServer: true,
+      timeout: 120_000,
+      env: {
+        DAZUVO_DISABLE_RATE_LIMIT: 'true',
+        DAZUVO_TEST_AI: 'true',
+        DAZUVO_AI_BASE_URL: 'http://127.0.0.1:4010/v1',
+        DAZUVO_AI_API_KEY: 'test-key',
+      },
+    },
+  ],
 });

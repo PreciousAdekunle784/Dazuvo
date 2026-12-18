@@ -20,6 +20,10 @@ export type MessageView = {
   error: string | null;
   /** Set on replies: which provider wrote it. 'test' replies are labelled as not AI. */
   provider: string | null;
+  /** The model's display name, when it is still in the registry. */
+  modelName: string | null;
+  /** How the model was chosen: 'chosen', 'auto:fast', 'auto:reasoning:fallback', … */
+  routing: string | null;
   sources: { title: string; url: string }[];
   attachments: { id: string; name: string; mimeType: string; size: number }[];
   createdAt: string;
@@ -27,6 +31,8 @@ export type MessageView = {
 
 export type ConversationView = ConversationSummary & {
   useBrain: boolean;
+  /** 'auto' or a registry model id. */
+  modelSelection: string;
   project: { id: string; name: string } | null;
   messages: MessageView[];
 };
@@ -63,21 +69,28 @@ export async function getConversation(supabase: Client, workspaceId: string, id:
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const { data: c } = await supabase
     .from('conversations')
-    .select(`${SUMMARY}, use_brain, project:projects(id, name)`)
+    .select(`${SUMMARY}, use_brain, model_selection, project:projects(id, name)`)
     .eq('id', id)
     .eq('workspace_id', workspaceId)
     .maybeSingle();
   if (!c) return null;
   const { data: rows } = await supabase
     .from('messages')
-    .select('id, role, content, status, error, provider, sources, created_at, message_attachments(asset:assets(id, file_name, mime_type, size_bytes))')
+    .select('id, role, content, status, error, provider, model_ref, routing, sources, created_at, message_attachments(asset:assets(id, file_name, mime_type, size_bytes))')
     .eq('conversation_id', id)
     .order('created_at', { ascending: true })
     .limit(500);
   const project = Array.isArray(c.project) ? c.project[0] : c.project;
+  const refs = [...new Set((rows ?? []).map((m) => m.model_ref).filter((r): r is string => !!r))];
+  const names = new Map<string, string>();
+  if (refs.length) {
+    const { data: models } = await supabase.from('ai_models').select('id, display_name').in('id', refs);
+    for (const m of models ?? []) names.set(m.id, m.display_name);
+  }
   return {
     ...summary(c),
     useBrain: c.use_brain,
+    modelSelection: c.model_selection,
     project: project ? { id: project.id, name: project.name } : null,
     messages: (rows ?? []).map((m) => ({
       id: m.id,
@@ -86,6 +99,8 @@ export async function getConversation(supabase: Client, workspaceId: string, id:
       status: m.status as MessageView['status'],
       error: m.error,
       provider: m.provider,
+      modelName: m.model_ref ? (names.get(m.model_ref) ?? null) : null,
+      routing: m.routing,
       sources: Array.isArray(m.sources)
         ? (m.sources as { title?: unknown; url?: unknown }[])
             .filter((s) => typeof s?.url === 'string' && /^https?:\/\//.test(s.url as string))

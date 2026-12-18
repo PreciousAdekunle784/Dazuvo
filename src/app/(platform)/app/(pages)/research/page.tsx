@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireWorkspace } from '@/server/auth/session';
-import { aiStatus } from '@/server/ai/provider';
+import { loadCatalog } from '@/server/ai/provider';
+import { capabilitiesFor, AUTO } from '@/lib/ai';
 import { EmptyState, PageHead } from '@/ui/Feedback';
 import { relativeTime } from '@/lib/format';
 import { listConversations } from '@/features/intelligence/queries';
@@ -9,10 +10,10 @@ import { ConversationList } from '@/features/intelligence/ConversationList';
 export const metadata: Metadata = { title: 'Research' };
 
 export default async function ResearchPage() {
-  const { supabase, workspace } = await requireWorkspace();
-  const ai = aiStatus();
+  const { supabase, workspace, profile } = await requireWorkspace();
+  const ai = await loadCatalog(supabase, profile);
   const rows = await listConversations(supabase, workspace.id, { mode: 'research', limit: 100 });
-  const canResearch = ai.connected && ai.capabilities.webSearch;
+  const canResearch = ai.connected && capabilitiesFor(ai, AUTO).webSearch;
 
   return (
     <>

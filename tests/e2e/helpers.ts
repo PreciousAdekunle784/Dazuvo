@@ -111,3 +111,93 @@ export function collectErrors(page: Page) {
   });
   return errors;
 }
+
+// ─────────────────────────── AI registry ───────────────────────────
+// Fixed ids, so specs can refer to models directly. The test echo model runs on
+// the development-only test connection; the mock models run on the real
+// "DAZUVO model server" adapter, pointed at tests/mock-model-server.mjs.
+export const MODEL = {
+  test: '00000000-0000-4000-a000-0000000000e1',
+  fast: '00000000-0000-4000-a000-0000000000f1',
+  reasoning: '00000000-0000-4000-a000-0000000000f2',
+  creative: '00000000-0000-4000-a000-0000000000f3',
+  offline: '00000000-0000-4000-a000-0000000000f4',
+} as const;
+
+type Settings = Record<string, unknown>;
+export const DEFAULT_AI_SETTINGS: Settings = {
+  default_model: null,
+  auto_enabled: true,
+  route_fast: MODEL.test,
+  route_reasoning: MODEL.test,
+  route_creative: MODEL.test,
+  reasoning_keywords: ['analyse', 'analyze', 'strategy', 'compare', 'why'],
+  creative_keywords: ['slogan', 'campaign', 'tagline', 'story'],
+  long_prompt_chars: 600,
+  dictation_enabled: true,
+  voice_mode_enabled: true,
+  stt_provider: 'dazuvo',
+  stt_model: 'mock-whisper',
+  tts_provider: 'dazuvo',
+  tts_model: 'mock-tts',
+  tts_voices: ['ember', 'slate'],
+};
+
+/**
+ * Puts the model registry in a known state: the test echo model, three mock
+ * models on DAZUVO's model server, and one that is enabled but whose
+ * connection doesn't exist (so it shows as unavailable). Auto sends every
+ * kind of request to the test model unless a spec overrides the routes.
+ */
+export async function seedAi(settings: Settings = {}, opts: { enabled?: Partial<Record<keyof typeof MODEL, boolean>> } = {}) {
+  const on = { test: true, fast: true, reasoning: true, creative: true, offline: true, ...opts.enabled };
+  const rows = [
+    { id: MODEL.test, provider: 'test', model_id: 'test-echo', display_name: 'Test echo', description: 'Echoes your message. Development only; not AI.', intended_use: 'Browser tests', category: 'fast', capabilities: { attachments: true, webSearch: true }, sort: 0 },
+    { id: MODEL.fast, provider: 'dazuvo', model_id: 'mock-fast', display_name: 'Mock Fast', description: 'Mock model server, fast tier.', intended_use: 'Quick questions', category: 'fast', capabilities: { attachments: false, webSearch: false }, context_window: 32000, input_cost_per_mtok: 0.5, output_cost_per_mtok: 1.5, sort: 10 },
+    { id: MODEL.reasoning, provider: 'dazuvo', model_id: 'mock-reasoning', display_name: 'Mock Reasoning', description: 'Mock model server, reasoning tier.', intended_use: 'Analysis', category: 'reasoning', capabilities: { attachments: true, webSearch: false }, context_window: 128000, sort: 20 },
+    { id: MODEL.creative, provider: 'dazuvo', model_id: 'mock-creative', display_name: 'Mock Creative', description: 'Mock model server, creative tier.', intended_use: 'Copy and ideas', category: 'creative', capabilities: { attachments: false, webSearch: false }, sort: 30 },
+    { id: MODEL.offline, provider: 'nowhere', model_id: 'offline-1', display_name: 'Offline Model', description: 'Its connection is not configured.', intended_use: 'Unavailable on purpose', category: 'reasoning', capabilities: {}, sort: 40 },
+  ].map((r) => ({ context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null, ...r, enabled: on[(Object.keys(MODEL) as (keyof typeof MODEL)[]).find((k) => MODEL[k] === r.id)!] }));
+  // Models added by earlier tests go, so every spec sees the same registry.
+  await service.from('ai_models').delete().not('id', 'in', `(${Object.values(MODEL).join(',')})`);
+  const { error } = await service.from('ai_models').upsert(rows);
+  if (error) throw error;
+  const { error: e2 } = await service.from('ai_settings').update({ ...DEFAULT_AI_SETTINGS, ...settings }).eq('id', true);
+  if (e2) throw e2;
+}
+
+/**
+ * Replaces the microphone with a generated tone whose loudness the test
+ * controls (window.__mic.speak() / .silence()), so recording, the waveform and
+ * pause detection can be tested without hardware. `deny` simulates a refused
+ * permission; `unsupported` removes recording support.
+ */
+export async function fakeMicrophone(page: Page, mode: 'ok' | 'deny' | 'unsupported' = 'ok') {
+  await page.addInitScript((m) => {
+    if (m === 'unsupported') {
+      Object.defineProperty(window, 'MediaRecorder', { value: undefined, configurable: true });
+      return;
+    }
+    const md = navigator.mediaDevices ?? ({} as MediaDevices);
+    if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: md, configurable: true });
+    md.getUserMedia = async () => {
+      if (m === 'deny') throw new DOMException('Permission denied', 'NotAllowedError');
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      osc.frequency.value = 220;
+      osc.connect(gain);
+      const dest = ctx.createMediaStreamDestination();
+      gain.connect(dest);
+      osc.start();
+      const w = window as unknown as { __mic: unknown; __streams?: MediaStream[] };
+      (w.__streams ??= []).push(dest.stream);
+      w.__mic = {
+        speak: () => gain.gain.setValueAtTime(0.9, ctx.currentTime),
+        silence: () => gain.gain.setValueAtTime(0, ctx.currentTime),
+      };
+      return dest.stream;
+    };
+  }, mode);
+}

@@ -1,0 +1,178 @@
+import { test, expect, type Page } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
+import { collectErrors, createUser, MODEL, PASSWORD, seedAi, service, setPolicy, signIn, uniqueEmail, userWithWorkspace } from './helpers';
+
+/*
+ * AI & voice preferences for people, and model governance for platform
+ * administrators. Every rule here is also enforced by the database, which the
+ * last test checks directly with a signed-in person's own credentials.
+ */
+
+test.beforeAll(() => setPolicy({}));
+test.beforeEach(() => seedAi());
+test.afterAll(() => seedAi());
+
+async function makeAdmin(page: Page) {
+  const { id, email } = await userWithWorkspace(page, 'aiadmin', 'Admin Co');
+  await service.from('profiles').update({ platform_role: 'admin' }).eq('id', id);
+  return { id, email };
+}
+
+test('people set their default model, voice and motion; only offered choices are accepted', async ({ page }) => {
+  const errors = collectErrors(page);
+  const { id } = await userWithWorkspace(page, 'prefs', 'Prefs Co');
+  await page.goto('/app/settings?tab=ai');
+  await expect(page.getByRole('link', { name: 'AI & voice' })).toHaveAttribute('aria-current', 'page');
+
+  // Only available models are offered.
+  const model = page.getByLabel('Default model');
+  await expect(model.locator('option')).toHaveText([/DAZUVO Auto/, 'Test echo (Fast)', 'Mock Fast (Fast)', 'Mock Reasoning (Reasoning)', 'Mock Creative (Creative)']);
+  await model.selectOption({ label: 'Mock Creative (Creative)' });
+  await page.getByLabel('Voice', { exact: true }).selectOption('slate');
+  await page.getByLabel(/Read replies aloud/).uncheck();
+  await page.getByLabel(/Send dictated messages straight away/).check();
+  await page.getByLabel(/Reduce motion/).check();
+  await page.getByRole('button', { name: 'Save AI & voice settings' }).click();
+  await expect(page.getByText('Settings saved.')).toBeVisible();
+
+  const { data: p } = await service.from('profiles').select('preferred_model, voice_name, speak_replies, dictation_autosend, voice_auto_end, motion').eq('id', id).single();
+  expect(p).toEqual({ preferred_model: MODEL.creative, voice_name: 'slate', speak_replies: false, dictation_autosend: true, voice_auto_end: true, motion: 'reduce' });
+
+  // Reduced motion applies everywhere at once, and new conversations start with the chosen model.
+  await page.goto('/app');
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduce');
+  await expect(page.getByRole('button', { name: /^Model: / })).toHaveAccessibleName('Model: Mock Creative. Change model');
+  const intro = await page.locator('.dz-welcome__title').evaluate((el) => getComputedStyle(el).animationName);
+  expect(intro).toBe('none');
+
+  // With voice switched off for the platform, its settings aren't shown.
+  await seedAi({ dictation_enabled: false, voice_mode_enabled: false });
+  await page.goto('/app/settings?tab=ai');
+  await expect(page.getByText('Dictation and voice mode aren’t switched on')).toBeVisible();
+  await expect(page.getByLabel('Voice', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel(/Send dictated messages/)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('the AI admin page is invisible to everyone else', async ({ page }) => {
+  await userWithWorkspace(page, 'notadmin', 'Plain Co');
+  const res = await page.goto('/admin/ai');
+  expect(res?.status()).toBe(404);
+});
+
+test('admins register, switch off and route models, and the workspace follows at once', async ({ page, browser }) => {
+  const errors = collectErrors(page);
+  await makeAdmin(page);
+  await page.goto('/admin/ai');
+  await expect(page.getByRole('heading', { name: 'AI models' })).toBeVisible();
+
+  // Connections show whether they're configured, never their endpoint or key.
+  const connections = page.getByRole('region', { name: 'Connections' }).or(page.locator('section[aria-labelledby=connections]'));
+  await expect(connections).toContainText('DAZUVO model server');
+  await expect(connections).toContainText('Configured');
+  await expect(connections).not.toContainText('test-key');
+  await expect(connections).not.toContainText('127.0.0.1');
+  await page.getByRole('button', { name: 'Check DAZUVO model server' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Connected. Serves:' })).toContainText('mock-creative');
+
+  // The offline model shows as unavailable: switched on, but its connection doesn't exist.
+  await expect(page.getByRole('row', { name: /Offline Model/ })).toContainText('Unavailable');
+
+  // Add a model.
+  await page.getByText('Add a model').click();
+  const add = page.locator('details', { hasText: 'Add a model' });
+  await add.getByLabel('Connection').selectOption('dazuvo');
+  await add.getByLabel('Model ID on the provider').fill('mock-fast');
+  await add.getByLabel('Display name').fill('Mock Fast');
+  await add.getByRole('button', { name: 'Add model' }).click();
+  await expect(add.getByText('This model is already registered for that connection.')).toBeVisible();
+  await add.getByLabel('Model ID on the provider').fill('mock-deep');
+  await add.getByLabel('Display name').fill('Mock Deep');
+  await add.getByLabel('Category').selectOption('reasoning');
+  await add.getByLabel(/Switched on/).check();
+  await add.getByRole('button', { name: 'Add model' }).click();
+  await expect(add.getByText('Mock Deep added.')).toBeVisible();
+  const { data: added } = await service.from('ai_models').select('id, enabled, category').eq('model_id', 'mock-deep').single();
+  expect(added).toMatchObject({ enabled: true, category: 'reasoning' });
+
+  // Switch a model off: people stop seeing it immediately.
+  await page.reload();
+  await page.getByRole('button', { name: 'Switch off Mock Creative' }).click();
+  await expect(page.getByRole('button', { name: 'Switch on Mock Creative' })).toBeVisible();
+  const person = await browser.newPage();
+  await userWithWorkspace(person, 'seesmodels', 'Sees Co');
+  await person.getByRole('button', { name: /^Model: / }).click();
+  const list = person.getByRole('listbox', { name: 'Models' });
+  await expect(list.getByRole('option', { name: /Mock Deep/ })).toBeVisible();
+  await expect(list.getByRole('option', { name: /Mock Creative/ })).toHaveCount(0);
+
+  // Routing: send Creative requests to Mock Deep. Auto follows on the next message.
+  await page.getByLabel('Creative requests').selectOption({ label: 'Mock Deep' });
+  await page.getByRole('button', { name: 'Save routing' }).click();
+  await expect(page.getByText('Routing saved.')).toBeVisible();
+  await person.keyboard.press('Escape');
+  await person.getByRole('textbox', { name: 'Message DAZUVO' }).fill('Write a campaign slogan');
+  await person.getByRole('button', { name: 'Send message' }).click();
+  await expect(person.getByRole('article', { name: 'DAZUVO’s reply' }).last()).toContainText('Model: mock-deep.', { timeout: 20_000 });
+
+  // Remove the added model; its replies keep their record.
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'Remove Mock Deep' }).click();
+  await expect(page.getByRole('row', { name: /Mock Deep/ })).toHaveCount(0);
+
+  // Usage reflects that reply, and every change is in the audit log.
+  await page.reload();
+  await expect(page.locator('section[aria-labelledby=usage]')).toContainText('mock-deep');
+  const { data: audit } = await service.from('audit_logs').select('action').in('action', ['ai_model.created', 'ai_model.updated', 'ai_model.deleted', 'ai_settings.updated']).order('created_at', { ascending: false }).limit(20);
+  const actions = new Set(audit!.map((a) => a.action));
+  for (const a of ['ai_model.created', 'ai_model.updated', 'ai_model.deleted', 'ai_settings.updated']) expect(actions).toContain(a);
+  await person.close();
+  expect(errors).toEqual([]);
+});
+
+test('admins configure voice services; inconsistent settings are refused', async ({ page }) => {
+  await makeAdmin(page);
+  await page.goto('/admin/ai');
+  const voice = page.locator('section[aria-labelledby=voice]');
+  await voice.getByLabel('Text-to-speech model').fill('');
+  await voice.getByRole('button', { name: 'Save voice settings' }).click();
+  await expect(voice.getByText('Voice mode needs a text-to-speech model and at least one voice.')).toBeVisible();
+  await voice.getByLabel('Text-to-speech model').fill('mock-tts');
+  await voice.getByLabel('Voices').fill('ember, slate, harbor');
+  await voice.getByRole('button', { name: 'Save voice settings' }).click();
+  await expect(voice.getByText('Voice settings saved.')).toBeVisible();
+  const { data } = await service.from('ai_settings').select('tts_voices').eq('id', true).single();
+  expect(data!.tts_voices).toEqual(['ember', 'slate', 'harbor']);
+
+  // Switching dictation off removes the microphone from the composer.
+  await voice.getByLabel(/^Voice mode/).uncheck();
+  await voice.getByLabel(/^Dictation/).uncheck();
+  await voice.getByRole('button', { name: 'Save voice settings' }).click();
+  await expect(voice.getByText('Voice settings saved.')).toBeVisible();
+  await page.goto('/app');
+  await expect(page.getByRole('textbox', { name: 'Message DAZUVO' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Dictate' })).toHaveCount(0);
+});
+
+test('the database refuses model and routing changes from people who aren’t admins', async ({ page }) => {
+  const email = uniqueEmail('rlsai');
+  await createUser(email);
+  await signIn(page, email);
+  const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false } });
+  await client.auth.signInWithPassword({ email, password: PASSWORD });
+
+  await client.from('ai_models').update({ enabled: true, model_id: 'hijack' }).eq('id', MODEL.creative);
+  const { data: still } = await service.from('ai_models').select('model_id').eq('id', MODEL.creative).single();
+  expect(still!.model_id).toBe('mock-creative');
+  const insert = await client.from('ai_models').insert({ provider: 'dazuvo', model_id: 'x', display_name: 'X', category: 'fast' });
+  expect(insert.error).not.toBeNull();
+  await client.from('ai_settings').update({ default_model: MODEL.fast }).eq('id', true);
+  const { data: settings } = await service.from('ai_settings').select('default_model').eq('id', true).single();
+  expect(settings!.default_model).toBeNull();
+  const { data: events } = await client.from('ai_events').select('id').limit(1);
+  expect(events).toEqual([]);
+  // A person can't make themselves an admin through their own profile either.
+  await client.from('profiles').update({ platform_role: 'admin' }).eq('email', email);
+  const { data: me } = await service.from('profiles').select('platform_role').eq('email', email).single();
+  expect(me!.platform_role).not.toBe('admin');
+});

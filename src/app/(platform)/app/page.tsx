@@ -6,6 +6,8 @@ import { firstName, relativeTime } from '@/lib/format';
 import { listConversations } from '@/features/intelligence/queries';
 import { summariseContext } from '@/features/intelligence/context';
 import { Welcome } from '@/features/intelligence/Welcome';
+import { cookies } from 'next/headers';
+import { greetingFor, hourIn } from '@/lib/greeting';
 
 export const metadata: Metadata = { title: 'Intelligence' };
 
@@ -16,12 +18,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const { supabase, profile, workspace } = await requireWorkspace();
   const ws = workspace.id;
 
-  const [context, conversations, projects, files] = await Promise.all([
+  const [context, conversations, projects, files, jar] = await Promise.all([
     getBusinessContext(supabase, ws),
     listConversations(supabase, ws, { limit: 4 }),
     supabase.from('projects').select('id, name, updated_at').eq('workspace_id', ws).in('status', ['active', 'planned']).order('updated_at', { ascending: false }).limit(3),
     supabase.from('assets').select('id, file_name, created_at').eq('workspace_id', ws).eq('status', 'ready').neq('kind', 'chat_attachment').order('created_at', { ascending: false }).limit(3),
+    cookies(),
   ]);
+  const name = firstName(profile.full_name, '');
+  const hour = hourIn(jar.get('dz_tz')?.value);
 
   const notice = sp.welcome ? (
     <Notice tone="success" title="Setup complete.">
@@ -41,7 +46,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <Welcome
-      name={firstName(profile.full_name, '')}
+      name={name}
+      greeting={hour === null ? (name ? `Hello, ${name}.` : 'Hello.') : greetingFor(hour, name)}
+      returning={jar.get('dz_welcomed')?.value === '1'}
       workspaceName={workspace.name}
       context={summariseContext(context)}
       notice={notice}

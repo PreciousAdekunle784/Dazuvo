@@ -1,7 +1,7 @@
 import { type NextRequest } from 'next/server';
 import { getSession } from '@/server/auth/session';
 import { createAdminClient } from '@/server/supabase/admin';
-import { getAiProvider, AiProviderError, type AiAttachment, type AiMessage } from '@/server/ai/provider';
+import { AiProviderError, resolveModel, recordAiEvent, capabilitiesOf, type AiAttachment, type AiMessage } from '@/server/ai/provider';
 import { getBusinessContext, formatContextForPrompt } from '@/server/context/businessContext';
 import { consume } from '@/server/security/rateLimit';
 
@@ -10,10 +10,14 @@ export const maxDuration = 120;
 /**
  * Streams DAZUVO's reply to the latest message in a conversation, as
  * newline-delimited JSON events:
- *   {"type":"start","id":"<message id>"}
+ *   {"type":"start","id":"<message id>","model":"<display name>","routing":"chosen"|"auto:fast"|…}
  *   {"type":"text","text":"…"}      (repeated)
  *   {"type":"source","title":"…","url":"…"}
  *   {"type":"done","status":"complete"|"stopped"} | {"type":"error","message":"…"}
+ *
+ * The model is the conversation's selection (a registry model, or DAZUVO Auto,
+ * which picks one per request). A chosen model that is unavailable is refused
+ * with 409 model_unavailable rather than replaced, so nothing switches silently.
  *
  * Identity is verified with the Auth server, the conversation must belong to
  * the caller (checked under their RLS), and the reply is written by the
@@ -38,8 +42,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (session.profile.account_status !== 'active') return json({ error: 'forbidden' }, 403);
   const { supabase, profile } = session;
 
-  const provider = getAiProvider();
-  if (!provider.configured) return json({ error: 'not_configured', message: 'DAZUVO’s AI isn’t connected yet.' }, 503);
   const admin = createAdminClient();
   if (!admin) return json({ error: 'server_config', message: 'The server isn’t fully configured to save replies.' }, 503);
 
@@ -49,7 +51,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   // Under the caller's RLS: only their own conversation is visible.
   const { data: conversation } = await supabase
     .from('conversations')
-    .select('id, workspace_id, mode, use_brain')
+    .select('id, workspace_id, mode, use_brain, model_selection')
     .eq('id', id)
     .maybeSingle();
   if (!conversation) return json({ error: 'not_found' }, 404);
@@ -71,6 +73,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await admin.from('messages').update({ status: 'error', error: 'This reply was interrupted.' }).in('id', stale);
     rows = rows.map((m) => (stale.includes(m.id) ? { ...m, status: 'error' } : m));
   }
+
+  // Pick the model before changing anything, so a refusal leaves the conversation as it was.
+  const turn = (retryId ? rows.at(-2) : rows.at(-1)) ?? null;
+  const attachedFiles = turn?.role === 'user' ? (turn.message_attachments ?? []) : [];
+  const resolved = await resolveModel(supabase, {
+    selection: conversation.model_selection,
+    prompt: turn?.content ?? '',
+    needs: { attachments: attachedFiles.length > 0, webSearch: conversation.mode === 'research' },
+  });
+  if (!resolved.ok) {
+    const status = resolved.code === 'no_model' ? 503 : 409;
+    return json({ error: resolved.code === 'no_model' ? 'not_configured' : resolved.code, message: resolved.message }, status);
+  }
+  const { model, connection, routing } = resolved;
+  const chat = connection.chat!;
+  const caps = capabilitiesOf(model, connection);
 
   if (retryId) {
     const last = rows.at(-1);
@@ -99,8 +117,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
 
   const attachments: AiAttachment[] = [];
-  if (provider.capabilities.attachments) {
-    for (const a of lastTurn.message_attachments ?? []) {
+  if (caps.attachments) {
+    for (const a of attachedFiles) {
       const asset = Array.isArray(a.asset) ? a.asset[0] : a.asset;
       if (!asset) continue;
       const { data: file } = await supabase.storage.from('workspace-files').download(asset.storage_path);
@@ -110,7 +128,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data: reply, error: insertError } = await admin
     .from('messages')
-    .insert({ conversation_id: id, role: 'assistant', status: 'streaming', provider: provider.id, model: provider.model })
+    .insert({ conversation_id: id, role: 'assistant', status: 'streaming', provider: connection.id, model: model.model_id, model_ref: model.id, routing })
     .select('id')
     .single();
   // The database allows one streaming reply per conversation, which settles simultaneous requests.
@@ -135,16 +153,39 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       };
       const save = (patch: Record<string, unknown>) => admin.from('messages').update({ content: text, sources, ...patch }).eq('id', reply.id);
 
-      send({ type: 'start', id: reply.id });
+      const started = Date.now();
+      let usage: { inputTokens?: number; outputTokens?: number } = {};
+      const record = (status: 'ok' | 'error' | 'stopped', error?: string) =>
+        recordAiEvent({
+          userId: profile.id,
+          workspaceId: conversation.workspace_id,
+          conversationId: id,
+          kind: 'chat',
+          provider: connection.id,
+          model: model.model_id,
+          modelRef: model.id,
+          selection: routing,
+          status,
+          ...usage,
+          characters: text.length,
+          latencyMs: Date.now() - started,
+          error,
+          costs: { input: model.input_cost_per_mtok, output: model.output_cost_per_mtok },
+        });
+
+      send({ type: 'start', id: reply.id, model: model.display_name, routing });
       try {
-        for await (const event of provider.stream({
+        for await (const event of chat.stream({
+          model: model.model_id,
           system,
           messages,
           attachments: attachments.length ? attachments : undefined,
-          webSearch: conversation.mode === 'research' && provider.capabilities.webSearch,
+          webSearch: conversation.mode === 'research' && caps.webSearch,
           signal: abort.signal,
         })) {
-          if (event.type === 'text') {
+          if (event.type === 'usage') {
+            usage = { inputTokens: event.inputTokens, outputTokens: event.outputTokens };
+          } else if (event.type === 'text') {
             text += event.text;
             send(event);
           } else if (event.type === 'source' && /^https?:\/\//.test(event.url) && sources.length < 30) {
@@ -159,11 +200,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const status = abort.signal.aborted ? 'stopped' : 'complete';
         await save({ status });
         send({ type: 'done', status });
+        await record(status === 'stopped' ? 'stopped' : 'ok');
       } catch (e) {
         const message = e instanceof AiProviderError ? e.message : 'The AI provider didn’t respond. Try again.';
         if (!(e instanceof AiProviderError)) console.error('[ai] stream failed:', e);
         await save({ status: abort.signal.aborted ? 'stopped' : 'error', error: message.slice(0, 500) });
         send({ type: 'error', message });
+        await record(abort.signal.aborted ? 'stopped' : 'error', message);
       } finally {
         try {
           controller.close();

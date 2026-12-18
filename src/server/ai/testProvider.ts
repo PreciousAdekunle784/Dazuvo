@@ -1,8 +1,8 @@
 import 'server-only';
-import { AiProviderError, type AiProvider, type AiStreamEvent, type AiStreamInput } from './types';
+import { AiProviderError, type ChatAdapter, type AiStreamEvent, type AiStreamInput } from './types';
 
 /**
- * Development and test only (see testProviderAllowed in provider.ts).
+ * Development and test only (see testConnectionAllowed in connections.ts).
  * It is not AI: it echoes the request back in labelled, deterministic text so
  * streaming, stop, retry, attachments and sources can be exercised in tests.
  *
@@ -28,6 +28,7 @@ function replyFor(input: AiStreamInput): string {
     '',
     `You wrote: “${last.replace(/\[(fail|slow|long)\]/g, '').trim().slice(0, 400)}”`,
     '',
+    `Model: ${input.model}.`,
     `Earlier turns in this conversation: ${input.messages.length - 1}.`,
     `Business Brain context sent: ${input.system.includes('# Business context') ? 'yes' : 'no'}.`,
   ];
@@ -41,13 +42,8 @@ function replyFor(input: AiStreamInput): string {
   return lines.join('\n');
 }
 
-export function createTestProvider(): AiProvider {
+export function createTestChat(): ChatAdapter {
   return {
-    id: 'test',
-    label: 'Test provider (not AI)',
-    model: 'test-echo',
-    configured: true,
-    capabilities: { attachments: true, webSearch: true },
     async *stream(input): AsyncIterable<AiStreamEvent> {
       const last = input.messages.filter((m) => m.role === 'user').at(-1)?.content ?? '';
       if (last.includes('[fail]')) throw new AiProviderError('The test provider was asked to fail.');
@@ -63,6 +59,7 @@ export function createTestProvider(): AiProvider {
         if (input.signal.aborted) return;
         yield { type: 'text', text: w };
       }
+      yield { type: 'usage', inputTokens: 0, outputTokens: words.length };
     },
   };
 }

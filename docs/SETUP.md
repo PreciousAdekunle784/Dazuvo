@@ -30,7 +30,9 @@ Production and Preview**.
 | `SUPABASE_SECRET_KEY` | **Yes** | Secret (service-role) key. Server only. Used for rate limits, mirroring suspensions in Auth, notification bookkeeping and `admin:grant`. Without it, suspensions still block the app but existing Auth sessions aren't revoked, and rate limits fall back to per-instance memory. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | **Yes** (password) | App email: waitlist, access granted, invitations, duplicate sign-up and suspension notices. |
 | `EMAIL_FROM` | No | Sender, e.g. `DAZUVO <no-reply@dazuvo.com>`. Must be allowed by your SMTP provider. |
-| `AI_PROVIDER` | No | Leave empty: no AI provider is connected yet, and the app says so. (`test` is for local development only, together with `DAZUVO_TEST_AI=true`; both are ignored in production.) |
+| `DAZUVO_AI_BASE_URL` | No | Base URL of DAZUVO's own model server, e.g. `https://models.dazuvo.com/v1`. It must speak the OpenAI-style HTTP API (`/chat/completions` with streaming, `/audio/transcriptions`, `/audio/speech`, `/models`). Leave empty until the server exists: the app says AI isn't connected and offers no model, dictation or voice controls. |
+| `DAZUVO_AI_API_KEY` | **Yes** | The model server's key, sent from the server only as `Authorization: Bearer …`. Never shown in the admin console or sent to browsers. |
+| `DAZUVO_TEST_AI` | No | `true` turns on the labelled "Test echo" provider for local development and browser tests (not AI). Ignored when `NODE_ENV=production`. Never set it on Vercel. |
 | `DAZUVO_DISABLE_RATE_LIMIT` | No | `true` disables app rate limits for local tests. Ignored when `NODE_ENV=production`. Never set it on Vercel. |
 
 The three public values also work with the `NEXT_PUBLIC_` prefix
@@ -189,6 +191,26 @@ the change in the audit log, and never prints the key. Run it from a trusted
 machine, not from CI logs. Admins then manage everything else at `/admin`:
 accounts, registration mode and rules, waitlist releases, invitation links,
 workspaces and the audit log.
+
+## 7a. Connecting DAZUVO's AI
+
+1. Run DAZUVO's model server somewhere reachable from Vercel. It must speak the
+   OpenAI-style HTTP API: `POST /chat/completions` (with `stream: true`),
+   `POST /audio/transcriptions`, `POST /audio/speech` and `GET /models`.
+2. Set `DAZUVO_AI_BASE_URL` (e.g. `https://models.dazuvo.com/v1`) and
+   `DAZUVO_AI_API_KEY` on Vercel, then redeploy.
+3. As a platform admin, open `/admin/ai`. The DAZUVO model server should show
+   **Configured**; **Check connection** lists the models it serves.
+4. **Add a model** for each one people should use: its ID on the server, a display
+   name, a category (Fast, Reasoning or Creative), what it can read, and prices if
+   you want cost estimates. Switch it on.
+5. Under **Defaults and routing**, choose which model DAZUVO Auto uses for each
+   kind of request. Under **Voice services**, set the speech-to-text and
+   text-to-speech models and the voice IDs, and switch on dictation and voice mode.
+
+Until step 4, people see that AI isn't connected, and no model, microphone or
+voice controls appear. Migration `20261220000100_ai_models_voice.sql` must be
+applied first.
 
 ## 8. Vercel
 

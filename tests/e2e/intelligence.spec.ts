@@ -1,14 +1,20 @@
 import { test, expect, type Page } from '@playwright/test';
-import { collectErrors, createUser, service, setPolicy, signIn, uniqueEmail, userWithWorkspace } from './helpers';
+import { collectErrors, createUser, seedAi, service, setPolicy, signIn, uniqueEmail, userWithWorkspace } from './helpers';
 
 /*
  * Conversations, run against the development-only test provider
- * (DAZUVO_TEST_AI=true AI_PROVIDER=test, set in playwright.config.ts). It is not AI:
+ * (DAZUVO_TEST_AI=true, set in playwright.config.ts; seeded as the "Test echo" model,
+ * which DAZUVO Auto routes every request to by default). It is not AI:
  * it echoes the request and labels every reply as a test, so these tests check the
  * product's plumbing (streaming, stop, retry, persistence, privacy), not answers.
  */
 
-test.beforeAll(() => setPolicy({}));
+test.beforeAll(async () => {
+  await setPolicy({});
+  // Only the test echo model is on, so the composer shows the "test provider" note.
+  await seedAi({}, { enabled: { fast: false, reasoning: false, creative: false, offline: false } });
+});
+test.afterAll(() => seedAi());
 
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Message DAZUVO' });
 const replies = (page: Page) => page.getByRole('article', { name: 'DAZUVO’s reply' });
@@ -71,9 +77,13 @@ test('stop keeps the partial reply; a failed reply says so and can be retried', 
   await send(page, 'Write slowly [slow]');
   const id = await conversationId(page);
   const stop = page.getByRole('button', { name: 'Stop generating' });
+  // The DAZUVO mark on the reply follows its lifecycle: generating while text arrives, at rest once stopped.
+  const mark = replies(page).last().locator('.dz-mark');
   await expect(replies(page).last()).toContainText('Test provider', { timeout: 20_000 });
+  await expect(mark).toHaveAttribute('data-state', 'generating');
   await stop.click();
   await expect(replies(page).last()).toHaveAttribute('data-status', 'stopped');
+  await expect(mark).toHaveAttribute('data-state', 'idle');
   await expect(page.getByText('Stopped. What’s above was kept.')).toBeVisible();
   await expect
     .poll(async () => (await service.from('messages').select('status').eq('conversation_id', id).eq('role', 'assistant').single()).data?.status)
@@ -81,6 +91,7 @@ test('stop keeps the partial reply; a failed reply says so and can be retried', 
 
   await send(page, 'This one breaks [fail]');
   await expect(replies(page).last()).toHaveAttribute('data-status', 'error', { timeout: 20_000 });
+  await expect(replies(page).last().locator('.dz-mark')).toHaveAttribute('data-state', 'error');
   await expect(replies(page).last().getByRole('alert')).toBeVisible();
   await expect(replies(page).last().getByRole('button', { name: 'Retry' })).toBeVisible();
 });

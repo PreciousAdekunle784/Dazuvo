@@ -7,6 +7,8 @@ import { requireActiveUser, canManageWorkspace } from '@/server/auth/session';
 import { currentWorkspace } from '@/server/workspace';
 import { consume } from '@/server/security/rateLimit';
 import { siteUrl } from '@/lib/site';
+import { AUTO, selectionAvailable } from '@/lib/ai';
+import { loadCatalog } from '@/server/ai/provider';
 import { emailOnlySchema, fieldErrors, password, text, workspaceNameSchema, type ActionState } from '@/lib/validation';
 
 const profileSchema = z.object({
@@ -103,4 +105,58 @@ export async function createWorkspaceAction(_: ActionState, fd: FormData): Promi
   }
   await supabase.from('profiles').update({ current_workspace_id: data }).eq('id', profile.id);
   redirect('/app?created=1');
+}
+
+const aiPrefsSchema = z.object({
+  preferredModel: z.string().max(40).optional(),
+  motion: z.enum(['system', 'reduce']),
+  voiceName: z.string().max(60).optional(),
+  speakReplies: z.boolean(),
+  dictationAutosend: z.boolean(),
+  voiceAutoEnd: z.boolean(),
+});
+
+/**
+ * Saves AI and voice preferences. Choices are checked against what this
+ * deployment actually offers (on the server), so a stale or forged form can't
+ * select a model or voice that isn't available. Settings for services that
+ * aren't switched on are left as they are.
+ */
+export async function saveAiPrefsAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireActiveUser('/app/settings?tab=ai');
+  const parsed = aiPrefsSchema.safeParse({
+    preferredModel: fd.get('preferredModel')?.toString() || undefined,
+    motion: fd.get('motion') ?? 'system',
+    voiceName: fd.get('voiceName')?.toString() || undefined,
+    speakReplies: fd.get('speakReplies') === 'on',
+    dictationAutosend: fd.get('dictationAutosend') === 'on',
+    voiceAutoEnd: fd.get('voiceAutoEnd') === 'on',
+  });
+  if (!parsed.success) return { message: 'Those settings couldn’t be saved. Reload the page and try again.' };
+  const v = parsed.data;
+  const catalog = await loadCatalog(supabase, profile);
+
+  const update: {
+    motion: string;
+    preferred_model?: string;
+    voice_name?: string;
+    speak_replies?: boolean;
+    dictation_autosend?: boolean;
+    voice_auto_end?: boolean;
+  } = { motion: v.motion };
+  if (catalog.connected && v.preferredModel) {
+    if (!selectionAvailable(catalog, v.preferredModel)) return { errors: { preferredModel: 'That model isn’t available. Choose another.' } };
+    update.preferred_model = v.preferredModel === AUTO ? AUTO : v.preferredModel;
+  }
+  if (catalog.voice.dictation) update.dictation_autosend = v.dictationAutosend;
+  if (catalog.voice.voiceMode) {
+    if (v.voiceName && !catalog.voice.voices.includes(v.voiceName)) return { errors: { voiceName: 'That voice isn’t available. Choose another.' } };
+    if (v.voiceName) update.voice_name = v.voiceName;
+    update.speak_replies = v.speakReplies;
+    update.voice_auto_end = v.voiceAutoEnd;
+  }
+  const { error } = await supabase.from('profiles').update(update).eq('id', profile.id);
+  if (error) return { message: 'Your settings couldn’t be saved. Try again.' };
+  revalidatePath('/app', 'layout');
+  return { ok: true, message: 'Settings saved.' };
 }

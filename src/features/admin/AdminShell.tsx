@@ -9,6 +9,7 @@ const LINKS = [
   { href: '/admin/registration', label: 'Registration' },
   { href: '/admin/invitations', label: 'Invitations' },
   { href: '/admin/workspaces', label: 'Workspaces' },
+  { href: '/admin/ai', label: 'AI models' },
   { href: '/admin/audit', label: 'Audit log' },
 ];
 

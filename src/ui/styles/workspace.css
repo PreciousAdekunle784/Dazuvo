@@ -457,21 +457,6 @@
   gap: 18px;
   max-width: 760px;
 }
-.dz-welcome__main > * {
-  animation: dz-rise 520ms var(--e-out) both;
-}
-.dz-welcome__main > :nth-child(2) {
-  animation-delay: 40ms;
-}
-.dz-welcome__main > :nth-child(3) {
-  animation-delay: 80ms;
-}
-.dz-welcome__main > :nth-child(4) {
-  animation-delay: 120ms;
-}
-.dz-welcome__main > :nth-child(n + 5) {
-  animation-delay: 160ms;
-}
 .dz-welcome__eyebrow {
   margin: 0;
   font-family: var(--f-mono);
@@ -590,7 +575,6 @@
     align-content: start;
     gap: 22px;
     padding-top: 128px;
-    animation: dz-rise 520ms 200ms var(--e-out) both;
   }
 }
 .dz-recentwork h3 {
@@ -649,28 +633,6 @@
 .dz-composer[data-disabled] {
   background: var(--surface-2);
   box-shadow: none;
-}
-.dz-composer__progress {
-  position: absolute;
-  top: -1px;
-  left: 16px;
-  right: 16px;
-  height: 2px;
-  overflow: hidden;
-  border-radius: 2px;
-  opacity: 0;
-  transition: opacity var(--d-base) var(--e-out);
-}
-.dz-composer[data-busy] .dz-composer__progress {
-  opacity: 1;
-}
-.dz-composer__progress::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 32%;
-  background: linear-gradient(90deg, transparent, var(--lime) 35%, var(--lime) 65%, transparent);
-  animation: dz-sweep 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 .dz-context {
   display: flex;
@@ -1118,22 +1080,6 @@
   margin: 4px 0 0;
   font-size: var(--fs-md);
   color: var(--text-2);
-}
-.dz-thinking__bar {
-  position: relative;
-  width: 40px;
-  height: 2px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--line);
-}
-.dz-thinking__bar::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 45%;
-  background: var(--lime);
-  animation: dz-sweep 1.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 .dz-caret {
   display: inline-block;
@@ -1938,6 +1884,15 @@
     opacity: 0.45;
   }
 }
+/* DAZUVO's own "Reduce motion" setting behaves like the system preference. */
+:root[data-motion='reduce'] .dz,
+:root[data-motion='reduce'] .dz *,
+:root[data-motion='reduce'] .dz-drawer *,
+:root[data-motion='reduce'] .dz-panel,
+:root[data-motion='reduce'] .dz-doc {
+  animation: none !important;
+  transition: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .dz,
   .dz *,
@@ -1947,9 +1902,511 @@
     animation: none !important;
     transition: none !important;
   }
-  .dz-composer__progress::after,
-  .dz-thinking__bar::after {
-    width: 100%;
-    background: var(--lime);
+}
+
+/* ── DAZUVO mark (animated) ────────────────────────────────────────── */
+.dz-mark {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+.dz-mark img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  will-change: transform, opacity;
+}
+
+/* ── Welcome arrival ───────────────────────────────────────────────────
+   First arrival in a visit: the mark's D appears and the arrow travels in and
+   settles; then the greeting, the question, the composer and the starting
+   points follow in one short sequence (about a second in all). Returning to
+   the screen in the same visit gets a quick fade. The order is the reading
+   order, so nothing waits on decoration. */
+.dz-welcome__mark {
+  margin-bottom: 6px;
+}
+.dz-welcome__where {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.dz-welcome__offline {
+  margin: 0;
+  max-width: 62ch;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.dz-welcome .dz-intro {
+  animation: dz-intro 640ms var(--e-out) both;
+}
+.dz-welcome .dz-intro--1 { animation-delay: 360ms; }
+.dz-welcome .dz-intro--2 { animation-delay: 500ms; }
+.dz-welcome .dz-intro--3 { animation-delay: 640ms; animation-name: dz-intro-focus; }
+/* The composer's menus open over the content after it. */
+.dz-welcome .dz-intro--3 { position: relative; z-index: 3; }
+.dz-welcome .dz-intro--4 { animation-delay: 780ms; }
+.dz-welcome .dz-intro--5 { animation-delay: 860ms; }
+.dz-welcome__mark .dz-mark__body {
+  animation: dz-mark-body-in 520ms var(--e-out) both;
+}
+.dz-welcome__mark .dz-mark__arrow {
+  animation: dz-mark-arrow-in 820ms 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* Returning visits: later in this browser session, or back on the screen after navigating. */
+.dz-welcome[data-intro='quick'] .dz-intro {
+  animation: dz-fade 240ms var(--e-out) both;
+  animation-delay: 0ms;
+}
+.dz-welcome[data-intro='quick'] .dz-welcome__mark img {
+  animation: none;
+}
+@media (max-width: 767px) {
+  .dz-welcome .dz-intro--1 { animation-delay: 220ms; }
+  .dz-welcome .dz-intro--2 { animation-delay: 300ms; }
+  .dz-welcome .dz-intro--3 { animation-delay: 380ms; }
+  .dz-welcome .dz-intro--4,
+  .dz-welcome .dz-intro--5 { animation-delay: 460ms; }
+}
+@keyframes dz-intro {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dz-intro-focus {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dz-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dz-mark-body-in {
+  from { opacity: 0; transform: translateX(-8%); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dz-mark-arrow-in {
+  0%, 20% { opacity: 0; transform: translateX(-45%); }
+  to { opacity: 1; transform: none; }
+}
+:root[data-motion='reduce'] .dz-welcome .dz-intro,
+:root[data-motion='reduce'] .dz-welcome__mark img {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dz-welcome .dz-intro,
+  .dz-welcome__mark img {
+    animation: none !important;
+  }
+}
+
+/* ── Reply label: the mark marks DAZUVO's turns ────────────────────── */
+.dz-turn--ai .dz-turn__label::before {
+  content: none;
+}
+.dz-turn__label .dz-mark {
+  margin-right: 1px;
+}
+.dz-turn__model {
+  flex-basis: 100%;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--text-3);
+}
+.dz-thinking {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+/* ── Composer additions ───────────────────────────────────────────── */
+.dz-composer__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-wash);
+  color: var(--warn);
+  font-size: var(--fs-sm);
+}
+.dz-composer__send {
+  gap: 4px;
+}
+.dz-voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  cursor: pointer;
+  transition: background var(--d-fast) var(--e-out);
+}
+.dz-voice-btn svg {
+  width: 17px;
+  height: 17px;
+  color: var(--lime);
+}
+.dz-voice-btn:hover {
+  background: var(--graphite);
+}
+
+/* Model picker */
+.dz-model {
+  position: relative;
+}
+.dz-model__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.dz-model__btn:hover,
+.dz-model__btn[aria-expanded='true'] {
+  background: var(--sunken);
+  color: var(--ink);
+}
+.dz-model__btn[data-warn] {
+  color: var(--warn);
+}
+.dz-model__btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.dz-model__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dz-model__pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 50;
+  width: min(380px, calc(100vw - 24px));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  animation: dz-rise 180ms var(--e-out) both;
+}
+.dz-composer--welcome .dz-model__pop {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+.dz-model__list {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  outline: none;
+}
+.dz-model__list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dz-model__group + .dz-model__group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.dz-model__group-label {
+  margin: 0;
+  padding: 8px 10px 4px;
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.dz-model__group-label span {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--f-body);
+}
+.dz-model__opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.dz-model__opt[data-active] {
+  background: var(--sunken);
+}
+.dz-model__opt[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.dz-model__opt-main {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.dz-model__opt-name {
+  font-size: var(--fs-md);
+  font-weight: 550;
+  color: var(--ink);
+}
+.dz-model__opt-desc {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.dz-model__opt-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.dz-model__chip {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.dz-model__check {
+  flex: none;
+  margin-top: 2px;
+  color: var(--lime-ink);
+}
+.dz-model__foot {
+  margin: 0;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* Dictation strip */
+.dz-rec {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 8px 8px 8px;
+}
+.dz-rec__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: dz-pulse 1.2s ease-in-out infinite;
+}
+.dz-rec__time,
+.dz-rec__status {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.dz-rec[data-state='transcribing'] {
+  padding-left: 16px;
+}
+.dz-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  height: 28px;
+  min-width: 0;
+  overflow: hidden;
+}
+.dz-wave__bar {
+  flex: 1;
+  min-width: 2px;
+  max-width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ink);
+  transform-origin: center;
+  transition: transform 90ms linear;
+}
+
+/* ── Voice mode ────────────────────────────────────────────────────── */
+.dz-voice {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--ink);
+  color: #f2f3ef;
+  animation: dz-fade 240ms var(--e-out) both;
+}
+.dz-voice__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dz-voice__title {
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(242, 243, 239, 0.6);
+}
+.dz-voice__icon,
+.dz-voice__ctl {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f2f3ef;
+  cursor: pointer;
+}
+.dz-voice__icon svg,
+.dz-voice__ctl svg {
+  width: 20px;
+  height: 20px;
+}
+.dz-voice__icon[aria-pressed='true'],
+.dz-voice__ctl[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.2);
+}
+.dz-voice__ctl--end {
+  background: #b3261e;
+}
+.dz-voice__stage {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 18px;
+  text-align: center;
+}
+.dz-voice__phase {
+  margin: 0;
+  font-family: var(--f-display);
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.dz-voice[data-phase='muted'] .dz-voice__phase,
+.dz-voice[data-phase='error'] .dz-voice__phase {
+  color: rgba(242, 243, 239, 0.6);
+}
+.dz-wave--voice {
+  flex: none;
+  width: min(280px, 70vw);
+  height: 44px;
+  justify-content: center;
+}
+.dz-wave--voice .dz-wave__bar {
+  max-width: 5px;
+  background: var(--lime);
+}
+.dz-voice[data-phase='muted'] .dz-wave__bar,
+.dz-voice[data-phase='transcribing'] .dz-wave__bar,
+.dz-voice[data-phase='thinking'] .dz-wave__bar {
+  background: rgba(242, 243, 239, 0.25);
+}
+.dz-voice__message {
+  max-width: 44ch;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: rgba(242, 243, 239, 0.75);
+}
+.dz-voice__transcript {
+  display: grid;
+  gap: 10px;
+  width: min(640px, 100%);
+  max-height: 32vh;
+  margin: 0 auto 16px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  list-style: none;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.dz-voice__transcript li {
+  display: grid;
+  gap: 2px;
+}
+.dz-voice__who {
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(242, 243, 239, 0.5);
+}
+.dz-voice__transcript li[data-role='assistant'] .dz-voice__who {
+  color: var(--lime);
+}
+.dz-voice__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.dz-voice__main {
+  min-width: 132px;
+  height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dz-voice__main:focus-visible,
+.dz-voice__ctl:focus-visible,
+.dz-voice__icon:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
+@media (max-width: 767px) {
+  .dz-model__btn {
+    max-width: 104px;
+  }
+  .dz-voice-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .dz-voice-btn {
+    padding: 0 10px;
   }
 }

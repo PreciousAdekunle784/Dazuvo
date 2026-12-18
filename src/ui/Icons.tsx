@@ -60,3 +60,7 @@ export const IconSend = base(<><path d="M12 19V5M6 11l6-6 6 6" /></>);
 export const IconPaperclip = base(<><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-7.8 7.8a1.7 1.7 0 0 1-2.4-2.4l7.1-7.1" /></>);
 export const IconDocument = base(<><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>);
 export const IconExpand = base(<><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></>);
+export const IconMic = base(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></>);
+export const IconMicOff = base(<><path d="M15 9.5V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5" /><path d="M5.5 11a6.5 6.5 0 0 0 10.7 5M18.5 11a6.4 6.4 0 0 1-.4 2.2M12 17.5V21M4 4l16 16" /></>);
+export const IconVoice = base(<><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></>);
+export const IconTranscript = base(<><path d="M5 5h14M5 10h14M5 15h9M5 20h6" /></>);

@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireWorkspace } from '@/server/auth/session';
-import { aiStatus } from '@/server/ai/provider';
+import { loadCatalog } from '@/server/ai/provider';
+import { AUTO, capabilitiesFor, findModel, selectionAvailable } from '@/lib/ai';
 import { consume } from '@/server/security/rateLimit';
 import { searchConversations, titleFrom, type ConversationSummary } from './queries';
 
@@ -15,9 +16,13 @@ const sendSchema = z.object({
   useBrain: z.boolean().default(true),
   attachmentIds: z.array(z.uuid()).max(10).default([]),
   projectId: z.uuid().optional(),
+  /** 'auto' or a model id from the registry. */
+  selection: z.union([z.literal(AUTO), z.uuid()]).optional(),
 });
 
-export type SendResult = { ok: true; conversationId: string; messageId: string } | { ok: false; message: string };
+const selectionSchema = z.union([z.literal(AUTO), z.uuid()]);
+
+export type SendResult = { ok: true; conversationId: string; messageId: string } | { ok: false; message: string; code?: 'model_unavailable' };
 
 /**
  * Saves the person's message (starting a conversation if needed). The reply
@@ -27,13 +32,25 @@ export type SendResult = { ok: true; conversationId: string; messageId: string }
 export async function sendMessageAction(input: z.input<typeof sendSchema>): Promise<SendResult> {
   const parsed = sendSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'That message can’t be sent.' };
-  const ai = aiStatus();
-  if (!ai.connected) return { ok: false, message: 'DAZUVO’s AI isn’t connected yet, so this message wasn’t sent.' };
   const { content, attachmentIds, projectId } = parsed.data;
-  const mode = parsed.data.mode === 'research' && ai.capabilities.webSearch ? 'research' : 'chat';
-  if (attachmentIds.length && !ai.capabilities.attachments) return { ok: false, message: 'Attachments aren’t supported by the connected AI.' };
-
   const { supabase, workspace, profile } = await requireWorkspace();
+  const catalog = await loadCatalog(supabase, profile);
+  if (!catalog.connected) return { ok: false, message: 'DAZUVO’s AI isn’t connected yet, so this message wasn’t sent.' };
+
+  // The model: what the person picked, else the conversation's current choice, else their default.
+  let selection = parsed.data.selection;
+  if (!selection && parsed.data.conversationId) {
+    const { data: c } = await supabase.from('conversations').select('model_selection').eq('id', parsed.data.conversationId).maybeSingle();
+    selection = c?.model_selection;
+  }
+  selection ??= catalog.initialSelection;
+  if (!selectionAvailable(catalog, selection)) {
+    const name = findModel(catalog, selection)?.name;
+    return { ok: false, code: 'model_unavailable', message: `${name ?? (selection === AUTO ? 'DAZUVO Auto' : 'That model')} isn’t available right now. Choose another model.` };
+  }
+  const caps = capabilitiesFor(catalog, selection);
+  const mode = parsed.data.mode === 'research' && caps.webSearch ? 'research' : 'chat';
+  if (attachmentIds.length && !caps.attachments) return { ok: false, message: 'The selected model can’t read attached files. Choose another model or remove the files.' };
   if (!(await consume('ai', profile.id))) return { ok: false, message: 'You’re sending messages very quickly. Wait a minute, then try again.' };
 
   let conversationId = parsed.data.conversationId;
@@ -48,6 +65,7 @@ export async function sendMessageAction(input: z.input<typeof sendSchema>): Prom
       .gt('updated_at', new Date(Date.now() - 2 * 60_000).toISOString())
       .limit(1);
     if (busy?.length) return { ok: false, message: 'DAZUVO is still replying. Wait for it to finish, or stop it.' };
+    if (parsed.data.selection) await supabase.from('conversations').update({ model_selection: selection }).eq('id', conversationId);
   } else {
     const { data: c, error } = await supabase
       .from('conversations')
@@ -58,6 +76,7 @@ export async function sendMessageAction(input: z.input<typeof sendSchema>): Prom
         mode,
         use_brain: parsed.data.useBrain,
         project_id: projectId ?? null,
+        model_selection: selection,
       })
       .select('id')
       .single();
@@ -149,4 +168,20 @@ export async function deleteConversationAction(formData: FormData) {
 export async function searchConversationsAction(query: string): Promise<ConversationSummary[]> {
   const { supabase, workspace } = await requireWorkspace();
   return searchConversations(supabase, workspace.id, String(query ?? ''));
+}
+
+/** Sets the model for a conversation's next replies, and remembers it as the person's default. */
+export async function setConversationModelAction(id: string | null, selection: string): Promise<SimpleResult> {
+  if (!selectionSchema.safeParse(selection).success) return { ok: false, message: 'That model isn’t available.' };
+  const { supabase, profile } = await requireWorkspace();
+  const catalog = await loadCatalog(supabase, profile);
+  if (!selectionAvailable(catalog, selection)) return { ok: false, message: 'That model isn’t available right now.' };
+  if (id) {
+    const ctx = await ownConversation(id);
+    if (!ctx) return { ok: false, message: 'That conversation wasn’t found.' };
+    const { error } = await supabase.from('conversations').update({ model_selection: selection }).eq('id', id);
+    if (error) return { ok: false, message: 'The model couldn’t be changed. Try again.' };
+  }
+  await supabase.from('profiles').update({ preferred_model: selection }).eq('id', profile.id);
+  return { ok: true };
 }

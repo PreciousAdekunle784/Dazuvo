@@ -118,9 +118,9 @@ The existing brand tokens (`src/ui/styles/tokens.css`) are kept and extended.
 
 ## 5. Being honest about what works
 
-No AI provider is connected in this build, by decision. Therefore:
+DAZUVO's own model server isn't running yet, so production has no available model. The platform is built to connect to it (see ARCHITECTURE.md §8) and, until then:
 - **The composer** shows a clear "AI isn't connected yet" state: the text box is disabled and there is no send button. The note links to the Business Brain, which is useful work today.
-- **Composer controls:** Attach and Research mode appear only when the connected provider supports them. Controls for missing capabilities are never shown.
+- **Composer controls:** Attach and Research mode appear only when an available model supports them. The model menu, microphone and voice mode appear only when models and speech services are configured. Controls for missing capabilities are never shown.
 - **Suggestions** go to things that work today, such as filling in a Business Brain section or planning work as a project. Once a provider is connected, they become prompt starters grounded in the Brain.
 - **Conversations, history, search, rename, saving, archive, delete, streaming, stop and retry** are fully built and saved to the database. They are tested end to end with a development-only test provider. That provider is refused in production and is never presented as AI.
 
@@ -140,3 +140,71 @@ No AI provider is connected in this build, by decision. Therefore:
 Tested by `tests/e2e/intelligence.spec.ts` (with the labelled test provider) and
 `tests/e2e/ai-off.spec.ts` (the state production is in today), plus 17 database tests
 in `supabase/tests/database/04_conversations.test.sql`.
+
+
+## 7. Signature mark, model choice and voice
+
+**The mark as the AI's presence.** The official DAZUVO mark is split, pixel for
+pixel, into its two parts (the lime arrow and the dark D) by
+`scripts/split-mark.py`, which checks that the two layers recombine into the
+original exactly. Nothing is redrawn or recoloured. `src/ui/DazuvoMark.tsx`
+animates the layers with the Web Animations API, always continuing from where
+the motion currently is, so state changes never jump or restart:
+
+| State | Motion |
+| --- | --- |
+| idle | at rest |
+| welcome | the D settles in; the arrow travels in from the left and lands |
+| thinking | the arrow draws back and returns on a slow sway; the D dims slightly |
+| generating | the arrow pushes forward and the D nudges with it, a quicker pulse |
+| complete | settles to rest from wherever it was |
+| error | the arrow stops short and the mark dims, once (no loop) |
+
+The mark labels each DAZUVO reply. It follows the reply's real lifecycle
+(waiting → thinking, text arriving → generating, finished / stopped → rest,
+failed → error), not individual tokens. In voice mode it is the large centre
+element. With reduced motion (the device setting or the person's own setting)
+it stays still, and the state is given in words.
+
+**Arrival.** The first time someone reaches the welcome screen in a browser
+session: the mark arrives, then the greeting for their local time of day and
+first name, then "What would you like to work on today?", then the composer
+(focused), then the starting points, about one second in all. Later visits in the
+session, and returning to the screen, get a 240 ms fade. Nothing is held behind a
+loader.
+
+**Model menu.** "Auto" by default, in the composer's bottom bar. It lists
+DAZUVO Auto and the enabled models in Fast / Reasoning / Creative groups, each
+with what it's for, what it can do (reads files, web research, context size) and
+"Unavailable right now" where an enabled model can't be reached. Keyboard:
+arrows, Home/End, Enter, Escape. If the conversation's model becomes
+unavailable, the composer says so and offers DAZUVO Auto; it never switches by
+itself. Each reply's label names the model that wrote it and, for Auto, which
+route it took.
+
+**Dictation.** The microphone in the composer records with a live waveform and
+duration, Cancel and Done. "Transcribing…" shows the mark thinking. The words
+land in the composer to edit. Errors say what to do: blocked permission, no
+microphone, unsupported browser, failed transcription.
+
+**Voice mode.** A dark full-screen space (the reversed mark on ink) with one
+phase label (Listening, Transcribing, Thinking, Speaking, Microphone off), a
+lime waveform following your voice or DAZUVO's, and three controls: microphone
+on/off, the main action (Send / Interrupt / Try again) and End. The transcript
+can be shown at any time. Ending returns to the same conversation, where the
+spoken turns are ordinary messages.
+
+| Area | Where |
+| --- | --- |
+| Mark | `public/brand/mark-*.png`, `src/ui/DazuvoMark.tsx` |
+| Arrival | `Welcome.tsx`, `src/lib/greeting.ts`, `.dz-intro*` in `workspace.css` |
+| Model menu | `src/features/intelligence/ModelPicker.tsx` |
+| Dictation | `src/features/voice/recorder.tsx`, `Composer.tsx` |
+| Voice mode | `src/features/voice/VoiceMode.tsx` |
+| Preferences | Settings → AI & voice |
+| Governance | `/admin/ai` |
+
+Tested by `tests/e2e/models.spec.ts`, `voice.spec.ts` and `ai-admin.spec.ts`
+against `tests/mock-model-server.mjs` (a stand-in with the model server's API that
+is not AI and echoes the model it was asked for), and by 24 database tests in
+`supabase/tests/database/05_ai_models.test.sql`.

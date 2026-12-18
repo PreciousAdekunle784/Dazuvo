@@ -8,7 +8,7 @@ platform admin console.
 - **Next.js 16** (App Router, TypeScript) on Vercel
 - **Supabase**: Postgres with row-level security, Auth, private Storage
 - **Plain CSS design system** (`src/ui/styles`), no UI framework
-- **Tests**: 88 database tests (pgTAP) + 52 browser tests (Playwright; 4 run only with email confirmation switched off, 1 only with AI switched off)
+- **Tests**: 112 database tests (pgTAP) + 66 browser tests (Playwright; 4 run only with email confirmation switched off, 1 only with AI switched off)
 
 > **Status:** works end to end against a local Supabase stack. Production needs
 > a Supabase project, environment variables and SMTP. See
@@ -50,8 +50,12 @@ npm run admin:grant -- you@company.com
 | `npm run admin:grant -- <email> [--revoke]` | Grant or remove platform admin (needs the secret key) |
 | `bash scripts/db-types.sh` | Regenerate `src/lib/database.types.ts` from the local database |
 
-Run the browser tests with rate limits off and the labelled test provider on:
-`DAZUVO_DISABLE_RATE_LIMIT=true DAZUVO_TEST_AI=true AI_PROVIDER=test npm run dev`
+Run the browser tests with `npx playwright test`. It starts a stand-in model
+server (`tests/mock-model-server.mjs`: same API as DAZUVO's model server, not AI,
+labels every reply) and a dev server with rate limits off and the labelled test
+provider on. To start them yourself:
+`node tests/mock-model-server.mjs` and
+`DAZUVO_DISABLE_RATE_LIMIT=true DAZUVO_TEST_AI=true DAZUVO_AI_BASE_URL=http://127.0.0.1:4010/v1 DAZUVO_AI_API_KEY=test-key npm run dev`
 (Playwright starts it that way if no server is running). These flags are ignored in production.
 
 ## Where things are

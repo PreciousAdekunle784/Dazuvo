@@ -42,6 +42,19 @@ export function smtpConfig(): SmtpConfig | null {
   };
 }
 
-export function aiProviderName(): string | undefined {
-  return read('AI_PROVIDER');
+/**
+ * DAZUVO's own model server: any server that speaks the widely used
+ * OpenAI-style HTTP API (chat completions, audio transcriptions, audio speech),
+ * which most self-hosted model servers provide. Null when not configured.
+ */
+export function modelServerConfig(): { baseUrl: string; apiKey?: string } | null {
+  const raw = read('DAZUVO_AI_BASE_URL');
+  if (!raw) return null;
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    return { baseUrl: url.toString().replace(/\/+$/, ''), apiKey: read('DAZUVO_AI_API_KEY') };
+  } catch {
+    console.error('[ai] DAZUVO_AI_BASE_URL is not a valid URL.');
+    return null;
+  }
 }

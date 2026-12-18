@@ -1,42 +1,85 @@
-/** Shared AI provider types (no server-only import, so tests and adapters can use them). */
+/** Shared AI types (no server-only import, so tests and adapters can use them). */
 export type AiRole = 'user' | 'assistant';
 export type AiMessage = { role: AiRole; content: string };
 export type AiAttachment = { name: string; mimeType: string; data: Uint8Array };
 
-export type AiCapabilities = {
-  /** Files and images can be sent with a message. */
-  attachments: boolean;
-  /** The provider can search the web and return its sources. */
-  webSearch: boolean;
-};
-
-export type AiStreamEvent = { type: 'text'; text: string } | { type: 'source'; title: string; url: string };
+export type AiStreamEvent =
+  | { type: 'text'; text: string }
+  | { type: 'source'; title: string; url: string }
+  | { type: 'usage'; inputTokens?: number; outputTokens?: number };
 
 export type AiStreamInput = {
+  /** The provider's own identifier for the model, from the model registry. */
+  model: string;
   system: string;
   messages: AiMessage[];
-  /** Files attached to the latest user message. Only sent when `attachments` is supported. */
+  /** Files attached to the latest user message. Only sent to models that accept attachments. */
   attachments?: AiAttachment[];
-  /** Ask the provider to research on the web. Only sent when `webSearch` is supported. */
+  /** Ask for web research. Only sent to models whose connection can search. */
   webSearch?: boolean;
   signal: AbortSignal;
 };
 
-export interface AiProvider {
-  readonly id: string;
-  /** Shown in the interface, e.g. "Claude" or "Test provider (not AI)". */
-  readonly label: string;
-  readonly model: string;
-  readonly configured: boolean;
-  readonly capabilities: AiCapabilities;
+/** Text generation. */
+export interface ChatAdapter {
   /** Streams the reply. Throws AiProviderError on failure; stops quietly when `signal` aborts. */
   stream(input: AiStreamInput): AsyncIterable<AiStreamEvent>;
 }
 
+/** Speech to text. Audio is processed in memory and never stored by DAZUVO. */
+export interface SpeechToTextAdapter {
+  transcribe(input: { audio: Uint8Array; mimeType: string; fileName: string; model: string; language?: string; signal: AbortSignal }): Promise<{ text: string; durationMs?: number }>;
+}
+
+/** Text to speech. Returns encoded audio (for example MP3) as a stream. */
+export interface TextToSpeechAdapter {
+  speak(input: { text: string; voice: string; model: string; signal: AbortSignal }): Promise<{ audio: ReadableStream<Uint8Array>; mimeType: string }>;
+}
+
+/**
+ * Realtime, full-duplex conversational audio (speech in and out over one live
+ * session, with the model hearing interruptions as they happen).
+ *
+ * No connection implements this yet. DAZUVO's voice mode is turn-based: it
+ * listens, transcribes, replies and speaks, and you can interrupt it. When a
+ * model server offers a realtime API, an adapter implements this interface and
+ * voice mode can switch to it without changing conversations.
+ */
+export interface RealtimeVoiceAdapter {
+  createSession(input: { model: string; voice: string; system: string; history: AiMessage[]; signal: AbortSignal }): Promise<{
+    /** Short-lived credentials the browser uses to join the session directly. */
+    clientSecret: string;
+    url: string;
+    expiresAt: string;
+  }>;
+}
+
+/** A provider connection the server knows how to reach. Keys live in environment variables. */
+export type AiConnection = {
+  id: string;
+  /** Shown to administrators. */
+  label: string;
+  configured: boolean;
+  /** Whether chat models on this connection can do web research and return sources. */
+  supportsWebSearch: boolean;
+  /** Development-only connections that are not AI and say so. */
+  isTest: boolean;
+  /** What this kind of connection can provide once configured (for administrators' choices). */
+  offers: ('chat' | 'stt' | 'tts')[];
+  chat?: ChatAdapter;
+  stt?: SpeechToTextAdapter;
+  tts?: TextToSpeechAdapter;
+  realtime?: RealtimeVoiceAdapter;
+  /** Lists model identifiers the server offers, for the administrator's connection check. */
+  listModels?: (signal: AbortSignal) => Promise<string[]>;
+};
+
 export class AiProviderError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly code: 'unavailable' | 'auth' | 'not_found' | 'rate_limited' | 'bad_request' | 'failed' = 'failed',
+  ) {
     super(message);
     this.name = 'AiProviderError';
   }
 }
-

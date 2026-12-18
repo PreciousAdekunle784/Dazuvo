@@ -5,7 +5,8 @@ import { Field, PasswordInput, SubmitButton } from '@/ui/Form';
 import { Notice } from '@/ui/Feedback';
 import type { ActionState } from '@/lib/validation';
 import { ROLES } from '@/lib/completeness';
-import { changeEmailAction, changePasswordAction, createWorkspaceAction, renameWorkspaceAction, saveProfileAction } from './actions';
+import { AUTO, CATEGORY, type AiCatalog } from '@/lib/ai';
+import { changeEmailAction, changePasswordAction, createWorkspaceAction, renameWorkspaceAction, saveAiPrefsAction, saveProfileAction } from './actions';
 
 function Result({ state }: { state: ActionState }) {
   if (!state.message) return null;
@@ -112,6 +113,88 @@ export function CreateWorkspaceForm() {
       <div>
         <SubmitButton className="btn btn--secondary" pendingLabel="Creating…">
           Create workspace
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+/** AI and voice preferences. Only offers what this deployment has switched on. */
+export function AiPrefsForm({ catalog, motion }: { catalog: AiCatalog; motion: 'system' | 'reduce' }) {
+  const [state, action] = useActionState<ActionState, FormData>(saveAiPrefsAction, {});
+  const e = state.errors ?? {};
+  const models = catalog.models.filter((m) => m.available);
+  return (
+    <form action={action} className="form" noValidate>
+      <Result state={state} />
+      {catalog.connected && (
+        <Field label="Default model" htmlFor="s-model" error={e.preferredModel} hint="New conversations start with this. You can change it in any conversation from the composer.">
+          <select id="s-model" name="preferredModel" className="select" defaultValue={catalog.initialSelection}>
+            {catalog.auto && <option value={AUTO}>DAZUVO Auto: picks Fast, Reasoning or Creative per message</option>}
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} ({CATEGORY[m.category].label})
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
+      {catalog.voice.dictation && (
+        <label className="check">
+          <input type="checkbox" name="dictationAutosend" defaultChecked={catalog.prefs.dictationAutosend} />
+          <span>Send dictated messages straight away. If off, the words go into the composer for you to check first.</span>
+        </label>
+      )}
+
+      {catalog.voice.voiceMode && (
+        <>
+          <Field label="Voice" htmlFor="s-voice" error={e.voiceName} hint="The voice DAZUVO uses to read replies in voice mode.">
+            <select id="s-voice" name="voiceName" className="select" defaultValue={catalog.prefs.voiceName ?? catalog.voice.voices[0]}>
+              {catalog.voice.voices.map((v) => (
+                <option key={v} value={v}>
+                  {v.charAt(0).toUpperCase() + v.slice(1)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <label className="check">
+            <input type="checkbox" name="speakReplies" defaultChecked={catalog.prefs.speakReplies} />
+            <span>Read replies aloud in voice mode. If off, replies appear in the transcript only.</span>
+          </label>
+          <label className="check">
+            <input type="checkbox" name="voiceAutoEnd" defaultChecked={catalog.prefs.voiceAutoEnd} />
+            <span>In voice mode, send what I said when I pause. If off, press Send when you’ve finished.</span>
+          </label>
+        </>
+      )}
+
+      <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="field__label">Motion</legend>
+        <div className="stack" style={{ gap: 8 }}>
+          <label className="choice">
+            <input type="radio" name="motion" value="system" defaultChecked={motion === 'system'} />
+            <span>
+              <strong>Match my device</strong>
+              <span className="small muted" style={{ display: 'block' }}>
+                Animations play unless your device asks for reduced motion.
+              </span>
+            </span>
+          </label>
+          <label className="choice">
+            <input type="radio" name="motion" value="reduce" defaultChecked={motion === 'reduce'} />
+            <span>
+              <strong>Reduce motion</strong>
+              <span className="small muted" style={{ display: 'block' }}>
+                No welcome sequence and a still logo while DAZUVO works. Progress is shown in words.
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+      <div>
+        <SubmitButton className="btn btn--secondary" pendingLabel="Saving…">
+          Save AI &amp; voice settings
         </SubmitButton>
       </div>
     </form>

@@ -5,7 +5,11 @@ import { useShell } from '@/features/workspace/Shell';
 import { browserClient } from '@/lib/supabase/browser';
 import { ALLOWED_TYPES, MAX_UPLOAD_BYTES, formatBytes } from '@/lib/files';
 import { confirmUploadAction, deleteAssetAction, startUploadAction } from '@/features/assets/actions';
-import { IconClose, IconDocument, IconPaperclip, IconSend, IconStop } from '@/ui/Icons';
+import { capabilitiesFor, findModel, selectionAvailable, AUTO } from '@/lib/ai';
+import { IconCheck, IconClose, IconDocument, IconMic, IconPaperclip, IconSend, IconStop, IconVoice } from '@/ui/Icons';
+import { DazuvoMark } from '@/ui/DazuvoMark';
+import { RECORDER_MESSAGES, formatDuration, transcribe, useRecordingSupported, useRecorder, Waveform } from '@/features/voice/recorder';
+import { ModelPicker } from './ModelPicker';
 import type { ContextSummary } from './context';
 
 export type ComposerMode = 'chat' | 'research';
@@ -38,13 +42,27 @@ type Props = {
   /** Text placed in the composer from outside (suggestions, ?q=). Change `nonce` to apply it again. */
   inject?: { text: string; nonce: number };
   autoFocus?: boolean;
+  /** The model: 'auto' or a registry model id. */
+  selection: string;
+  onSelectionChange: (s: string) => void;
+  /** Opens voice mode. Shown only when voice mode is available. */
+  onVoiceMode?: () => void;
 };
 
 const ACCEPT = ALLOWED_TYPES.chat_attachment;
 
 export function Composer(props: Props) {
-  const { variant, context, useBrain, onUseBrainChange, mode, onModeChange, busy = false, onSend, onStop, onContextClick, inject, autoFocus } = props;
-  const { ai } = useShell();
+  const { variant, context, useBrain, onUseBrainChange, mode, onModeChange, busy = false, onSend, onStop, onContextClick, inject, autoFocus, selection, onSelectionChange, onVoiceMode } = props;
+  const canRecord = useRecordingSupported();
+  const { ai: catalog } = useShell();
+  const ai = { connected: catalog.connected, capabilities: capabilitiesFor(catalog, selection) };
+  const usable = selectionAvailable(catalog, selection);
+  const chosen = findModel(catalog, selection);
+  const testOnly = selection === AUTO ? catalog.models.filter((m) => m.available).every((m) => m.isTest) : !!chosen?.isTest;
+  const fallback = catalog.auto ? AUTO : catalog.models.find((m) => m.available)?.id;
+  const [transcribing, setTranscribing] = useState(false);
+  const dictation = useRecorder({ maxMs: 5 * 60_000, onMax: () => void finishDictation() });
+  const canDictate = catalog.voice.dictation;
   const [text, setText] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +97,42 @@ export function Composer(props: Props) {
   useEffect(() => () => files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const uploading = files.some((f) => f.state === 'uploading');
-  const canSend = ai.connected && !busy && !sending && !uploading && text.trim().length > 0;
+  const recording = dictation.state !== 'idle' || transcribing;
+  const canSend = ai.connected && usable && !busy && !sending && !uploading && !recording && text.trim().length > 0;
+
+  async function startDictation() {
+    setError(null);
+    await dictation.start();
+  }
+
+  async function finishDictation() {
+    const rec = await dictation.stop();
+    if (!rec) return;
+    setTranscribing(true);
+    try {
+      const heard = (await transcribe(rec)).trim();
+      if (!heard) {
+        setError('No speech was picked up. Try again, a little closer to the microphone.');
+        return;
+      }
+      const next = text.trim() ? `${text.trimEnd()} ${heard}` : heard;
+      setText(next);
+      if (catalog.prefs.dictationAutosend) {
+        await submit(next);
+        return;
+      }
+      requestAnimationFrame(() => {
+        const el = area.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setTranscribing(false);
+    }
+  }
 
   async function upload(file: File) {
     const key = `${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`;
@@ -114,13 +167,14 @@ export function Composer(props: Props) {
     if (f.assetId) void deleteAssetAction(f.assetId);
   }
 
-  async function submit() {
-    if (!canSend) return;
+  async function submit(override?: string) {
+    const body = (override ?? text).trim();
+    if (!(override ? ai.connected && usable && !busy && !uploading && body : canSend)) return;
     setSending(true);
     setError(null);
     const ids = files.filter((f) => f.state === 'ready' && f.assetId).map((f) => f.assetId!);
     try {
-      const result = await onSend(text.trim(), ids);
+      const result = await onSend(body, ids);
       if (result === true) {
         setText('');
         files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview));
@@ -189,8 +243,6 @@ export function Composer(props: Props) {
         addFiles(e.dataTransfer.files);
       }}
     >
-      <span className="dz-composer__progress" aria-hidden="true" />
-
       <div className="dz-context">
         <ContextTrigger
           {...(onContextClick ? { type: 'button' as const, onClick: onContextClick } : { href: '/app/brain' })}
@@ -249,46 +301,102 @@ export function Composer(props: Props) {
         placeholder={mode === 'research' ? 'What should DAZUVO research?' : variant === 'welcome' ? 'Describe what you’re working on…' : 'Reply to DAZUVO…'}
       />
 
-      <div className="dz-composer__bar">
-        <div className="dz-composer__tools">
-          {ai.capabilities.attachments && (
+      {!usable && (
+        <div className="dz-composer__notice" role="status">
+          <span>
+            {chosen ? `${chosen.name} isn’t available right now.` : selection === AUTO ? 'DAZUVO Auto is switched off.' : 'The model chosen for this conversation isn’t available any more.'} Choose another model to continue.
+          </span>
+          {fallback && (
+            <button type="button" className="btn btn--sm" onClick={() => onSelectionChange(fallback)}>
+              Use {fallback === AUTO ? 'DAZUVO Auto' : findModel(catalog, fallback)?.name}
+            </button>
+          )}
+        </div>
+      )}
+
+      {recording ? (
+        <div className="dz-rec" data-state={transcribing ? 'transcribing' : 'recording'}>
+          {transcribing ? (
             <>
-              <input ref={picker} type="file" hidden multiple accept={ACCEPT.join(',')} onChange={(e) => (addFiles(e.target.files), (e.target.value = ''))} />
-              <button type="button" className="dz-icon-btn" onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach images, PDFs, text or CSV (up to 10)">
-                <IconPaperclip />
+              <DazuvoMark state="thinking" size={14} />
+              <span className="dz-rec__status">Transcribing…</span>
+            </>
+          ) : (
+            <>
+              <button type="button" className="dz-icon-btn" onClick={dictation.cancel} aria-label="Cancel recording" title="Cancel">
+                <IconClose />
+              </button>
+              <span className="dz-rec__dot" aria-hidden="true" />
+              <Waveform levels={dictation.levels} />
+              <span className="dz-rec__time" aria-label={`Recording, ${formatDuration(dictation.elapsed)}`}>
+                {formatDuration(dictation.elapsed)}
+              </span>
+              <button type="button" className="dz-send" onClick={() => void finishDictation()} aria-label="Stop recording and transcribe" title="Done">
+                <IconCheck />
               </button>
             </>
           )}
-          {ai.capabilities.webSearch && onModeChange && (
-            <div className="dz-segment" role="radiogroup" aria-label="Mode">
-              {(['chat', 'research'] as const).map((m) => (
-                <button key={m} type="button" role="radio" aria-checked={mode === m} className="dz-segment__opt" onClick={() => onModeChange(m)}>
-                  {m === 'chat' ? 'Chat' : 'Research'}
+        </div>
+      ) : (
+        <div className="dz-composer__bar">
+          <div className="dz-composer__tools">
+            {ai.capabilities.attachments && (
+              <>
+                <input ref={picker} type="file" hidden multiple accept={ACCEPT.join(',')} onChange={(e) => (addFiles(e.target.files), (e.target.value = ''))} />
+                <button type="button" className="dz-icon-btn" onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach images, PDFs, text or CSV (up to 10)">
+                  <IconPaperclip />
                 </button>
-              ))}
-            </div>
-          )}
-          {!onModeChange && mode === 'research' && <span className="dz-tag">Research</span>}
+              </>
+            )}
+            {ai.capabilities.webSearch && onModeChange && (
+              <div className="dz-segment" role="radiogroup" aria-label="Mode">
+                {(['chat', 'research'] as const).map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={mode === m} className="dz-segment__opt" onClick={() => onModeChange(m)}>
+                    {m === 'chat' ? 'Chat' : 'Research'}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!onModeChange && mode === 'research' && <span className="dz-tag">Research</span>}
+          </div>
+          <div className="dz-composer__send">
+            {testOnly && <span className="dz-composer__note">Test provider (not AI)</span>}
+            <ModelPicker catalog={catalog} value={selection} onChange={onSelectionChange} disabled={busy} />
+            {canDictate && (
+              <button
+                type="button"
+                className="dz-icon-btn"
+                onClick={() => void startDictation()}
+                disabled={busy || sending || dictation.state === 'starting' || !canRecord}
+                aria-label="Dictate"
+                title={canRecord ? 'Dictate: speak, then review the text before sending' : RECORDER_MESSAGES.unsupported}
+              >
+                <IconMic />
+              </button>
+            )}
+            {catalog.voice.voiceMode && onVoiceMode && !busy && !text.trim() ? (
+              <button type="button" className="dz-voice-btn" onClick={onVoiceMode} aria-label="Start voice mode" title="Voice mode: talk with DAZUVO and hear its replies">
+                <IconVoice />
+                <span>Voice</span>
+              </button>
+            ) : busy ? (
+              <button type="button" className="dz-send dz-send--stop" onClick={onStop} aria-label="Stop generating" aria-keyshortcuts="Escape">
+                <IconStop />
+              </button>
+            ) : (
+              <button type="button" className="dz-send" onClick={() => void submit()} disabled={!canSend} aria-label="Send message">
+                {sending ? <span className="spin" aria-hidden="true" /> : <IconSend />}
+              </button>
+            )}
+          </div>
         </div>
-        <div className="dz-composer__send">
-          {ai.isTest && <span className="dz-composer__note">{ai.label}</span>}
-          {busy ? (
-            <button type="button" className="dz-send dz-send--stop" onClick={onStop} aria-label="Stop generating" aria-keyshortcuts="Escape">
-              <IconStop />
-            </button>
-          ) : (
-            <button type="button" className="dz-send" onClick={() => void submit()} disabled={!canSend} aria-label="Send message">
-              {sending ? <span className="spin" aria-hidden="true" /> : <IconSend />}
-            </button>
-          )}
-        </div>
-      </div>
+      )}
       <p className="sr-only" aria-live="polite">
-        {busy ? 'DAZUVO is writing a reply.' : ''}
+        {busy ? 'DAZUVO is writing a reply.' : transcribing ? 'Transcribing your recording.' : dictation.state === 'recording' ? 'Recording.' : ''}
       </p>
-      {error && (
+      {(error || dictation.error) && (
         <p className="dz-composer__error" role="alert">
-          {error}
+          {error ?? RECORDER_MESSAGES[dictation.error!]}
         </p>
       )}
     </div>

@@ -2,15 +2,17 @@ import type { Metadata } from 'next';
 import { requireWorkspace, canManageWorkspace } from '@/server/auth/session';
 import { Notice, PageHead } from '@/ui/Feedback';
 import { ConfirmButton } from '@/ui/ConfirmButton';
-import { CreateWorkspaceForm, EmailForm, PasswordForm, ProfileForm, RenameWorkspaceForm } from '@/features/settings/Forms';
+import { AiPrefsForm, CreateWorkspaceForm, EmailForm, PasswordForm, ProfileForm, RenameWorkspaceForm } from '@/features/settings/Forms';
 import { signOutEverywhereAction } from '@/features/settings/actions';
 import { shortDate } from '@/lib/format';
+import { loadCatalog } from '@/server/ai/provider';
 
 export const metadata: Metadata = { title: 'Settings' };
 
 const TABS = [
   { key: 'account', label: 'Account' },
   { key: 'security', label: 'Security' },
+  { key: 'ai', label: 'AI & voice' },
   { key: 'workspace', label: 'Workspace' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
@@ -19,14 +21,15 @@ const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', member: 'Member' } as const
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const { profile, workspace, role, workspaces } = await requireWorkspace();
+  const { supabase, profile, workspace, role, workspaces } = await requireWorkspace();
   const tab: Tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as Tab) : sp.tab === 'workspaces' ? 'workspace' : 'account';
   const manage = canManageWorkspace(role);
+  const ai = tab === 'ai' ? await loadCatalog(supabase, profile) : null;
 
   return (
     <>
       <PageHead eyebrow="Management" title="Settings">
-        Your account, sign-in security and the {workspace.name} workspace.
+        Your account, sign-in security, AI and voice preferences, and the {workspace.name} workspace.
       </PageHead>
 
       <nav className="tabs" aria-label="Settings sections" style={{ marginBottom: 32 }}>
@@ -88,6 +91,19 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 </form>
               </section>
             </>
+          )}
+
+          {tab === 'ai' && ai && (
+            <section className="section" aria-labelledby="ai-prefs">
+              <div className="section__head">
+                <h2 className="eyebrow" id="ai-prefs">
+                  AI &amp; voice
+                </h2>
+              </div>
+              {!ai.connected && <p className="muted">DAZUVO’s AI isn’t connected yet, so there are no models or voice features to set up. You can still choose how the interface moves.</p>}
+              {ai.connected && !ai.voice.dictation && <p className="muted">Dictation and voice mode aren’t switched on for this platform yet.</p>}
+              <AiPrefsForm catalog={ai} motion={profile.motion === 'reduce' ? 'reduce' : 'system'} />
+            </section>
           )}
 
           {tab === 'workspace' && (

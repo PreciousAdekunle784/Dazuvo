@@ -23,7 +23,85 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "assets": {
+            "ai_events": {
+                  Row: {
+                    "audio_ms": number | null,"characters": number | null,"conversation_id": string | null,"cost_estimate": number | null,"created_at": string,"error": string | null,"id": number,"input_tokens": number | null,"kind": string,"latency_ms": number | null,"model": string,"model_ref": string | null,"output_tokens": number | null,"provider": string,"selection": string | null,"status": string,"user_id": string | null,"workspace_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"error"?: string | null,"id"?: never,"input_tokens"?: number | null,"kind": string,"latency_ms"?: number | null,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider": string,"selection"?: string | null,"status": string,"user_id"?: string | null,"workspace_id"?: string | null
+                  }
+                  Update: {
+                    "audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"error"?: string | null,"id"?: never,"input_tokens"?: number | null,"kind"?: string,"latency_ms"?: number | null,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider"?: string,"selection"?: string | null,"status"?: string,"user_id"?: string | null,"workspace_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_events_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ai_models": {
+                  Row: {
+                    "capabilities": NonNullable<Json>,"category": string,"context_window": number | null,"created_at": string,"description": string,"display_name": string,"enabled": boolean,"id": string,"input_cost_per_mtok": number | null,"intended_use": string,"model_id": string,"output_cost_per_mtok": number | null,"provider": string,"sort": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "capabilities"?: NonNullable<Json>,"category": string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name": string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"model_id": string,"output_cost_per_mtok"?: number | null,"provider": string,"sort"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "capabilities"?: NonNullable<Json>,"category"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name"?: string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"model_id"?: string,"output_cost_per_mtok"?: number | null,"provider"?: string,"sort"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"ai_settings": {
+                  Row: {
+                    "auto_enabled": boolean,"creative_keywords": (string)[],"default_model": string | null,"dictation_enabled": boolean,"id": boolean,"long_prompt_chars": number,"reasoning_keywords": (string)[],"route_creative": string | null,"route_fast": string | null,"route_reasoning": string | null,"stt_model": string,"stt_provider": string,"tts_model": string,"tts_provider": string,"tts_voices": (string)[],"updated_at": string,"updated_by": string | null,"voice_mode_enabled": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auto_enabled"?: boolean,"creative_keywords"?: (string)[],"default_model"?: string | null,"dictation_enabled"?: boolean,"id"?: boolean,"long_prompt_chars"?: number,"reasoning_keywords"?: (string)[],"route_creative"?: string | null,"route_fast"?: string | null,"route_reasoning"?: string | null,"stt_model"?: string,"stt_provider"?: string,"tts_model"?: string,"tts_provider"?: string,"tts_voices"?: (string)[],"updated_at"?: string,"updated_by"?: string | null,"voice_mode_enabled"?: boolean
+                  }
+                  Update: {
+                    "auto_enabled"?: boolean,"creative_keywords"?: (string)[],"default_model"?: string | null,"dictation_enabled"?: boolean,"id"?: boolean,"long_prompt_chars"?: number,"reasoning_keywords"?: (string)[],"route_creative"?: string | null,"route_fast"?: string | null,"route_reasoning"?: string | null,"stt_model"?: string,"stt_provider"?: string,"tts_model"?: string,"tts_provider"?: string,"tts_voices"?: (string)[],"updated_at"?: string,"updated_by"?: string | null,"voice_mode_enabled"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_settings_default_model_fkey"
+      columns: ["default_model"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_settings_route_creative_fkey"
+      columns: ["route_creative"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_settings_route_fast_fkey"
+      columns: ["route_fast"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_settings_route_reasoning_fkey"
+      columns: ["route_reasoning"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_settings_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assets": {
                   Row: {
                     "bucket": string,"created_at": string,"file_name": string,"id": string,"kind": string,"mime_type": string,"project_id": string | null,"size_bytes": number,"status": string,"storage_path": string,"updated_at": string,"uploaded_by": string | null,"workspace_id": string
                   }
@@ -157,14 +235,14 @@ isOneToOne: true
                   ]
                 },"conversations": {
                   Row: {
-                    "archived_at": string | null,"created_at": string,"created_by": string,"id": string,"last_message_at": string,"mode": string,"project_id": string | null,"saved_at": string | null,"title": string,"updated_at": string,"use_brain": boolean,"workspace_id": string
+                    "archived_at": string | null,"created_at": string,"created_by": string,"id": string,"last_message_at": string,"mode": string,"model_selection": string,"project_id": string | null,"saved_at": string | null,"title": string,"updated_at": string,"use_brain": boolean,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"created_at"?: string,"created_by": string,"id"?: string,"last_message_at"?: string,"mode"?: string,"project_id"?: string | null,"saved_at"?: string | null,"title"?: string,"updated_at"?: string,"use_brain"?: boolean,"workspace_id": string
+                    "archived_at"?: string | null,"created_at"?: string,"created_by": string,"id"?: string,"last_message_at"?: string,"mode"?: string,"model_selection"?: string,"project_id"?: string | null,"saved_at"?: string | null,"title"?: string,"updated_at"?: string,"use_brain"?: boolean,"workspace_id": string
                   }
                   Update: {
-                    "archived_at"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"last_message_at"?: string,"mode"?: string,"project_id"?: string | null,"saved_at"?: string | null,"title"?: string,"updated_at"?: string,"use_brain"?: boolean,"workspace_id"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"last_message_at"?: string,"mode"?: string,"model_selection"?: string,"project_id"?: string | null,"saved_at"?: string | null,"title"?: string,"updated_at"?: string,"use_brain"?: boolean,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -339,14 +417,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "content": string,"conversation_id": string,"created_at": string,"error": string | null,"id": string,"model": string | null,"provider": string | null,"role": string,"sources": NonNullable<Json>,"status": string,"updated_at": string
+                    "content": string,"conversation_id": string,"created_at": string,"error": string | null,"id": string,"model": string | null,"model_ref": string | null,"provider": string | null,"role": string,"routing": string | null,"sources": NonNullable<Json>,"status": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "content"?: string,"conversation_id": string,"created_at"?: string,"error"?: string | null,"id"?: string,"model"?: string | null,"provider"?: string | null,"role": string,"sources"?: NonNullable<Json>,"status"?: string,"updated_at"?: string
+                    "content"?: string,"conversation_id": string,"created_at"?: string,"error"?: string | null,"id"?: string,"model"?: string | null,"model_ref"?: string | null,"provider"?: string | null,"role": string,"routing"?: string | null,"sources"?: NonNullable<Json>,"status"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "content"?: string,"conversation_id"?: string,"created_at"?: string,"error"?: string | null,"id"?: string,"model"?: string | null,"provider"?: string | null,"role"?: string,"sources"?: NonNullable<Json>,"status"?: string,"updated_at"?: string
+                    "content"?: string,"conversation_id"?: string,"created_at"?: string,"error"?: string | null,"id"?: string,"model"?: string | null,"model_ref"?: string | null,"provider"?: string | null,"role"?: string,"routing"?: string | null,"sources"?: NonNullable<Json>,"status"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -379,14 +457,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "account_status": Database["public"]['Enums']["account_status"],"activated_at": string | null,"cohort": string | null,"created_at": string,"current_workspace_id": string | null,"email": string,"full_name": string,"id": string,"invitation_id": string | null,"onboarding_completed_at": string | null,"onboarding_step": number,"platform_role": Database["public"]['Enums']["platform_role"],"professional_role": string | null,"suspended_at": string | null,"suspended_reason": string | null,"terms_accepted_at": string | null,"terms_version": string | null,"updated_at": string,"verified_at": string | null,"waitlist_notified_at": string | null,"waitlisted_at": string | null
+                    "account_status": Database["public"]['Enums']["account_status"],"activated_at": string | null,"cohort": string | null,"created_at": string,"current_workspace_id": string | null,"dictation_autosend": boolean,"email": string,"full_name": string,"id": string,"invitation_id": string | null,"motion": string,"onboarding_completed_at": string | null,"onboarding_step": number,"platform_role": Database["public"]['Enums']["platform_role"],"preferred_model": string,"professional_role": string | null,"speak_replies": boolean,"suspended_at": string | null,"suspended_reason": string | null,"terms_accepted_at": string | null,"terms_version": string | null,"updated_at": string,"verified_at": string | null,"voice_auto_end": boolean,"voice_name": string | null,"waitlist_notified_at": string | null,"waitlisted_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"email": string,"full_name"?: string,"id": string,"invitation_id"?: string | null,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"professional_role"?: string | null,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"updated_at"?: string,"verified_at"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
+                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"dictation_autosend"?: boolean,"email": string,"full_name"?: string,"id": string,"invitation_id"?: string | null,"motion"?: string,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"preferred_model"?: string,"professional_role"?: string | null,"speak_replies"?: boolean,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"updated_at"?: string,"verified_at"?: string | null,"voice_auto_end"?: boolean,"voice_name"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
                   }
                   Update: {
-                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"email"?: string,"full_name"?: string,"id"?: string,"invitation_id"?: string | null,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"professional_role"?: string | null,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"updated_at"?: string,"verified_at"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
+                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"dictation_autosend"?: boolean,"email"?: string,"full_name"?: string,"id"?: string,"invitation_id"?: string | null,"motion"?: string,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"preferred_model"?: string,"professional_role"?: string | null,"speak_replies"?: boolean,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"updated_at"?: string,"verified_at"?: string | null,"voice_auto_end"?: boolean,"voice_name"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -589,20 +667,26 @@ isOneToOne: false
 "cohort": string | null,
 "created_at": string,
 "current_workspace_id": string | null,
+"dictation_autosend": boolean,
 "email": string,
 "full_name": string,
 "id": string,
 "invitation_id": string | null,
+"motion": string,
 "onboarding_completed_at": string | null,
 "onboarding_step": number,
 "platform_role": Database["public"]['Enums']["platform_role"],
+"preferred_model": string,
 "professional_role": string | null,
+"speak_replies": boolean,
 "suspended_at": string | null,
 "suspended_reason": string | null,
 "terms_accepted_at": string | null,
 "terms_version": string | null,
 "updated_at": string,
 "verified_at": string | null,
+"voice_auto_end": boolean,
+"voice_name": string | null,
 "waitlist_notified_at": string | null,
 "waitlisted_at": string | null
             }[]
@@ -619,20 +703,26 @@ isOneToOne: false
 "cohort": string | null,
 "created_at": string,
 "current_workspace_id": string | null,
+"dictation_autosend": boolean,
 "email": string,
 "full_name": string,
 "id": string,
 "invitation_id": string | null,
+"motion": string,
 "onboarding_completed_at": string | null,
 "onboarding_step": number,
 "platform_role": Database["public"]['Enums']["platform_role"],
+"preferred_model": string,
 "professional_role": string | null,
+"speak_replies": boolean,
 "suspended_at": string | null,
 "suspended_reason": string | null,
 "terms_accepted_at": string | null,
 "terms_version": string | null,
 "updated_at": string,
 "verified_at": string | null,
+"voice_auto_end": boolean,
+"voice_name": string | null,
 "waitlist_notified_at": string | null,
 "waitlisted_at": string | null
             }

@@ -866,3 +866,38 @@ li.chip .chip__x {
   outline: 2px solid var(--focus, var(--ink));
   outline-offset: 2px;
 }
+
+/* Disclosure: an edit form or detail that stays folded until asked for. */
+.disclosure {
+  border-top: 1px solid var(--line);
+}
+.disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  font-weight: 550;
+  cursor: pointer;
+  list-style: none;
+}
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure > summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--d-fast, 120ms) ease;
+}
+.disclosure[open] > summary::before {
+  transform: rotate(45deg);
+}
+.disclosure[open] > summary {
+  padding-bottom: 16px;
+}
+.disclosure[open] {
+  padding-bottom: 20px;
+}

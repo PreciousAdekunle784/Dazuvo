@@ -6,15 +6,16 @@ import { NAV } from './modules';
 import { NAV_ICONS } from './icons';
 import { switchWorkspaceAction } from './actions';
 import { CommandPalette } from '@/features/command/CommandPalette';
+import { NOT_CONNECTED, type AiCatalog } from '@/lib/ai';
 import { IconChat, IconCheck, IconChevron, IconClose, IconCompose, IconMenu, IconPlus, IconSearch, IconSidebar } from '@/ui/Icons';
 
 export type ShellUser = { name: string; email: string; isAdmin: boolean };
 export type ShellWorkspace = { id: string; name: string; role: string };
 export type ShellConversation = { id: string; title: string; mode: 'chat' | 'research'; saved: boolean };
-export type ShellAi = { connected: boolean; label: string; isTest: boolean; capabilities: { attachments: boolean; webSearch: boolean } };
+export type ShellAi = AiCatalog;
 
 type ShellCtx = { openPalette: (q?: string) => void; ai: ShellAi; panelOpen: boolean; setPanelOpen: (open: boolean) => void };
-const Ctx = createContext<ShellCtx>({ openPalette: () => {}, ai: { connected: false, label: '', isTest: false, capabilities: { attachments: false, webSearch: false } }, panelOpen: false, setPanelOpen: () => {} });
+const Ctx = createContext<ShellCtx>({ openPalette: () => {}, ai: NOT_CONNECTED, panelOpen: false, setPanelOpen: () => {} });
 export const useShell = () => useContext(Ctx);
 /** Kept for existing pages that open search. */
 export const usePalette = () => ({ open: useContext(Ctx).openPalette });
@@ -223,6 +224,7 @@ export function Shell({
   workspaces,
   recent,
   ai,
+  motion = 'system',
   initialRail,
   children,
 }: {
@@ -231,6 +233,8 @@ export function Shell({
   workspaces: ShellWorkspace[];
   recent: ShellConversation[];
   ai: ShellAi;
+  /** The person's motion setting: 'reduce' turns off animation even if the system allows it. */
+  motion?: 'system' | 'reduce';
   initialRail: boolean;
   children: ReactNode;
 }) {
@@ -246,6 +250,21 @@ export function Shell({
     setDrawer(false);
     setPaletteOpen(true);
   }, []);
+
+  // The local time zone, so the server can greet people at the right time of day.
+  useEffect(() => {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz) document.cookie = `dz_tz=${encodeURIComponent(tz)}; path=/; max-age=31536000; samesite=lax`;
+    } catch {
+      // Unknown: the greeting falls back to "Hello".
+    }
+  }, []);
+
+  useEffect(() => {
+    if (motion === 'reduce') document.documentElement.dataset.motion = 'reduce';
+    else delete document.documentElement.dataset.motion;
+  }, [motion]);
 
   const toggleRail = () => {
     setRail((r) => {
@@ -282,7 +301,7 @@ export function Shell({
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <div className="dz" data-rail={rail ? '' : undefined}>
+      <div className="dz" data-rail={rail ? '' : undefined} data-motion={motion === 'reduce' ? 'reduce' : undefined}>
         <aside className="dz-side" id="dz-side" aria-label="Navigation">
           <Sidebar {...props} rail={rail} onToggleRail={toggleRail} />
         </aside>

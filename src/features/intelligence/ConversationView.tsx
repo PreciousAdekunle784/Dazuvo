@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useShell } from '@/features/workspace/Shell';
 import { IconCopy, IconDocument, IconExpand, IconPanelRight, IconRetry } from '@/ui/Icons';
 import { formatBytes } from '@/lib/files';
@@ -10,7 +10,10 @@ import { ContextPanel } from './ContextPanel';
 import { ConversationHeader } from './ConversationHeader';
 import { DocumentView } from './DocumentView';
 import { Markdown, isDocument } from './Markdown';
-import { sendMessageAction, setUseBrainAction } from './actions';
+import { sendMessageAction, setConversationModelAction, setUseBrainAction } from './actions';
+import { DazuvoMark, type MarkState } from '@/ui/DazuvoMark';
+import { routingLabel } from '@/lib/ai';
+import { VoiceMode } from '@/features/voice/VoiceMode';
 import type { ContextSummary } from './context';
 import type { ConversationView as Conversation, MessageView } from './queries';
 
@@ -19,6 +22,13 @@ type Props = {
   context: ContextSummary;
   projects: { id: string; name: string }[];
 };
+
+/** The DAZUVO mark follows a reply's real lifecycle: waiting, writing, done, failed. */
+function markFor(m: MessageView): MarkState {
+  if (m.status === 'streaming') return m.content ? 'generating' : 'thinking';
+  if (m.status === 'error') return 'error';
+  return 'idle';
+}
 
 export const hostOf = (url: string) => {
   try {
@@ -47,7 +57,28 @@ function useCopy() {
 export function ConversationView({ conversation, context, projects }: Props) {
   const router = useRouter();
   const { ai, panelOpen, setPanelOpen } = useShell();
+  const params = useSearchParams();
   const [messages, setMessages] = useState<MessageView[]>(conversation.messages);
+  const [selection, setSelection] = useState(conversation.modelSelection);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [voiceAwaiting, setVoiceAwaiting] = useState(false);
+
+  // Arriving from voice mode on the welcome screen (?voice=1) carries on talking here.
+  useEffect(() => {
+    if (params.get('voice') === '1' && ai.voice.voiceMode) {
+      setVoiceAwaiting(true);
+      setVoiceOpen(true);
+      router.replace(`/app/c/${conversation.id}`, { scroll: false });
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeModel = (next: string) => {
+    const prev = selection;
+    setSelection(next);
+    void setConversationModelAction(conversation.id, next).then((r) => {
+      if (!r.ok) setSelection(prev);
+    });
+  };
   const [streaming, setStreaming] = useState(false);
   const [useBrain, setUseBrain] = useState(conversation.useBrain);
   const [docId, setDocId] = useState<string | null>(null);
@@ -94,7 +125,7 @@ export function ConversationView({ conversation, context, projects }: Props) {
       setAtBottom(true);
       setMessages((list) => [
         ...(retryId ? list.filter((m) => m.id !== retryId) : list),
-        { id: 'pending', role: 'assistant', content: '', status: 'streaming', error: null, provider: ai.isTest ? 'test' : null, sources: [], attachments: [], createdAt: new Date().toISOString() },
+        { id: 'pending', role: 'assistant', content: '', status: 'streaming', error: null, provider: null, modelName: null, routing: null, sources: [], attachments: [], createdAt: new Date().toISOString() },
       ]);
       try {
         const res = await fetch(`/api/conversations/${conversation.id}/reply`, {
@@ -119,8 +150,8 @@ export function ConversationView({ conversation, context, projects }: Props) {
           buffer = lines.pop() ?? '';
           for (const line of lines) {
             if (!line.trim()) continue;
-            const ev = JSON.parse(line) as { type: string; id?: string; text?: string; title?: string; url?: string; status?: MessageView['status']; message?: string };
-            if (ev.type === 'start' && ev.id) patchLast((m) => ({ ...m, id: ev.id! }));
+            const ev = JSON.parse(line) as { type: string; id?: string; text?: string; title?: string; url?: string; status?: MessageView['status']; message?: string; model?: string; routing?: string };
+            if (ev.type === 'start' && ev.id) patchLast((m) => ({ ...m, id: ev.id!, modelName: ev.model ?? null, routing: ev.routing ?? null }));
             else if (ev.type === 'text') patchLast((m) => ({ ...m, content: m.content + (ev.text ?? '') }));
             else if (ev.type === 'source') patchLast((m) => ({ ...m, sources: [...m.sources, { title: ev.title ?? ev.url!, url: ev.url! }] }));
             else if (ev.type === 'done') patchLast((m) => ({ ...m, status: ev.status ?? 'complete' }));
@@ -138,7 +169,7 @@ export function ConversationView({ conversation, context, projects }: Props) {
         if (ctrl.signal.aborted) setTimeout(() => router.refresh(), 1500);
       }
     },
-    [conversation.id, ai.isTest, router],
+    [conversation.id, router],
   );
 
   // A message waiting for a reply (just sent from the welcome screen) is answered on arrival.
@@ -161,9 +192,9 @@ export function ConversationView({ conversation, context, projects }: Props) {
   async function send(text: string, attachmentIds: string[]): Promise<true | string> {
     // This view answers its own messages; the arrival check above is only for a message sent elsewhere.
     started.current = true;
-    const r = await sendMessageAction({ conversationId: conversation.id, content: text, attachmentIds, useBrain });
+    const r = await sendMessageAction({ conversationId: conversation.id, content: text, attachmentIds, useBrain, selection });
     if (!r.ok) return r.message;
-    setMessages((list) => [...list.filter((m) => m.id !== r.messageId), { id: r.messageId, role: 'user', content: text, status: 'complete', error: null, provider: null, sources: [], attachments: [], createdAt: new Date().toISOString() }]);
+    setMessages((list) => [...list.filter((m) => m.id !== r.messageId), { id: r.messageId, role: 'user', content: text, status: 'complete', error: null, provider: null, modelName: null, routing: null, sources: [], attachments: [], createdAt: new Date().toISOString() }]);
     void reply();
     return true;
   }
@@ -225,8 +256,15 @@ export function ConversationView({ conversation, context, projects }: Props) {
               ) : (
                 <article key={m.id} className="dz-turn dz-turn--ai" aria-label="DAZUVO’s reply" aria-busy={m.status === 'streaming'} data-status={m.status}>
                   <p className="dz-turn__label">
+                    <DazuvoMark state={markFor(m)} size={13} />
                     DAZUVO
                     {m.provider === 'test' && <span className="dz-tag dz-tag--warn">Test provider · not AI</span>}
+                    {m.modelName && (
+                      <span className="dz-turn__model" title={routingLabel(m.routing) ?? undefined}>
+                        {m.modelName}
+                        {routingLabel(m.routing) && <> · {routingLabel(m.routing)}</>}
+                      </span>
+                    )}
                   </p>
                   <div className="dz-turn__body">
                     {m.sources.length > 0 && (
@@ -248,10 +286,7 @@ export function ConversationView({ conversation, context, projects }: Props) {
                         {m.status === 'streaming' && <span className="dz-caret" aria-hidden="true" />}
                       </div>
                     ) : m.status === 'streaming' ? (
-                      <p className="dz-thinking">
-                        <span className="dz-thinking__bar" aria-hidden="true" />
-                        {conversation.mode === 'research' ? 'Researching…' : 'Thinking…'}
-                      </p>
+                      <p className="dz-thinking">{conversation.mode === 'research' ? 'Researching…' : 'Thinking…'}</p>
                     ) : null}
                     {m.status === 'stopped' && <p className="dz-turn__status">{m.content ? 'Stopped. What’s above was kept.' : 'Stopped before DAZUVO replied.'}</p>}
                     {m.status === 'error' && (
@@ -306,8 +341,28 @@ export function ConversationView({ conversation, context, projects }: Props) {
             onSend={send}
             onStop={() => abort.current?.abort()}
             onContextClick={() => setPanelOpen(true)}
+            selection={selection}
+            onSelectionChange={changeModel}
+            onVoiceMode={() => {
+              setVoiceAwaiting(false);
+              setVoiceOpen(true);
+            }}
           />
         </div>
+
+        {voiceOpen && (
+          <VoiceMode
+            turns={messages.map((m) => ({ id: m.id, role: m.role, content: m.content, status: m.status }))}
+            streaming={streaming}
+            voice={ai.prefs.voiceName}
+            speakReplies={ai.prefs.speakReplies}
+            autoEnd={ai.prefs.voiceAutoEnd}
+            onSend={(text) => send(text, [])}
+            onInterrupt={() => abort.current?.abort()}
+            onClose={() => setVoiceOpen(false)}
+            awaitingReply={voiceAwaiting}
+          />
+        )}
       </div>
 
       {doc && <DocumentView title={conversation.title} message={doc} onClose={() => setDocId(null)} />}
