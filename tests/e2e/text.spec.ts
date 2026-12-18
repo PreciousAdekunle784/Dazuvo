@@ -130,3 +130,18 @@ test('dashboard replies use the same Core path: Business Brain context is record
     ]);
   expect(errors).toEqual([]);
 });
+
+test('a reply that arrives empty is shown and recorded as a failure, not a blank answer', async ({ page }) => {
+  await userWithWorkspace(page, 'emptyreply', 'Empty Reply Co');
+  await send(page, 'Say something [empty]');
+  const reply = page.getByRole('article', { name: 'DAZUVO’s reply' }).last();
+  await expect(reply).toContainText('The model sent back an empty reply.');
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  const conversationId = page.url().split('/app/c/')[1]!.split(/[?#]/)[0]!;
+  await expect
+    .poll(async () => (await service.from('messages').select('status, content').eq('conversation_id', conversationId).eq('role', 'assistant')).data)
+    .toEqual([{ status: 'error', content: '' }]);
+  await expect
+    .poll(async () => (await service.from('ai_requests').select('status').eq('conversation_id', conversationId)).data)
+    .toEqual([{ status: 'error' }]);
+});

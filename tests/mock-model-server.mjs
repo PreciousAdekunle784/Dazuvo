@@ -174,7 +174,8 @@ const server = createServer(async (req, res) => {
     const chunk = (delta, extra = {}) =>
       res.write(`data: ${JSON.stringify({ id: 'mock', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`);
     chunk({ role: 'assistant' });
-    const words = reply.split(/(?<= )/);
+    // [empty]: the stream ends without any text, as a provider might after spending its whole budget elsewhere.
+    const words = text.includes('[empty]') ? [] : reply.split(/(?<= )/);
     const slow = text.includes('[slow]');
     for (const w of words) {
       if (res.destroyed) return;

@@ -184,6 +184,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             await save({});
           }
         }
+        // A stream that ends without any text is a failure, not a blank "complete" reply.
+        if (!abort.signal.aborted && !text.trim()) throw new AiProviderError('The model sent back an empty reply. Try again, or choose another model.', 'failed');
         const status = abort.signal.aborted ? 'stopped' : 'complete';
         await save({ status });
         send({ type: 'done', status });
