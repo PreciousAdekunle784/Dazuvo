@@ -2,31 +2,40 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { NAV } from '@/features/workspace/modules';
-import { askAssistantAction, searchWorkspaceAction, type SearchHit } from '@/features/workspace/actions';
+import { LATER, MORE, NAV } from '@/features/workspace/modules';
+import { searchWorkspaceAction, type SearchHit } from '@/features/workspace/actions';
+import { searchConversationsAction } from '@/features/intelligence/actions';
+import type { ConversationSummary } from '@/features/intelligence/queries';
 import { routeIntent } from './intents';
-import { IconArrowRight, IconPlus, IconSearch, IconSpark } from '@/ui/Icons';
+import { IconArrowRight, IconChat, IconPlus, IconSearch, IconSpark } from '@/ui/Icons';
 
-type Item = { id: string; group: string; label: string; hint?: string; href?: string; run?: () => void; icon?: 'go' | 'new' | 'ask' | 'hit' };
+type Item = { id: string; group: string; label: string; hint?: string; href?: string; run?: () => void; icon?: 'go' | 'new' | 'ask' | 'hit' | 'chat' };
 
 const CREATE: Item[] = [
+  { id: 'c-conversation', group: 'Create', label: 'New conversation', href: '/app', icon: 'new' },
   { id: 'c-project', group: 'Create', label: 'New project', href: '/app/projects?new=1', icon: 'new' },
   { id: 'c-note', group: 'Create', label: 'Add a note to the Business Brain', href: '/app/brain?tab=knowledge&new=note', icon: 'new' },
-  { id: 'c-upload', group: 'Create', label: 'Upload a file', href: '/app/assets?upload=1', icon: 'new' },
+  { id: 'c-upload', group: 'Create', label: 'Upload a file', href: '/app/library?upload=1', icon: 'new' },
   { id: 'c-invite', group: 'Create', label: 'Invite a teammate', href: '/app/team?invite=1', icon: 'new' },
 ];
-const GO: Item[] = NAV.flatMap((g) => g.items.map((i) => ({ id: `go-${i.key}`, group: 'Go to', label: i.label, hint: i.status === 'planned' ? 'Not available yet' : undefined, href: i.href, icon: 'go' as const })));
+const GO: Item[] = [...NAV.flatMap((g) => g.items), ...MORE, ...LATER].map((i) => ({
+  id: `go-${i.key}`,
+  group: 'Go to',
+  label: i.label,
+  hint: i.status === 'planned' ? 'Not available yet' : undefined,
+  href: i.href,
+  icon: 'go' as const,
+}));
 
-export function CommandPalette({ open, onClose, initialQuery }: { open: boolean; onClose: () => void; initialQuery: string }) {
+export function CommandPalette({ open, onClose, initialQuery, ai }: { open: boolean; onClose: () => void; initialQuery: string; ai: { connected: boolean } }) {
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [active, setActive] = useState(0);
-  const [answer, setAnswer] = useState<string | null>(null);
   const [searching, startSearch] = useTransition();
-  const [asking, startAsk] = useTransition();
 
   useEffect(() => {
     const d = ref.current;
@@ -34,21 +43,29 @@ export function CommandPalette({ open, onClose, initialQuery }: { open: boolean;
     if (open && !d.open) {
       d.showModal();
       setQ(initialQuery);
-      setAnswer(null);
       setHits([]);
+      setConversations([]);
       setActive(0);
       requestAnimationFrame(() => input.current?.focus());
     } else if (!open && d.open) d.close();
   }, [open, initialQuery]);
 
   useEffect(() => {
-    setAnswer(null);
     const term = q.trim();
     if (term.length < 2) {
       setHits([]);
+      setConversations([]);
       return;
     }
-    const t = setTimeout(() => startSearch(async () => setHits(await searchWorkspaceAction(term))), 180);
+    const t = setTimeout(
+      () =>
+        startSearch(async () => {
+          const [h, c] = await Promise.all([searchWorkspaceAction(term), searchConversationsAction(term)]);
+          setHits(h);
+          setConversations(c);
+        }),
+      180,
+    );
     return () => clearTimeout(t);
   }, [q]);
 
@@ -58,23 +75,14 @@ export function CommandPalette({ open, onClose, initialQuery }: { open: boolean;
     const intent = term ? routeIntent(q) : null;
     const list: Item[] = [];
     if (intent) list.push({ id: 'intent', group: 'Suggested', label: intent.label, hint: intent.hint, href: intent.href, icon: 'new' });
+    if (ai.connected && term.length >= 3) {
+      list.push({ id: 'ask', group: 'Suggested', label: `Start a conversation: “${q.trim().slice(0, 60)}”`, href: `/app?q=${encodeURIComponent(q.trim().slice(0, 2000))}`, icon: 'ask' });
+    }
+    list.push(...conversations.map((c) => ({ id: `cv-${c.id}`, group: 'Conversations', label: c.title, hint: c.archived ? 'Archived' : c.mode === 'research' ? 'Research' : undefined, href: `/app/c/${c.id}`, icon: 'chat' as const })));
     list.push(...hits.map((h) => ({ id: `h-${h.type}-${h.id}`, group: 'In this workspace', label: h.title, hint: h.detail, href: h.href, icon: 'hit' as const })));
     list.push(...GO.filter(match), ...CREATE.filter(match));
-    if (term.length >= 3) {
-      list.push({
-        id: 'ask',
-        group: 'Assistant',
-        label: `Ask DAZUVO: “${q.trim().slice(0, 60)}”`,
-        icon: 'ask',
-        run: () =>
-          startAsk(async () => {
-            const r = await askAssistantAction(q);
-            setAnswer(r.ok ? r.text : r.message);
-          }),
-      });
-    }
     return list;
-  }, [q, hits]);
+  }, [q, hits, conversations, ai.connected]);
 
   useEffect(() => setActive(0), [items.length]);
 
@@ -115,7 +123,7 @@ export function CommandPalette({ open, onClose, initialQuery }: { open: boolean;
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search this workspace, jump to a page, or type a command…"
+          placeholder="Search conversations and your workspace, or type a command…"
           role="combobox"
           aria-expanded="true"
           aria-controls="cmd-list"
@@ -126,51 +134,36 @@ export function CommandPalette({ open, onClose, initialQuery }: { open: boolean;
         {searching && <span className="spin cmd__spin" aria-label="Searching" />}
         <kbd className="kbd">Esc</kbd>
       </div>
-      {answer !== null || asking ? (
-        <div className="cmd__answer" role="status">
-          <p className="eyebrow">Assistant</p>
-          {asking ? <p className="muted">Checking…</p> : <p>{answer}</p>}
-          {!asking && (
-            <p className="small muted">
-              You can still use the commands above: try “new project …”, “add note …”, “upload file” or “invite teammate”.
-            </p>
-          )}
-          <button type="button" className="btn btn--secondary btn--sm" onClick={() => setAnswer(null)}>
-            Back to results
-          </button>
-        </div>
-      ) : (
-        <ul className="cmd__list" id="cmd-list" role="listbox" aria-label="Results">
-          {items.length === 0 && <li className="cmd__empty">No matches. Try a page name, or a command like “new project”.</li>}
-          {items.map((item, i) => {
-            const header = item.group !== lastGroup ? item.group : null;
-            lastGroup = item.group;
-            return (
-              <li key={item.id} role="presentation">
-                {header && (
-                  <p className="eyebrow cmd__group" role="presentation">
-                    {header}
-                  </p>
-                )}
-                <div
-                  id={`cmd-${i}`}
-                  role="option"
-                  aria-selected={i === active}
-                  className="cmd__item"
-                  onMouseMove={() => setActive(i)}
-                  onClick={() => choose(item)}
-                >
-                  <span className="cmd__icon" aria-hidden="true">
-                    {item.icon === 'new' ? <IconPlus /> : item.icon === 'ask' ? <IconSpark /> : <IconArrowRight />}
-                  </span>
-                  <span className="cmd__label">{item.label}</span>
-                  {item.hint && <span className="cmd__hint">{item.hint}</span>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul className="cmd__list" id="cmd-list" role="listbox" aria-label="Results">
+        {items.length === 0 && <li className="cmd__empty">No matches. Try a page name, or a command like “new project”.</li>}
+        {items.map((item, i) => {
+          const header = item.group !== lastGroup ? item.group : null;
+          lastGroup = item.group;
+          return (
+            <li key={item.id} role="presentation">
+              {header && (
+                <p className="eyebrow cmd__group" role="presentation">
+                  {header}
+                </p>
+              )}
+              <div
+                id={`cmd-${i}`}
+                role="option"
+                aria-selected={i === active}
+                className="cmd__item"
+                onMouseMove={() => setActive(i)}
+                onClick={() => choose(item)}
+              >
+                <span className="cmd__icon" aria-hidden="true">
+                  {item.icon === 'new' ? <IconPlus /> : item.icon === 'ask' ? <IconSpark /> : item.icon === 'chat' ? <IconChat /> : <IconArrowRight />}
+                </span>
+                <span className="cmd__label">{item.label}</span>
+                {item.hint && <span className="cmd__hint">{item.hint}</span>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
       <div className="cmd__foot">
         <span>
           <kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> to move

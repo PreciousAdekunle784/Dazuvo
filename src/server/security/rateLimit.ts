@@ -11,6 +11,7 @@ export const LIMITS = {
   invite: { limit: 20, windowSeconds: 600 },
   upload: { limit: 60, windowSeconds: 600 },
   teamInvite: { limit: 20, windowSeconds: 3600 },
+  ai: { limit: 40, windowSeconds: 600 },
 } satisfies Record<string, Rule>;
 
 // Development fallback when the secret key is absent. Not shared across instances.

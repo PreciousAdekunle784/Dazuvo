@@ -30,7 +30,7 @@ Production and Preview**.
 | `SUPABASE_SECRET_KEY` | **Yes** | Secret (service-role) key. Server only. Used for rate limits, mirroring suspensions in Auth, notification bookkeeping and `admin:grant`. Without it, suspensions still block the app but existing Auth sessions aren't revoked, and rate limits fall back to per-instance memory. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | **Yes** (password) | App email: waitlist, access granted, invitations, duplicate sign-up and suspension notices. |
 | `EMAIL_FROM` | No | Sender, e.g. `DAZUVO <no-reply@dazuvo.com>`. Must be allowed by your SMTP provider. |
-| `AI_PROVIDER` | No | Leave empty. No AI provider is connected in Phase One. |
+| `AI_PROVIDER` | No | Leave empty: no AI provider is connected yet, and the app says so. (`test` is for local development only, together with `DAZUVO_TEST_AI=true`; both are ignored in production.) |
 | `DAZUVO_DISABLE_RATE_LIMIT` | No | `true` disables app rate limits for local tests. Ignored when `NODE_ENV=production`. Never set it on Vercel. |
 
 The three public values also work with the `NEXT_PUBLIC_` prefix
@@ -61,6 +61,10 @@ Never prefix a secret with `NEXT_PUBLIC_`: anything with that prefix is sent to 
 
 3. Copy the project URL, publishable key and secret key (Project Settings → API
    Keys) into the environment variables above.
+
+**Without the CLI:** open the Supabase SQL Editor and run each file in
+`supabase/migrations/` in filename order, once. The AI workspace added
+`20261219000100_conversations.sql`; a project set up before it needs just that file.
 
 The migrations create: all tables with row-level security, the registration
 triggers on `auth.users`, the private `workspace-files` storage bucket (25 MB

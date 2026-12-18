@@ -1,6 +1,6 @@
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
-export type AssetKind = 'brand_logo' | 'brand_guideline' | 'document' | 'reference' | 'project_file';
+export type AssetKind = 'brand_logo' | 'brand_guideline' | 'document' | 'reference' | 'project_file' | 'chat_attachment';
 
 const IMAGES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
 const DOCS = [
@@ -22,6 +22,8 @@ export const ALLOWED_TYPES: Record<AssetKind, string[]> = {
   document: [...DOCS, ...IMAGES],
   reference: [...IMAGES, ...DOCS],
   project_file: [...IMAGES, ...DOCS],
+  // Files sent with a message: images and readable documents.
+  chat_attachment: [...IMAGES.filter((t) => t !== 'image/svg+xml'), 'application/pdf', 'text/plain', 'text/markdown', 'text/csv'],
 };
 
 export const KIND_LABEL: Record<AssetKind, string> = {
@@ -30,6 +32,7 @@ export const KIND_LABEL: Record<AssetKind, string> = {
   document: 'Document',
   reference: 'Reference',
   project_file: 'Project file',
+  chat_attachment: 'Conversation file',
 };
 
 export const ASSET_KINDS = Object.keys(KIND_LABEL) as AssetKind[];

@@ -1,0 +1,142 @@
+# DAZUVO AI workspace: design analysis and direction
+
+## 1. Research, and its limits
+
+On 18 December 2026 I loaded ChatGPT, Perplexity and Gemini as a signed-out
+visitor, at 1440×900 and 390×844, and studied the screenshots.
+- **Claude:** sends signed-out visitors to a bot check on its sign-in page, so I couldn't inspect its product.
+- **No conversations:** I didn't send messages to any of these products.
+- **What comes from memory:** everything about conversation views, documents and projects. It is approximate.
+
+**Observed directly (signed out)**
+- **Sidebar.** All three use a light grey sidebar, 260–290 px wide, with a collapse control at its top right.
+  - "New chat" or "New session" comes first, followed by a short list of icon-and-label destinations.
+  - Perplexity shows honest empty states ("No projects", "No recent sessions").
+- **Welcome.** All three centre a one-line question as the headline: "Where should we begin?", "What do you want to know?", "Hi, I'm Gemini. Where should we start?"
+- **Composer.** It sits directly under the headline: rounded, white, with "+" on the left for attachments, voice on the right, and a send or voice button.
+  - **Perplexity:** adds Search/Computer mode pills and a model menu inside the composer.
+  - **Gemini:** puts Chat/Task pills under the composer.
+- **Phone.** Menu at top left, brand centred, account action at top right.
+  - **Gemini:** docks the composer at the bottom, within thumb reach.
+  - **ChatGPT and Perplexity:** keep the composer centred.
+- **Atmosphere.** ChatGPT and Perplexity are near-white and neutral. Gemini adds a soft blue radial glow behind the composer.
+
+**From memory (not inspected now)**
+
+| Product | What works | What doesn't carry over |
+| --- | --- | --- |
+| ChatGPT | Replies are flat prose in a narrow column, with actions on hover. History is one click away. Tools sit behind "+". | History is an undifferentiated list. You can't see what the model knows about you. |
+| Claude | Projects give conversations explicit context. Long outputs open beside the chat, so the thread stays navigable. | Split view crowds laptop screens. The context lives in settings, not where you write. |
+| Perplexity | Answer first, with the question as the heading. Numbered sources and inline citations. | Source cards compete with the answer. |
+| Gemini | Attachments are first-class, with previews and clear removal. | Generic suggestion chips that aren't about your work. |
+
+**What this means for DAZUVO**
+- **The centred greeting over a composer is the shared default of all three.** DAZUVO's welcome is left-aligned and asymmetric, so it doesn't read as a fourth copy.
+- **What's worth keeping:** a quiet light sidebar with a collapse control, honest empty states, attachments behind one control, and a composer docked within thumb reach on phones.
+
+**Principles taken forward**
+1. One focal object per screen (the composer, then the answer).
+2. Show the context where you write, not in settings.
+3. Separate documents from conversation, so long work doesn't bury the thread.
+4. Provenance is part of the answer, not an add-on.
+5. Attachments are visible objects you can remove.
+6. History is organised by workspace and searchable.
+
+## 2. DAZUVO's direction: "the working brief"
+
+Other AI products present a chat with a general assistant. DAZUVO is a working
+session with a strategist who has already read your business. The interface
+should feel like writing a brief on an annotated working document, not like
+texting.
+
+**Signature: the context line.** A hairline strip on the composer states what
+DAZUVO will draw on:
+
+> Business Brain · Acme Coffee · 3 offerings · audience: café owners
+
+Each Brain section has a tick: lime when filled, hollow when empty. Clicking
+it opens the context panel. No other product shows its grounding at the point
+of writing, and for DAZUVO the grounding is the product.
+
+**Conversation as an annotated document.** There are no chat bubbles.
+- **Margin labels:** each turn has a narrow left margin with a mono label ("You · 10:42" / "DAZUVO").
+- **The prompt:** typeset as the turn's heading, in the display face.
+- **The reply:** body prose at a 68-character measure.
+- **Message actions:** live in the margin (desktop) or under the turn (phone).
+- **Long or structured replies:** open in a document view beside the thread on wide screens, and full-screen on small ones.
+
+**Welcome: asymmetric, not centred.**
+- **The brief:** a left-aligned headline ("What are we working on, Ada?"), then a wide composer.
+- **"Start from your business":** a short typographic list of tasks. Each one names the Brain sections it uses and leads to a real workflow.
+- **Recent work:** a column on wide screens.
+
+## 3. Tokens
+
+The existing brand tokens (`src/ui/styles/tokens.css`) are kept and extended.
+
+| Role | Value | Use |
+| --- | --- | --- |
+| Canvas | `#f5f5f3` | Sidebar and the frame around the sheet |
+| Sheet | `#ffffff` | The working area: one inset white sheet |
+| Ink | `#14161a` | Headlines, prompts, primary buttons |
+| Graphite | `#2b2f36` | Body text in replies |
+| Lime | `#82ea0e` | Signal only: context ticks, active-nav marker, generating indicator |
+| Lime ink | `#3a6f00` | Lime-family text on light surfaces |
+| Line | `#e6e6e2` | Hairlines. Used sparingly, with spacing doing most of the work |
+
+**Type**
+- **Funnel Display (500):** welcome headline and prompt headings.
+- **Instrument Sans:** UI and reply prose (16px / 1.65).
+- **Geist Mono:** margin labels, metadata, source numbers, keyboard hints.
+
+**Motion**
+- **Timing:** one easing curve (`--e-out`) and two durations (140 ms, 260 ms).
+- **Signature movement:** while generating, a lime hairline travels along the top edge of the composer.
+- **Elsewhere:** the sidebar width animates, the panel slides, and messages fade up 6 px.
+- **Reduced motion:** everything becomes instant, and the generating indicator is a static lime bar beside "Thinking…" (or "Researching…").
+
+## 4. Layout
+
+```
+≥1280   ┌ sidebar 264 ┬──────── sheet ─────────────────┬ panel 340 (optional, pushes) ┐
+        │ New · Search│  margin 112 │ thread (68ch)    │ Business Brain / project /   │
+        │ Intelligence│             │                  │ files / sources              │
+        │ Research…   │  [composer · context line]     │                              │
+        A document view, when open, takes ~48% of the sheet beside the thread.
+1100+   sidebar 264 (collapsible to a 60px rail, remembered); panel and document overlay
+768+    sidebar is a 60px rail with the DAZUVO mark; panel overlays
+<768    top bar (menu · logo · new); drawer for navigation; composer docked at the
+        bottom (safe-area aware); panel and document view are full-screen sheets
+```
+
+**Sidebar**
+- **Primary:** New conversation, Search (⌘K), Intelligence (home).
+- **Workspace:** Research, Projects, Library, Business Brain.
+- **Recent:** the latest conversations, plus a Saved filter.
+- **Account:** workspace switcher, profile menu (settings, team, admin, sign out).
+- **Planned modules** (Strategy, Creative Studio and so on) leave the sidebar. Their pages remain, reachable from search.
+
+## 5. Being honest about what works
+
+No AI provider is connected in this build, by decision. Therefore:
+- **The composer** shows a clear "AI isn't connected yet" state: the text box is disabled and there is no send button. The note links to the Business Brain, which is useful work today.
+- **Composer controls:** Attach and Research mode appear only when the connected provider supports them. Controls for missing capabilities are never shown.
+- **Suggestions** go to things that work today, such as filling in a Business Brain section or planning work as a project. Once a provider is connected, they become prompt starters grounded in the Brain.
+- **Conversations, history, search, rename, saving, archive, delete, streaming, stop and retry** are fully built and saved to the database. They are tested end to end with a development-only test provider. That provider is refused in production and is never presented as AI.
+
+## 6. What was built
+
+| Area | Where | Notes |
+| --- | --- | --- |
+| Shell | `src/features/workspace/Shell.tsx`, `src/ui/styles/workspace.css` | Sidebar (primary, workspace, recent, account), rail, mobile drawer, inset sheet. The rail choice is a cookie, so the first render is right. |
+| Welcome | `src/features/intelligence/Welcome.tsx` | Asymmetric: prompt and composer on the left, recent work on the right at ≥1200 px. Starts are tied to Brain sections and show which are filled. |
+| Composer | `Composer.tsx` | Context line (5 Brain ticks + switch), attachments (drop, paste, pick; private uploads), Chat/Research only when the provider can search, send/stop, Enter to send on desktop. |
+| Conversation | `ConversationView.tsx`, `ConversationHeader.tsx` | Annotated margin, streaming over NDJSON, stop keeps partial text, retry of the latest reply, copy, inline rename, save, archive, delete. |
+| Document view | `DocumentView.tsx` | Long or structured replies open beside the thread (full screen on smaller screens) with an outline, copy and Markdown export. |
+| Context panel | `ContextPanel.tsx` | Brain completeness and key facts, project link, files and sources used in the conversation. |
+| History | `/app/intelligence`, `/app/research`, `/app/library` | Recent / Saved / Archived, search over titles and message text, research list, saved conversations in the Library. |
+| Data | `supabase/migrations/20261219000100_conversations.sql` | Conversations private to their creator; users can only write their own turns; replies are written by the server; one streaming reply per conversation. |
+
+Tested by `tests/e2e/intelligence.spec.ts` (with the labelled test provider) and
+`tests/e2e/ai-off.spec.ts` (the state production is in today), plus 17 database tests
+in `supabase/tests/database/04_conversations.test.sql`.

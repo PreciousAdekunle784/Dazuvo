@@ -6,67 +6,45 @@ import { NAV } from './modules';
 import { NAV_ICONS } from './icons';
 import { switchWorkspaceAction } from './actions';
 import { CommandPalette } from '@/features/command/CommandPalette';
-import { IconChevron, IconSearch, IconOverview, IconBrain, IconProjects, IconCommand, IconMenu, IconClose, IconPlus, IconCheck } from '@/ui/Icons';
+import { IconChat, IconCheck, IconChevron, IconClose, IconCompose, IconMenu, IconPlus, IconSearch, IconSidebar } from '@/ui/Icons';
 
 export type ShellUser = { name: string; email: string; isAdmin: boolean };
 export type ShellWorkspace = { id: string; name: string; role: string };
+export type ShellConversation = { id: string; title: string; mode: 'chat' | 'research'; saved: boolean };
+export type ShellAi = { connected: boolean; label: string; isTest: boolean; capabilities: { attachments: boolean; webSearch: boolean } };
 
-const PaletteCtx = createContext<{ open: (q?: string) => void }>({ open: () => {} });
-export const usePalette = () => useContext(PaletteCtx);
+type ShellCtx = { openPalette: (q?: string) => void; ai: ShellAi; panelOpen: boolean; setPanelOpen: (open: boolean) => void };
+const Ctx = createContext<ShellCtx>({ openPalette: () => {}, ai: { connected: false, label: '', isTest: false, capabilities: { attachments: false, webSearch: false } }, panelOpen: false, setPanelOpen: () => {} });
+export const useShell = () => useContext(Ctx);
+/** Kept for existing pages that open search. */
+export const usePalette = () => ({ open: useContext(Ctx).openPalette });
 
 function initials(name: string, email: string) {
-  const src = name.trim() || email;
-  const parts = src.split(/[\s@.]+/).filter(Boolean);
+  const parts = (name.trim() || email).split(/[\s@.]+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?';
 }
 
 function isActive(path: string, href: string) {
-  return href === '/app' ? path === '/app' : path === href || path.startsWith(`${href}/`);
-}
-
-function NavLinks({ path, onNavigate }: { path: string; onNavigate?: () => void }) {
-  return (
-    <>
-      {NAV.map((g) => (
-        <div className="nav-group" key={g.group}>
-          <p className="eyebrow nav-group__label">{g.group}</p>
-          <ul className="nav-list" role="list">
-            {g.items.map((item) => {
-              const Icon = NAV_ICONS[item.icon]!;
-              return (
-                <li key={item.key}>
-                  <a className="nav-item" href={item.href} aria-current={isActive(path, item.href) ? 'page' : undefined} onClick={onNavigate}>
-                    <Icon />
-                    <span className="nav-item__label">{item.label}</span>
-                    {item.status === 'planned' && <span className="nav-item__tag">Soon</span>}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </>
-  );
+  return path === href || path.startsWith(`${href}/`);
 }
 
 function WorkspaceSwitcher({ current, workspaces }: { current: ShellWorkspace; workspaces: ShellWorkspace[] }) {
   return (
-    <details className="menu sidebar__ws">
-      <summary className="ws-switch" aria-label={`Workspace: ${current.name}. Switch workspace`}>
-        <span className="ws-switch__mark" aria-hidden="true">
+    <details className="menu dz-ws">
+      <summary className="dz-ws__btn" aria-label={`Workspace: ${current.name}. Switch workspace`}>
+        <span className="dz-ws__mark" aria-hidden="true">
           {current.name.trim()[0]?.toUpperCase()}
         </span>
-        <span className="ws-switch__name">{current.name}</span>
-        <IconChevron width={16} height={16} />
+        <span className="dz-ws__name">{current.name}</span>
+        <IconChevron width={14} height={14} />
       </summary>
-      <div className="menu__list" style={{ left: 0, right: 'auto', width: '100%' }}>
+      <div className="menu__list menu__list--up dz-menu">
         <p className="eyebrow menu__label">Workspaces</p>
         {workspaces.map((w) => (
           <form action={switchWorkspaceAction} key={w.id}>
             <input type="hidden" name="workspaceId" value={w.id} />
             <button className="menu__item" type="submit" aria-current={w.id === current.id ? 'true' : undefined}>
-              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{w.name}</span>
+              <span className="dz-ellipsis">{w.name}</span>
               {w.id === current.id && <IconCheck width={16} height={16} />}
             </button>
           </form>
@@ -80,21 +58,27 @@ function WorkspaceSwitcher({ current, workspaces }: { current: ShellWorkspace; w
   );
 }
 
-function UserMenu({ user, up }: { user: ShellUser; up?: boolean }) {
+function UserMenu({ user }: { user: ShellUser }) {
   return (
-    <details className="menu">
-      <summary className="user-btn" aria-label="Account menu">
+    <details className="menu dz-user">
+      <summary className="dz-user__btn" aria-label="Account menu">
         <span className="avatar" aria-hidden="true">
           {initials(user.name, user.email)}
         </span>
-        <span style={{ minWidth: 0, flex: 1 }}>
-          <span className="user-btn__name">{user.name || 'Your account'}</span>
-          <span className="user-btn__email">{user.email}</span>
+        <span className="dz-user__text">
+          <span className="dz-user__name">{user.name || 'Your account'}</span>
+          <span className="dz-user__email">{user.email}</span>
         </span>
       </summary>
-      <div className={`menu__list ${up ? 'menu__list--up' : ''}`} style={up ? { width: '100%' } : undefined}>
+      <div className="menu__list menu__list--up dz-menu">
         <a className="menu__item" href="/app/settings">
-          Account settings
+          Settings
+        </a>
+        <a className="menu__item" href="/app/team">
+          Team
+        </a>
+        <a className="menu__item" href="/app/intelligence">
+          All conversations
         </a>
         <a className="menu__item" href="/onboarding">
           Workspace setup
@@ -115,19 +99,160 @@ function UserMenu({ user, up }: { user: ShellUser; up?: boolean }) {
   );
 }
 
-const CRUMB: Record<string, string> = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.href, i.label])));
+function Sidebar({
+  path,
+  user,
+  workspace,
+  workspaces,
+  recent,
+  rail,
+  onToggleRail,
+  onSearch,
+  onClose,
+}: {
+  path: string;
+  user: ShellUser;
+  workspace: ShellWorkspace;
+  workspaces: ShellWorkspace[];
+  recent: ShellConversation[];
+  rail: boolean;
+  onToggleRail?: () => void;
+  onSearch: () => void;
+  onClose?: () => void;
+}) {
+  const tip = (label: string) => (rail ? { title: label, 'aria-label': label } : {});
+  return (
+    <>
+      <div className="dz-side__top">
+        <a href="/app" className="dz-side__brand" aria-label="DAZUVO home">
+          <img src="/brand/dazuvo-logo.png" alt="DAZUVO" width={1079} height={203} />
+        </a>
+        <a href="/app" className="dz-side__mark" aria-label="DAZUVO home">
+          <img src="/brand/dazuvo-mark.png" alt="" width={264} height={208} />
+        </a>
+        {onToggleRail && (
+          <button type="button" className="dz-icon-btn dz-side__toggle" onClick={onToggleRail} aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!rail} aria-controls="dz-side">
+            <IconSidebar />
+          </button>
+        )}
+        {onClose && (
+          <button type="button" className="dz-icon-btn" onClick={onClose} aria-label="Close navigation">
+            <IconClose />
+          </button>
+        )}
+      </div>
 
-export function Shell({ user, workspace, workspaces, children }: { user: ShellUser; workspace: ShellWorkspace; workspaces: ShellWorkspace[]; children: ReactNode }) {
+      <div className="dz-side__primary">
+        <a href="/app" className="dz-new" {...tip('New conversation')} aria-current={path === '/app' ? 'page' : undefined}>
+          <IconCompose />
+          <span className="dz-side__label">New conversation</span>
+        </a>
+        <button type="button" className="dz-nav" onClick={onSearch} {...tip('Search')} aria-keyshortcuts="Control+K Meta+K">
+          <IconSearch />
+          <span className="dz-side__label">Search</span>
+          <kbd className="kbd dz-side__label">⌘K</kbd>
+        </button>
+        <a href="/app/intelligence" className="dz-nav" {...tip('Intelligence')} aria-current={isActive(path, '/app/intelligence') || path.startsWith('/app/c/') ? 'page' : undefined}>
+          <IconChat />
+          <span className="dz-side__label">Intelligence</span>
+        </a>
+      </div>
+
+      <nav className="dz-side__nav" aria-label="Workspace">
+        {NAV.map((g) => (
+          <div className="dz-group" key={g.group}>
+            <p className="dz-group__label dz-side__label">{g.group}</p>
+            <ul role="list">
+              {g.items.map((item) => {
+                const Icon = NAV_ICONS[item.icon]!;
+                return (
+                  <li key={item.key}>
+                    <a className="dz-nav" href={item.href} aria-current={isActive(path, item.href) ? 'page' : undefined} {...tip(item.label)}>
+                      <Icon />
+                      <span className="dz-side__label">{item.label}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+
+        {!rail && (
+          <div className="dz-group dz-recent">
+            <div className="dz-group__head">
+              <p className="dz-group__label">Recent</p>
+              <a className="dz-group__link" href="/app/intelligence?filter=saved">
+                Saved
+              </a>
+            </div>
+            {recent.length === 0 ? (
+              <p className="dz-recent__empty">Your conversations will appear here.</p>
+            ) : (
+              <ul role="list">
+                {recent.map((c) => (
+                  <li key={c.id}>
+                    <a className="dz-recent__item" href={`/app/c/${c.id}`} aria-current={path === `/app/c/${c.id}` ? 'page' : undefined}>
+                      <span className="dz-ellipsis">{c.title}</span>
+                      {c.mode === 'research' && <span className="dz-tag">Research</span>}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {recent.length > 0 && (
+              <a className="dz-group__link dz-recent__all" href="/app/intelligence">
+                All conversations
+              </a>
+            )}
+          </div>
+        )}
+      </nav>
+
+      <div className="dz-side__foot">
+        {!rail && <WorkspaceSwitcher current={workspace} workspaces={workspaces} />}
+        <UserMenu user={user} />
+      </div>
+    </>
+  );
+}
+
+export function Shell({
+  user,
+  workspace,
+  workspaces,
+  recent,
+  ai,
+  initialRail,
+  children,
+}: {
+  user: ShellUser;
+  workspace: ShellWorkspace;
+  workspaces: ShellWorkspace[];
+  recent: ShellConversation[];
+  ai: ShellAi;
+  initialRail: boolean;
+  children: ReactNode;
+}) {
   const path = usePathname();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [initialQuery, setInitialQuery] = useState('');
-  const [sheet, setSheet] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const [rail, setRail] = useState(initialRail);
+  const [drawer, setDrawer] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
 
-  const open = useCallback((q = '') => {
+  const openPalette = useCallback((q = '') => {
     setInitialQuery(q);
+    setDrawer(false);
     setPaletteOpen(true);
   }, []);
+
+  const toggleRail = () => {
+    setRail((r) => {
+      document.cookie = `dz_rail=${r ? '0' : '1'}; path=/; max-age=31536000; samesite=lax`;
+      return !r;
+    });
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -135,98 +260,59 @@ export function Shell({ user, workspace, workspaces, children }: { user: ShellUs
         e.preventDefault();
         setPaletteOpen((o) => !o);
       }
+      if (e.key === 'Escape') setDrawer(false);
     };
-    const onScroll = () => setScrolled(window.scrollY > 4);
     window.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', onScroll);
-    };
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  useEffect(() => setSheet(false), [path]);
+  useEffect(() => {
+    setDrawer(false);
+    setPanelOpen(false);
+  }, [path]);
 
-  const section = Object.keys(CRUMB)
-    .filter((h) => isActive(path, h))
-    .sort((a, b) => b.length - a.length)[0];
+  useEffect(() => {
+    document.documentElement.style.overflow = drawer ? 'hidden' : '';
+  }, [drawer]);
+
+  const props = { path, user, workspace, workspaces, recent, onSearch: () => openPalette() };
 
   return (
-    <PaletteCtx.Provider value={{ open }}>
+    <Ctx.Provider value={{ openPalette, ai, panelOpen, setPanelOpen }}>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <div className="shell">
-        <aside className="sidebar" aria-label="Workspace navigation">
-          <a href="/app" className="sidebar__brand" aria-label="DAZUVO overview">
-            <img src="/brand/dazuvo-logo.png" alt="DAZUVO" width={1079} height={203} />
-          </a>
-          <WorkspaceSwitcher current={workspace} workspaces={workspaces} />
-          <nav aria-label="Primary">
-            <NavLinks path={path} />
-          </nav>
-          <div className="sidebar__foot">
-            <UserMenu user={user} up />
-          </div>
+      <div className="dz" data-rail={rail ? '' : undefined}>
+        <aside className="dz-side" id="dz-side" aria-label="Navigation">
+          <Sidebar {...props} rail={rail} onToggleRail={toggleRail} />
         </aside>
-        <div className="main">
-          <header className="topbar" data-scrolled={scrolled ? '' : undefined}>
-            <a href="/app" className="topbar__mobile-brand" aria-label="DAZUVO overview">
+
+        <div className="dz-main">
+          <header className="dz-mobilebar">
+            <button type="button" className="dz-icon-btn" onClick={() => setDrawer(true)} aria-label="Open navigation" aria-expanded={drawer} aria-controls="dz-drawer">
+              <IconMenu />
+            </button>
+            <a href="/app" className="dz-mobilebar__brand" aria-label="DAZUVO home">
               <img src="/brand/dazuvo-logo.png" alt="DAZUVO" width={1079} height={203} />
             </a>
-            <div className="topbar__crumbs">
-              <span>{workspace.name}</span>
-              <span aria-hidden="true">/</span>
-              <strong>{section ? CRUMB[section] : 'Workspace'}</strong>
-            </div>
-            <button type="button" className="cmd-trigger" onClick={() => open()} aria-label="Search or run a command" aria-keyshortcuts="Control+K Meta+K">
-              <IconSearch />
-              <span>Search, jump to or create…</span>
-              <kbd className="kbd">⌘K</kbd>
-            </button>
+            <a href="/app" className="dz-icon-btn" aria-label="New conversation">
+              <IconCompose />
+            </a>
           </header>
-          <main id="main" className="content" tabIndex={-1}>
+          <main id="main" className="dz-sheet" tabIndex={-1}>
             {children}
           </main>
         </div>
       </div>
 
-      <div className="mobile-sheet" data-open={sheet ? '' : undefined} id="mobile-nav" aria-hidden={!sheet}>
-        {sheet && (
-          <>
-            <WorkspaceSwitcher current={workspace} workspaces={workspaces} />
-            <nav aria-label="All sections">
-              <NavLinks path={path} onNavigate={() => setSheet(false)} />
-            </nav>
-            <div style={{ marginTop: 24 }}>
-              <UserMenu user={user} up />
-            </div>
-          </>
-        )}
+      <div className="dz-drawer" id="dz-drawer" data-open={drawer ? '' : undefined} aria-hidden={!drawer} inert={!drawer}>
+        <div className="dz-drawer__scrim" onClick={() => setDrawer(false)} />
+        <div className="dz-drawer__panel dz-side" role="dialog" aria-modal="true" aria-label="Navigation">
+          {drawer && <Sidebar {...props} rail={false} onClose={() => setDrawer(false)} />}
+        </div>
       </div>
-      <nav className="mobile-tabs" aria-label="Quick navigation">
-        <a href="/app" aria-current={path === '/app' ? 'page' : undefined}>
-          <IconOverview />
-          Overview
-        </a>
-        <a href="/app/brain" aria-current={isActive(path, '/app/brain') ? 'page' : undefined}>
-          <IconBrain />
-          Brain
-        </a>
-        <button type="button" onClick={() => open()} aria-label="Open command menu">
-          <IconCommand />
-          Command
-        </button>
-        <a href="/app/projects" aria-current={isActive(path, '/app/projects') ? 'page' : undefined}>
-          <IconProjects />
-          Projects
-        </a>
-        <button type="button" onClick={() => setSheet((s) => !s)} aria-expanded={sheet} aria-controls="mobile-nav">
-          {sheet ? <IconClose /> : <IconMenu />}
-          {sheet ? 'Close' : 'More'}
-        </button>
-      </nav>
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} initialQuery={initialQuery} />
-    </PaletteCtx.Provider>
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} initialQuery={initialQuery} ai={ai} />
+    </Ctx.Provider>
   );
 }

@@ -13,35 +13,34 @@ export type NavItem = {
   summary?: string;
 };
 
+/** Sidebar: a short, deliberate set of places that all work today. */
 export const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: 'Workspace',
     items: [
-      { key: 'overview', label: 'Overview', href: '/app', icon: 'overview', status: 'available' },
-      { key: 'brain', label: 'Business Brain', href: '/app/brain', icon: 'brain', status: 'available' },
-      { key: 'intelligence', label: 'Intelligence', href: '/app/intelligence', icon: 'intelligence', status: 'planned' },
-      { key: 'strategy', label: 'Strategy', href: '/app/strategy', icon: 'strategy', status: 'planned' },
-      { key: 'creative', label: 'Creative Studio', href: '/app/creative', icon: 'creative', status: 'planned' },
-      { key: 'campaigns', label: 'Campaigns', href: '/app/campaigns', icon: 'campaigns', status: 'planned' },
-    ],
-  },
-  {
-    group: 'Growth',
-    items: [
-      { key: 'funnels', label: 'Funnels & Conversion', href: '/app/funnels', icon: 'funnels', status: 'planned' },
-      { key: 'analytics', label: 'Analytics', href: '/app/analytics', icon: 'analytics', status: 'planned' },
-      { key: 'automations', label: 'Automations', href: '/app/automations', icon: 'automations', status: 'planned' },
-    ],
-  },
-  {
-    group: 'Management',
-    items: [
+      { key: 'research', label: 'Research', href: '/app/research', icon: 'research', status: 'available' },
       { key: 'projects', label: 'Projects', href: '/app/projects', icon: 'projects', status: 'available' },
-      { key: 'assets', label: 'Assets', href: '/app/assets', icon: 'assets', status: 'available' },
-      { key: 'team', label: 'Team', href: '/app/team', icon: 'team', status: 'available' },
-      { key: 'settings', label: 'Settings', href: '/app/settings', icon: 'settings', status: 'available' },
+      { key: 'library', label: 'Library', href: '/app/library', icon: 'library', status: 'available' },
+      { key: 'brain', label: 'Business Brain', href: '/app/brain', icon: 'brain', status: 'available' },
     ],
   },
+];
+
+/** Reachable from search and the account menu rather than the sidebar. */
+export const MORE: NavItem[] = [
+  { key: 'intelligence', label: 'All conversations', href: '/app/intelligence', icon: 'chat', status: 'available' },
+  { key: 'team', label: 'Team', href: '/app/team', icon: 'team', status: 'available' },
+  { key: 'settings', label: 'Settings', href: '/app/settings', icon: 'settings', status: 'available' },
+];
+
+/** Later modules: foundation pages exist, clearly marked as not available. Kept out of the sidebar. */
+export const LATER: NavItem[] = [
+  { key: 'strategy', label: 'Strategy', href: '/app/strategy', icon: 'strategy', status: 'planned' },
+  { key: 'creative', label: 'Creative Studio', href: '/app/creative', icon: 'creative', status: 'planned' },
+  { key: 'campaigns', label: 'Campaigns', href: '/app/campaigns', icon: 'campaigns', status: 'planned' },
+  { key: 'funnels', label: 'Funnels & Conversion', href: '/app/funnels', icon: 'funnels', status: 'planned' },
+  { key: 'analytics', label: 'Analytics', href: '/app/analytics', icon: 'analytics', status: 'planned' },
+  { key: 'automations', label: 'Automations', href: '/app/automations', icon: 'automations', status: 'planned' },
 ];
 
 export type BrainInput = 'business' | 'offerings' | 'audience' | 'brand' | 'marketing';
@@ -57,14 +56,6 @@ export type ModuleSpec = {
 
 /** What each planned module is for, and which Business Brain sections it will read. */
 export const MODULES: Record<string, ModuleSpec> = {
-  intelligence: {
-    key: 'intelligence',
-    label: 'Intelligence',
-    purpose: 'Market, competitor and audience research grounded in your business context.',
-    willDo: ['Research markets and competitors you name', 'Summarise audience signals and trends', 'Turn findings into notes in your Business Brain'],
-    uses: ['business', 'offerings', 'audience'],
-    todayYouCan: 'Record what you already know about your market and competitors as notes in the Business Brain.',
-  },
   strategy: {
     key: 'strategy',
     label: 'Strategy',

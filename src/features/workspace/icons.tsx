@@ -13,6 +13,9 @@ import {
   IconStrategy,
   IconTeam,
   IconShield,
+  IconChat,
+  IconResearch,
+  IconLibrary,
 } from '@/ui/Icons';
 
 export const NAV_ICONS: Record<string, (p: React.SVGProps<SVGSVGElement>) => React.ReactElement> = {
@@ -30,4 +33,7 @@ export const NAV_ICONS: Record<string, (p: React.SVGProps<SVGSVGElement>) => Rea
   team: IconTeam,
   settings: IconSettings,
   admin: IconShield,
+  chat: IconChat,
+  research: IconResearch,
+  library: IconLibrary,
 };

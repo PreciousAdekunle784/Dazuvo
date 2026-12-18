@@ -155,6 +155,38 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"conversations": {
+                  Row: {
+                    "archived_at": string | null,"created_at": string,"created_by": string,"id": string,"last_message_at": string,"mode": string,"project_id": string | null,"saved_at": string | null,"title": string,"updated_at": string,"use_brain": boolean,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string | null,"created_at"?: string,"created_by": string,"id"?: string,"last_message_at"?: string,"mode"?: string,"project_id"?: string | null,"saved_at"?: string | null,"title"?: string,"updated_at"?: string,"use_brain"?: boolean,"workspace_id": string
+                  }
+                  Update: {
+                    "archived_at"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"last_message_at"?: string,"mode"?: string,"project_id"?: string | null,"saved_at"?: string | null,"title"?: string,"updated_at"?: string,"use_brain"?: boolean,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "conversations_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "conversations_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "conversations_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"invitation_redemptions": {
                   Row: {
                     "id": string,"invitation_id": string,"redeemed_at": string,"user_id": string
@@ -276,6 +308,52 @@ isOneToOne: false
       columns: ["workspace_id"]
 isOneToOne: true
       referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"message_attachments": {
+                  Row: {
+                    "asset_id": string,"message_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "asset_id": string,"message_id": string
+                  }
+                  Update: {
+                    "asset_id"?: string,"message_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "message_attachments_asset_id_fkey"
+      columns: ["asset_id"]
+isOneToOne: false
+      referencedRelation: "assets"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_attachments_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "messages"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"messages": {
+                  Row: {
+                    "content": string,"conversation_id": string,"created_at": string,"error": string | null,"id": string,"model": string | null,"provider": string | null,"role": string,"sources": NonNullable<Json>,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "content"?: string,"conversation_id": string,"created_at"?: string,"error"?: string | null,"id"?: string,"model"?: string | null,"provider"?: string | null,"role": string,"sources"?: NonNullable<Json>,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "content"?: string,"conversation_id"?: string,"created_at"?: string,"error"?: string | null,"id"?: string,"model"?: string | null,"provider"?: string | null,"role"?: string,"sources"?: NonNullable<Json>,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "messages_conversation_id_fkey"
+      columns: ["conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
       referencedColumns: ["id"]
     }
                   ]
@@ -626,6 +704,9 @@ isOneToOne: false
                            },
 "is_workspace_member":
 { Args: { "ws": string }; Returns: boolean
+                           },
+"owns_conversation":
+{ Args: { "cid": string }; Returns: boolean
                            },
 "project_workspace":
 { Args: { "p": string }; Returns: string

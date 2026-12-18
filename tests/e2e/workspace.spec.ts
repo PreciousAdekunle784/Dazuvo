@@ -8,7 +8,7 @@ test('onboarding can be left part-way and the workspace still works', async ({ p
   const errors = collectErrors(page);
   const { id } = await userWithWorkspace(page, 'partial', 'Halfway Co');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('partial');
-  await expect(page.getByText('Finish setting up your workspace')).toBeVisible();
+  await expect(page.getByText('Workspace setup is on step 2 of 5.')).toBeVisible();
   const { data } = await service.from('profiles').select('onboarding_completed_at, onboarding_step').eq('id', id).single();
   expect(data!.onboarding_completed_at).toBeNull();
   // Return to setup later, at the step they reached.
@@ -77,7 +77,7 @@ test('projects: create, view and find them from the command palette', async ({ p
   await expect(page.getByRole('heading', { name: 'Spring launch' })).toBeVisible();
 
   await page.goto('/app');
-  await page.getByRole('button', { name: 'Search or run a command' }).click();
+  await page.getByRole('button', { name: /^Search/ }).click();
   const input = page.getByRole('combobox');
   await expect(input).toBeVisible();
   await input.fill('Spring');
@@ -104,7 +104,7 @@ test('settings: profile changes save and show in the shell', async ({ page }) =>
   await expect(page.getByText('Profile saved.')).toBeVisible();
   await page.reload();
   await expect(page.locator('#s-name')).toHaveValue('Grace Hopper');
-  await expect(page.locator('.user-btn__name').first()).toHaveText('Grace Hopper');
+  await expect(page.locator('.dz-user__name').first()).toHaveText('Grace Hopper');
 });
 
 test('workspace isolation: one user cannot reach another workspace', async ({ page, browser }) => {
@@ -121,22 +121,22 @@ test('workspace isolation: one user cannot reach another workspace', async ({ pa
 
 test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test('bottom navigation and the More sheet work on a phone', async ({ page }) => {
+  test('the navigation drawer works on a phone and nothing overflows', async ({ page }) => {
     await userWithWorkspace(page, 'mobile', 'Pocket Co');
-    const tabs = page.getByRole('navigation', { name: 'Quick navigation' });
-    await expect(tabs).toBeVisible();
-    await expect(page.locator('.sidebar')).toBeHidden();
-    await tabs.getByRole('link', { name: 'Brain' }).click();
-    await expect(page).toHaveURL(/\/app\/brain/);
+    await expect(page.locator('.dz > .dz-side')).toBeHidden();
     // Tap again if the first tap landed before the page finished loading its scripts.
     await expect(async () => {
-      await tabs.getByRole('button', { name: /More|Close/ }).click();
-      await expect(tabs.getByRole('button', { name: 'Close' })).toBeVisible({ timeout: 1000 });
+      await page.getByRole('button', { name: 'Open navigation' }).click();
+      await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 15_000 });
-    await page.getByRole('navigation', { name: 'All sections' }).getByRole('link', { name: 'Team' }).click();
-    await expect(page).toHaveURL(/\/app\/team/);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    expect(overflow).toBe(false);
+    await page.getByRole('dialog', { name: 'Navigation' }).getByRole('link', { name: 'Business Brain' }).click();
+    await expect(page).toHaveURL(/\/app\/brain/);
+    await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeHidden();
+    for (const path of ['/app', '/app/brain', '/app/library', '/app/intelligence', '/app/team']) {
+      await page.goto(path);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow, path).toBe(false);
+    }
   });
 });
 

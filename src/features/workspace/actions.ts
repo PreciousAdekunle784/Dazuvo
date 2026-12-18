@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireActiveUser, requireWorkspace } from '@/server/auth/session';
-import { getAiProvider } from '@/server/ai/provider';
 
 /** Switch workspace. The database trigger rejects workspaces the user isn't in. */
 export async function switchWorkspaceAction(formData: FormData) {
@@ -40,20 +39,6 @@ export async function searchWorkspaceAction(query: string): Promise<SearchHit[]>
     ...(knowledge.data ?? []).map((k) => ({ type: 'knowledge' as const, id: k.id, title: k.title, detail: k.kind, href: `/app/brain?tab=knowledge#k-${k.id}` })),
     ...(offerings.data ?? []).map((o) => ({ type: 'offering' as const, id: o.id, title: o.name, detail: 'Product or service', href: `/app/brain?tab=offerings#o-${o.id}` })),
     ...(audiences.data ?? []).map((a) => ({ type: 'audience' as const, id: a.id, title: a.name, detail: 'Audience', href: `/app/brain?tab=audience#a-${a.id}` })),
-    ...(assets.data ?? []).map((a) => ({ type: 'asset' as const, id: a.id, title: a.file_name, detail: 'File', href: `/app/assets#f-${a.id}` })),
+    ...(assets.data ?? []).map((a) => ({ type: 'asset' as const, id: a.id, title: a.file_name, detail: 'File', href: `/app/library#f-${a.id}` })),
   ];
-}
-
-export type AskResult = { ok: true; text: string } | { ok: false; reason: 'not_configured' | 'provider_error'; message: string };
-
-/** The assistant entry point. Without a configured provider it says so; nothing is sent. */
-export async function askAssistantAction(prompt: string): Promise<AskResult> {
-  await requireWorkspace();
-  const p = String(prompt ?? '').trim().slice(0, 2000);
-  const provider = getAiProvider();
-  if (!provider.configured) {
-    return { ok: false, reason: 'not_configured', message: 'The AI assistant isn’t connected in this version of DAZUVO, so your request wasn’t sent anywhere.' };
-  }
-  const result = await provider.generate({ messages: [{ role: 'user', content: p }] });
-  return result.ok ? { ok: true, text: result.text } : { ok: false, reason: result.reason, message: result.message };
 }

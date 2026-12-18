@@ -131,6 +131,16 @@ It is not a single JSON blob. `src/server/context/getBusinessContext(workspaceId
 ## 6. Extension points for later phases
 
 - **Plans and entitlements:** `workspaces.plan` exists, but no billing is built. Authentication never reads it.
-- **AI providers:** implement `AiProvider` in `src/server/ai/provider.ts`, add it to the registry there, and select it with `AI_PROVIDER`. Until then `getAiProvider()` returns a provider that reports "not configured", and the command palette says so instead of answering.
+- **AI providers:** implement the `AiProvider` interface in `src/server/ai/types.ts` (a `stream()` that yields `text` and `source` events and honours the abort signal, plus `capabilities: { attachments, webSearch }`), add it to the registry in `src/server/ai/provider.ts`, and select it with `AI_PROVIDER`. Keys stay in server environment variables. Until then `getAiProvider()` reports "not configured": the composer is disabled and the reply endpoint returns 503. The interface adapts to the capabilities: the attach button and Research mode appear only when the provider supports them.
 - **Modules:** `src/features/workspace/modules.ts` records each module's status, purpose and the Business Brain sections it will read. Planned modules render one foundation page (`app/[module]`) that says they aren't available, shows live completeness of their inputs, and links to projects filed under that area. Building a module means adding a real route for it, which takes precedence over the foundation page.
 - **Notifications:** `src/server/email/notify.ts` is the single entry point. Later channels (in-app, digest) plug in behind it.
+
+## 7. Conversations (AI workspace)
+
+Design: [DESIGN-AI-WORKSPACE.md](DESIGN-AI-WORKSPACE.md).
+
+- **Tables:** `conversations` (per workspace, private to `created_by`; title, mode `chat`/`research`, optional project, Brain switch, saved/archived timestamps), `messages` (role, content, status `complete`/`streaming`/`stopped`/`error`, provider, model, sources) and `message_attachments` (links a user turn to private files of kind `chat_attachment`).
+- **Who writes what:** RLS lets a member create conversations and add their own *user* turns only. Assistant replies, statuses and sources are written by the server with the service role, so nobody can plant an "AI" answer. A partial unique index allows one streaming reply per conversation.
+- **Flow:** `sendMessageAction` (server action) validates, rate-limits and stores the user turn → the page calls `POST /api/conversations/:id/reply`, which checks the session and account status, loads the conversation under the caller's RLS (404 for anyone else), builds the prompt (system + Business Brain context when switched on + history + attachments if supported), inserts a `streaming` reply and streams NDJSON (`start`, `text`, `source`, `done`, `error`). It saves progress every 1.5 s and on finish, stop (client abort) or error.
+- **Requirements:** the reply endpoint needs `SUPABASE_SECRET_KEY` (it answers 503 without it) and a configured provider.
+- **Test provider:** `AI_PROVIDER=test` with `DAZUVO_TEST_AI=true` enables a deterministic echo provider for development and the browser tests. It is refused when `NODE_ENV=production`, and every reply it writes is labelled "Test provider · not AI".

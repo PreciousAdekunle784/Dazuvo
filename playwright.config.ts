@@ -23,6 +23,6 @@ export default defineConfig({
     url: 'http://localhost:3000/login',
     reuseExistingServer: true,
     timeout: 120_000,
-    env: { DAZUVO_DISABLE_RATE_LIMIT: 'true' },
+    env: { DAZUVO_DISABLE_RATE_LIMIT: 'true', DAZUVO_TEST_AI: 'true', AI_PROVIDER: 'test' },
   },
 });

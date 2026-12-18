@@ -6,13 +6,88 @@ import { FileLink } from '@/features/assets/FileLink';
 import { DeleteAsset } from '@/features/assets/DeleteAsset';
 import { ASSET_KINDS, KIND_LABEL, formatBytes, type AssetKind } from '@/lib/files';
 import { relativeTime } from '@/lib/format';
+import { listConversations } from '@/features/intelligence/queries';
+import { LibraryTabs } from './LibraryTabs';
 
-export const metadata: Metadata = { title: 'Assets' };
+export const metadata: Metadata = { title: 'Library' };
 
-export default async function AssetsPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
+type Tab = 'files' | 'saved' | 'knowledge';
+
+export default async function LibraryPage({ searchParams }: { searchParams: Promise<{ kind?: string; tab?: string }> }) {
   const sp = await searchParams;
+  const tab: Tab = sp.tab === 'saved' || sp.tab === 'knowledge' ? sp.tab : 'files';
   const kind = ASSET_KINDS.includes(sp.kind as AssetKind) ? (sp.kind as AssetKind) : null;
   const { supabase, workspace } = await requireWorkspace();
+  const head = (
+    <PageHead eyebrow="Workspace" title="Library" actions={tab === 'files' ? <Uploader kind={kind && kind !== 'brand_logo' && kind !== 'brand_guideline' && kind !== 'chat_attachment' ? kind : 'reference'} label="Upload files" multiple compact /> : undefined}>
+      Everything you keep: files, conversations you’ve saved, and the knowledge in your Business Brain. Files are private and open through short-lived links.
+    </PageHead>
+  );
+
+  if (tab === 'saved') {
+    const saved = await listConversations(supabase, workspace.id, { filter: 'saved', limit: 100 });
+    return (
+      <>
+        {head}
+        <div className="stack-lg">
+          <LibraryTabs tab={tab} />
+          {saved.length === 0 ? (
+            <EmptyState title="Nothing saved yet">Save a conversation from its menu to keep it here.</EmptyState>
+          ) : (
+            <ul className="dz-list" role="list">
+              {saved.map((c) => (
+                <li key={c.id}>
+                  <a className="dz-list__item" href={`/app/c/${c.id}`}>
+                    <span className="dz-list__title">{c.title}</span>
+                    <span className="dz-list__meta">
+                      {c.mode === 'research' ? 'Research · ' : ''}
+                      {relativeTime(c.lastMessageAt)}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  if (tab === 'knowledge') {
+    const { data: items } = await supabase
+      .from('knowledge_items')
+      .select('id, kind, title, category, url, updated_at')
+      .eq('workspace_id', workspace.id)
+      .order('updated_at', { ascending: false })
+      .limit(200);
+    return (
+      <>
+        {head}
+        <div className="stack-lg">
+          <LibraryTabs tab={tab} />
+          {(items?.length ?? 0) === 0 ? (
+            <EmptyState title="No knowledge yet" action={<a className="btn btn--secondary" href="/app/brain?tab=knowledge&new=note">Add a note</a>}>
+              Notes, links and documents you add to the Business Brain appear here.
+            </EmptyState>
+          ) : (
+            <ul className="dz-list" role="list">
+              {items!.map((k) => (
+                <li key={k.id}>
+                  <a className="dz-list__item" href={`/app/brain?tab=knowledge#k-${k.id}`}>
+                    <span className="dz-list__title">{k.title}</span>
+                    <span className="dz-list__meta">
+                      {k.kind === 'link' ? 'Link' : k.kind === 'document' ? 'Document' : 'Note'} · {k.category} · {relativeTime(k.updated_at)}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </>
+    );
+  }
+
   let q = supabase
     .from('assets')
     .select('id, file_name, kind, mime_type, size_bytes, created_at, project:projects(id, name), uploader:profiles(full_name, email)')
@@ -26,16 +101,15 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHead eyebrow="Management" title="Assets" actions={<Uploader kind={kind && kind !== 'brand_logo' && kind !== 'brand_guideline' ? kind : 'reference'} label="Upload files" multiple compact />}>
-        Every file in this workspace: logos, guidelines, documents, references and project files. Files are private and open through short-lived links.
-      </PageHead>
+      {head}
       <div className="stack-lg">
-        <nav className="tabs" aria-label="File types">
-          <a href="/app/assets" aria-current={!kind ? 'page' : undefined}>
+        <LibraryTabs tab={tab} />
+        <nav className="dz-filter" aria-label="File types">
+          <a href="/app/library" aria-current={!kind ? 'page' : undefined}>
             All
           </a>
           {ASSET_KINDS.map((k) => (
-            <a key={k} href={`/app/assets?kind=${k}`} aria-current={kind === k ? 'page' : undefined}>
+            <a key={k} href={`/app/library?kind=${k}`} aria-current={kind === k ? 'page' : undefined}>
               {KIND_LABEL[k]}
             </a>
           ))}

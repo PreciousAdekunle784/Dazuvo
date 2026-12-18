@@ -1,13 +1,14 @@
 # DAZUVO
 
-The DAZUVO marketing site and the Phase One product: accounts, registration
-policy, onboarding, the Business Brain, the workspace dashboard, projects,
-files, teams and the platform admin console.
+The DAZUVO marketing site and the product: accounts, registration policy,
+onboarding, the Business Brain, the AI workspace (conversations, research,
+documents; no AI provider connected yet), projects, the library, teams and the
+platform admin console.
 
 - **Next.js 16** (App Router, TypeScript) on Vercel
 - **Supabase**: Postgres with row-level security, Auth, private Storage
 - **Plain CSS design system** (`src/ui/styles`), no UI framework
-- **Tests**: 71 database tests (pgTAP) + 43 browser tests (Playwright; 4 of them run only with email confirmation switched off)
+- **Tests**: 88 database tests (pgTAP) + 52 browser tests (Playwright; 4 run only with email confirmation switched off, 1 only with AI switched off)
 
 > **Status:** works end to end against a local Supabase stack. Production needs
 > a Supabase project, environment variables and SMTP. See
@@ -49,8 +50,9 @@ npm run admin:grant -- you@company.com
 | `npm run admin:grant -- <email> [--revoke]` | Grant or remove platform admin (needs the secret key) |
 | `bash scripts/db-types.sh` | Regenerate `src/lib/database.types.ts` from the local database |
 
-Run the browser tests with rate limits off: `DAZUVO_DISABLE_RATE_LIMIT=true npm run dev`
-(Playwright starts it that way if no server is running). The flag is ignored in production.
+Run the browser tests with rate limits off and the labelled test provider on:
+`DAZUVO_DISABLE_RATE_LIMIT=true DAZUVO_TEST_AI=true AI_PROVIDER=test npm run dev`
+(Playwright starts it that way if no server is running). These flags are ignored in production.
 
 ## Where things are
 

@@ -42,3 +42,21 @@ export const IconTrash = base(<><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 
 export const IconSpark = base(<><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></>);
 export const IconUsers = IconTeam;
 export const IconDots = base(<><circle cx="5" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="19" cy="12" r="1" fill="currentColor" /></>);
+
+// ── AI workspace ─────────────────────────────────────────────────────
+export const IconSidebar = base(<><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9 4v16" /></>);
+export const IconPanelRight = base(<><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M15 4v16" /></>);
+export const IconCompose = base(<><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L13 14l-4 1 1-4z" /></>);
+export const IconChat = base(<><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></>);
+export const IconResearch = base(<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.6 3.5 5.4 3.5 8.5s-1.1 5.9-3.5 8.5c-2.4-2.6-3.5-5.4-3.5-8.5S9.6 6.1 12 3.5z" /></>);
+export const IconLibrary = base(<><path d="M5 4h3v16H5zM10 4h3v16h-3z" /><path d="m15.5 5.2 2.9-.8 3.1 15.4-2.9.8z" /></>);
+export const IconStar = base(<><path d="m12 4 2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4l-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" /></>);
+export const IconArchive = base(<><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4" /></>);
+export const IconPencil = base(<><path d="M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19z" /></>);
+export const IconCopy = base(<><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>);
+export const IconRetry = base(<><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></>);
+export const IconStop = base(<><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" /></>);
+export const IconSend = base(<><path d="M12 19V5M6 11l6-6 6 6" /></>);
+export const IconPaperclip = base(<><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-7.8 7.8a1.7 1.7 0 0 1-2.4-2.4l7.1-7.1" /></>);
+export const IconDocument = base(<><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>);
+export const IconExpand = base(<><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></>);
