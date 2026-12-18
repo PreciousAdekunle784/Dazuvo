@@ -219,12 +219,17 @@ export async function confirmEmailLinkAction(formData: FormData): Promise<void> 
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
+  // With secure email change, the first of the two links is accepted without
+  // returning a user: the change completes when the other link is opened.
+  if (type === 'email_change') {
+    if (error) redirect('/app/settings?email=link');
+    redirect(data.user && !data.user.new_email ? '/app/settings?email=updated' : '/app/settings?email=partial');
+  }
   if (error || !data.user) {
     redirect(type === 'recovery' ? '/forgot-password?error=link' : '/verify?error=link');
   }
 
   if (type === 'recovery') redirect('/reset-password');
-  if (type === 'email_change') redirect('/app/settings?email=updated');
 
   await afterVerification(data.user.id);
   const after = safeNext(data.user.user_metadata?.after_verify, '');

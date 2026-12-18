@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { collectErrors, createUser, service, setPolicy, signIn, uniqueEmail, userWithWorkspace } from './helpers';
+import { PASSWORD, collectErrors, createUser, linkFrom, service, setPolicy, signIn, uniqueEmail, userWithWorkspace, waitForMail } from './helpers';
 
 test.beforeAll(() => setPolicy({}));
 
@@ -128,10 +128,50 @@ test.describe('mobile', () => {
     await expect(page.locator('.sidebar')).toBeHidden();
     await tabs.getByRole('link', { name: 'Brain' }).click();
     await expect(page).toHaveURL(/\/app\/brain/);
-    await tabs.getByRole('button', { name: 'More' }).click();
+    // Tap again if the first tap landed before the page finished loading its scripts.
+    await expect(async () => {
+      await tabs.getByRole('button', { name: /More|Close/ }).click();
+      await expect(tabs.getByRole('button', { name: 'Close' })).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
     await page.getByRole('navigation', { name: 'All sections' }).getByRole('link', { name: 'Team' }).click();
     await expect(page).toHaveURL(/\/app\/team/);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
   });
+});
+
+test('settings: password change re-checks the current password; email change needs both addresses', async ({ page }) => {
+  const { email } = await userWithWorkspace(page, 'secure', 'Secure Co');
+  await page.goto('/app/settings?tab=security');
+  await page.fill('#s-current', 'NotMyPassword1');
+  await page.fill('#s-password', 'Brand-new-Passw0rd');
+  await page.fill('#s-confirm', 'Brand-new-Passw0rd');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByText('That password isn’t right.')).toBeVisible();
+
+  await page.fill('#s-current', PASSWORD);
+  await page.fill('#s-password', 'Brand-new-Passw0rd');
+  await page.fill('#s-confirm', 'Brand-new-Passw0rd');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByText('Password changed. Other devices have been signed out.')).toBeVisible();
+  await waitForMail(email, /password was changed/i);
+
+  const next = uniqueEmail('moved');
+  await page.goto('/app/settings');
+  await page.fill('#s-email', next);
+  await page.getByRole('button', { name: 'Change email' }).click();
+  await expect(page.getByText(/We’ve sent confirmation links to/)).toBeVisible();
+  for (const to of [email, next]) {
+    const mail = await waitForMail(to, /new email/i);
+    await page.goto(linkFrom(mail.HTML));
+    await page.getByRole('button', { name: 'Confirm new email' }).click();
+    await expect(page).toHaveURL(/\/app\/settings\?email=(partial|updated)/);
+  }
+  await expect(page.getByText(`Your email address is now ${next}.`)).toBeVisible();
+  const { data } = await service.from('profiles').select('email').eq('email', next).maybeSingle();
+  expect(data?.email).toBe(next);
+
+  await page.request.post('/auth/signout');
+  await signIn(page, next, 'Brand-new-Passw0rd');
+  await expect(page).toHaveURL(/\/app/);
 });

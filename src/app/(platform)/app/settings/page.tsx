@@ -39,9 +39,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
       <div className="cols">
         <div className="stack-lg">
-          {sp.email === 'updated' && (
-            <Notice tone="success">Confirmation received. If we also sent a link to your other address, open it to finish the change.</Notice>
-          )}
+          {sp.email === 'updated' && <Notice tone="success">Your email address is now {profile.email}.</Notice>}
+          {sp.email === 'partial' && <Notice>One address confirmed. Open the link we sent to the other address to finish the change.</Notice>}
+          {sp.email === 'link' && <Notice tone="error">That confirmation link has expired or was already used. Start the change again.</Notice>}
 
           {tab === 'account' && (
             <>
