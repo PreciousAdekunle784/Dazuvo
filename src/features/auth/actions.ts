@@ -30,7 +30,9 @@ const policyMessages: Record<string, string> = {
 
 /**
  * Why this sign-up would be refused, in words, or null. The same database
- * function backs the sign-up trigger, which enforces it regardless.
+ * rules back the sign-up trigger, which enforces them regardless. People
+ * joining a team skip the pre-check: whether an address has a team invitation
+ * is never revealed, so only the database decides for them.
  */
 async function policyProblem(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -38,13 +40,13 @@ async function policyProblem(
   invite?: string,
   joiningTeam = false,
 ): Promise<string | null> {
-  const { data: code } = await supabase.rpc('registration_refusal', { p_email: email, p_token: invite });
+  if (joiningTeam) return null;
+  const { data: code } = await supabase.rpc('registration_refusal_public', { p_email: email, p_token: invite });
   if (!code) return null;
-  if (joiningTeam && (code === 'invitation_required' || code === 'invitation_invalid' || code === 'domain_not_allowed' || code === 'capacity_reached')) {
-    return 'This team invitation is for a different email address, or it has expired. Register with the address it was sent to.';
-  }
   return policyMessages[code] ?? 'Registration isn’t available for this address right now.';
 }
+
+const TEAM_REFUSED = 'This team invitation is for a different email address, or it has expired. Register with the address it was sent to.';
 
 export async function registerAction(_: ActionState, formData: FormData): Promise<ActionState> {
   const raw = {
@@ -98,7 +100,7 @@ export async function registerAction(_: ActionState, formData: FormData): Promis
       redirect(`/verify?email=${encodeURIComponent(email)}&sent=1`);
     }
     // A database refusal means the policy changed between the check and the sign-up.
-    const again = await policyProblem(supabase, email, invite, joiningTeam);
+    const again = joiningTeam ? TEAM_REFUSED : await policyProblem(supabase, email, invite);
     console.error('[register] sign-up failed:', error.code, error.message);
     return { message: again ?? 'We couldn’t create your account just now. Try again in a moment.', values };
   }

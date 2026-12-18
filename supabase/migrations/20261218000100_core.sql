@@ -255,7 +255,7 @@ $$;
 -- Why a sign-up would be refused right now, or null if it would be accepted.
 -- Shared by the sign-up trigger (authoritative) and the registration form
 -- (so people see the real reason). Reveals policy, never whether an account exists.
-create or replace function public.registration_refusal(p_email text, p_token text default null)
+create or replace function public.registration_refusal(p_email text, p_token text default null, p_include_team boolean default true)
 returns text language plpgsql stable security definer set search_path = '' as $$
 declare
   s public.registration_settings;
@@ -276,7 +276,7 @@ begin
       and (inv.max_uses is null or inv.use_count < inv.max_uses)
       and (inv.email is null or lower(inv.email) = v_email);
   end if;
-  if v_valid or public.has_pending_workspace_invite(v_email) then return null; end if;
+  if v_valid or (p_include_team and public.has_pending_workspace_invite(v_email)) then return null; end if;
 
   if s.mode = 'invite_only' then
     return case when v_token is null then 'invitation_required' else 'invitation_invalid' end;
@@ -287,6 +287,13 @@ begin
   end if;
   return null;
 end $$;
+
+-- The form's version. It ignores team invitations, so it can't be used to find
+-- out whether an address has been invited to a workspace.
+create or replace function public.registration_refusal_public(p_email text, p_token text default null)
+returns text language sql stable security definer set search_path = '' as $$
+  select public.registration_refusal(p_email, p_token, false);
+$$;
 
 -- Before a sign-up is stored: enforce the registration policy and redeem invitations.
 -- This is the authoritative check: it also applies to direct calls to the Auth API.
@@ -625,4 +632,5 @@ revoke execute on function public.remove_member(uuid, uuid) from public, anon;
 revoke execute on function public.accept_workspace_invitation(text) from public, anon;
 grant execute on function public.get_registration_policy() to anon, authenticated;
 grant execute on function public.check_invitation(text) to anon, authenticated;
-grant execute on function public.registration_refusal(text, text) to anon, authenticated;
+revoke execute on function public.registration_refusal(text, text, boolean) from public, anon, authenticated;
+grant execute on function public.registration_refusal_public(text, text) to anon, authenticated;

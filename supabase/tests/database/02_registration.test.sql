@@ -3,7 +3,7 @@
 -- tests insert into auth.users exactly as Supabase Auth does on sign-up.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(31);
 
 create function pg_temp.signup(p_email text, p_token text default null) returns uuid language plpgsql as $$
 declare v uuid := gen_random_uuid();
@@ -88,6 +88,17 @@ select pg_temp.settings('controlled', 0);
 create temp table pending as select pg_temp.signup('switch@x.test') as id;
 select pg_temp.settings('open');
 select is(pg_temp.verify((select id from pending)), 'active', 'mode change takes effect for the next verification, without a deploy');
+
+-- ── The public refusal check reveals policy, not team invitations ───────
+select pg_temp.settings('invite_only');
+insert into workspace_invitations (workspace_id, email, role, token_hash, invited_by, expires_at)
+select w.id, 'teamjoin@x.test', 'member', public.hash_token('team-token-xxxxxxxxxxxx'), m.user_id, now() + interval '1 day'
+from workspaces w join workspace_members m on m.workspace_id = w.id limit 1;
+set local role anon;
+select is(registration_refusal_public('teamjoin@x.test'), 'invitation_required', 'public check does not reveal that an address has a team invitation');
+select throws_ok($$ select registration_refusal('teamjoin@x.test') $$, '42501', null, 'the internal check is not callable by visitors');
+reset role;
+select pg_temp.settings('open');
 
 -- ── Admin actions ───────────────────────────────────────────────────────
 create temp table adm as select pg_temp.signup('admin@x.test') as id;

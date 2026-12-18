@@ -17,3 +17,25 @@ test('no page scrolls sideways on a phone', async ({ page }) => {
   }
   expect(bad).toEqual([]);
 });
+
+test.describe('desktop', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test('the landing page still renders and leads to registration', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/');
+    await expect(page.locator('h1').first()).toBeVisible();
+    const cta = page.locator('a[href^="/register"]').first();
+    await expect(cta).toBeVisible();
+    await expect(page.locator('a[href="/login"]').first()).toBeAttached();
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
+    expect(errors).toEqual([]);
+  });
+
+  test('an expired session is sent to sign in with a notice', async ({ page, context }) => {
+    await context.addCookies([{ name: 'sb-127-auth-token', value: 'base64-eyJhY2Nlc3NfdG9rZW4iOiJleHBpcmVkIn0', url: 'http://localhost:3000' }]);
+    await page.goto('/app');
+    await expect(page).toHaveURL(/\/login\?next=%2Fapp&expired=1/);
+    await expect(page.getByText('Your session ended. Sign in again to continue.')).toBeVisible();
+  });
+});

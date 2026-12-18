@@ -631,6 +631,9 @@ isOneToOne: false
 { Args: { "p": string }; Returns: string
                            },
 "registration_refusal":
+{ Args: { "p_email": string,"p_include_team"?: boolean,"p_token"?: string }; Returns: string
+                           },
+"registration_refusal_public":
 { Args: { "p_email": string,"p_token"?: string }; Returns: string
                            },
 "remove_member":
