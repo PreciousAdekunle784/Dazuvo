@@ -114,7 +114,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                       <td className="mono">{ws}</td>
                       <td className="muted">{shortDate(u.created_at)}</td>
                       <td>
-                        <UserActions id={u.id} status={u.account_status} verified={Boolean(u.verified_at)} self={u.id === me.id} back={back} />
+                        <UserActions id={u.id} status={u.account_status} verified={Boolean(u.verified_at)} self={u.id === me.id} back={back} compact />
                       </td>
                     </tr>
                   );

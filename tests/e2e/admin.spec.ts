@@ -34,11 +34,12 @@ test('admin: suspend and reactivate an account', async ({ page, browser }) => {
   await adminPage(page);
 
   await page.goto(`/admin/users?q=${encodeURIComponent(target)}`);
-  const row = page.getByRole('row', { name: new RegExp(target) });
-  await row.getByText('Suspend…').click();
-  await row.getByLabel(/Reason/).fill('Testing suspension');
+  await page.getByRole('row', { name: new RegExp(target) }).getByRole('link', { name: 'Manage' }).click();
+  await expect(page.getByRole('heading', { name: 'Target Person' })).toBeVisible();
+  await page.getByText('Suspend…').click();
+  await page.getByLabel(/Reason/).fill('Testing suspension');
   page.once('dialog', (d) => d.accept());
-  await row.getByRole('button', { name: 'Suspend account' }).click();
+  await page.getByRole('button', { name: 'Suspend account' }).click();
   await expect(page.getByText('Account suspended.')).toBeVisible();
   await waitForMail(target, /suspended/i);
 
@@ -56,6 +57,8 @@ test('admin: suspend and reactivate an account', async ({ page, browser }) => {
 
   await page.goto('/admin/audit');
   await expect(page.getByRole('cell', { name: 'Suspended an account' }).first()).toBeVisible();
+  // The reason is kept with the event.
+  await expect(page.getByText('reason: Testing suspension').first()).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Reactivated an account' }).first()).toBeVisible();
 });
 

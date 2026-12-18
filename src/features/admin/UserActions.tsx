@@ -2,7 +2,7 @@ import { setUserStatusAction } from './actions';
 import { ConfirmButton } from '@/ui/ConfirmButton';
 
 /** Status controls for one account. The server action and database re-check everything. */
-export function UserActions({ id, status, verified, self, back }: { id: string; status: string; verified: boolean; self: boolean; back: string }) {
+export function UserActions({ id, status, verified, self, back, compact }: { id: string; status: string; verified: boolean; self: boolean; back: string; compact?: boolean }) {
   if (self) return <span className="small faint">You</span>;
   return (
     <div className="row" style={{ gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
@@ -26,7 +26,12 @@ export function UserActions({ id, status, verified, self, back }: { id: string; 
           </button>
         </form>
       )}
-      {status !== 'suspended' && (
+      {status !== 'suspended' && compact && (
+        <a className="btn btn--quiet btn--sm" href={`/admin/users/${id}`}>
+          Manage
+        </a>
+      )}
+      {status !== 'suspended' && !compact && (
         <details className="menu">
           <summary className="btn btn--quiet btn--sm">Suspend…</summary>
           <form action={setUserStatusAction} className="menu__list stack" style={{ padding: 12, width: 260, gap: 8 }}>

@@ -530,6 +530,7 @@ a.ledger__title:hover {
 
 /* ───────────── Tables ───────────── */
 .table-wrap {
+  position: relative; /* keeps absolutely positioned labels inside the scroll area */
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -575,6 +576,8 @@ a.ledger__title:hover {
 
 /* ───────────── Tabs ───────────── */
 .tabs {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   gap: var(--s-1);
   border-bottom: 1px solid var(--line);
