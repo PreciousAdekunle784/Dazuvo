@@ -9,6 +9,8 @@
 --   'uploaded'  a file an API caller uploaded straight to storage (for inputs
 --               too large to send through the API itself). It is 'pending'
 --               until DAZUVO has checked the stored bytes, then 'ready'.
+--
+-- Safe to run more than once.
 
 alter table public.ai_files drop constraint if exists ai_files_kind_check;
 alter table public.ai_files add constraint ai_files_kind_check check (kind in ('image', 'audio'));
@@ -25,8 +27,9 @@ alter table public.ai_files add constraint ai_files_mime_type_check check (
 alter table public.ai_files drop constraint if exists ai_files_size_bytes_check;
 alter table public.ai_files add constraint ai_files_size_bytes_check check (size_bytes > 0 and size_bytes <= 26214400);
 
-alter table public.ai_files add column status text not null default 'ready' check (status in ('pending', 'ready'));
+alter table public.ai_files add column if not exists status text not null default 'ready' check (status in ('pending', 'ready'));
 -- Only uploads wait to be checked; everything DAZUVO writes itself is ready.
+alter table public.ai_files drop constraint if exists ai_files_pending_is_upload;
 alter table public.ai_files add constraint ai_files_pending_is_upload check (status = 'ready' or purpose = 'uploaded');
 -- Uploads have no model.
 alter table public.ai_files alter column model_slug drop not null;
