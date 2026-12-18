@@ -7,7 +7,7 @@ export function Footer() {
       <div className="wrap footer__inner">
         <div className="footer__brand">
           <Logo className="logo--lg" />
-          <p>An AI-powered marketing platform: research, strategy, creative, advertising, funnels and analytics in one connected system.</p>
+          <p>A marketing platform that connects research, strategy, creative, advertising, funnels and analytics in one system.</p>
         </div>
         <nav aria-label="Footer">
           <ul className="footer__links">
@@ -24,7 +24,7 @@ export function Footer() {
       </div>
       <div className="wrap footer__base">
         <p suppressHydrationWarning>© {new Date().getFullYear()} DAZUVO. All rights reserved.</p>
-        <p>Product previews are illustrative and use a fictional brand and sample data.</p>
+        <p>Capability availability is shown under Capabilities. Nothing marked in development or on the roadmap is available yet.</p>
         <a href="#top">Back to top ↑</a>
       </div>
     </footer>

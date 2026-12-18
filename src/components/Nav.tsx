@@ -18,14 +18,14 @@ export function Nav() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Highlight the section currently in view.
+  // Highlight the nav item for the section in view; sections without one clear it.
   useEffect(() => {
-    const ids = nav.map((n) => n.href.slice(1));
-    const els = ids.map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
+    const ids = new Set<string>(nav.map((n) => n.href.slice(1)));
+    const els = Array.from(document.querySelectorAll<HTMLElement>('main section[id]'));
     const io = new IntersectionObserver(
       (entries) => {
         entries.forEach((e) => {
-          if (e.isIntersecting) setActive(e.target.id);
+          if (e.isIntersecting) setActive(ids.has(e.target.id) ? e.target.id : '');
         });
       },
       { rootMargin: '-45% 0px -50% 0px' },

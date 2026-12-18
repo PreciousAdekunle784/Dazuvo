@@ -2,11 +2,8 @@
 @import '@fontsource-variable/instrument-sans/wght.css';
 @import '@fontsource/geist-mono/400.css';
 @import '@fontsource/geist-mono/500.css';
+
 @import './base.css';
-@import './ui.css';
-@import './hero.css';
-@import './problem.css';
-@import './solution.css';
-@import './capabilities.css';
-@import './how.css';
-@import './closing.css';
+@import './nav.css';
+@import './sections.css';
+@import './form.css';

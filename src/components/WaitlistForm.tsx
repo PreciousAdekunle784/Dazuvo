@@ -65,7 +65,7 @@ export function WaitlistForm() {
           <>
             <p className="wl__title">You’re on the early-access list.</p>
             <p className="wl__text">
-              We’ll email <strong>{email.trim()}</strong> when your invitation is ready.
+              We’ll email <strong>{email.trim()}</strong> when DAZUVO is ready for you.
             </p>
           </>
         ) : (

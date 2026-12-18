@@ -34,6 +34,7 @@ export type CapabilityId =
 export type Capability = {
   id: CapabilityId;
   name: string;
+  short: string;
   status: Status;
   lead: string;
   points: string[];
@@ -43,6 +44,7 @@ export type Capability = {
 export const capabilities: Capability[] = [
   {
     id: 'research',
+    short: 'Research',
     name: 'Intelligence & Research',
     status: 'early-access',
     lead: 'Understand your market, competitors and customers without weeks of manual digging — and see where the openings are.',
@@ -51,6 +53,7 @@ export const capabilities: Capability[] = [
   },
   {
     id: 'strategy',
+    short: 'Strategy',
     name: 'Marketing Strategy',
     status: 'early-access',
     lead: 'Turn research into positioning, offers and a campaign plan you can actually act on — with the reasoning shown.',
@@ -59,6 +62,7 @@ export const capabilities: Capability[] = [
   },
   {
     id: 'creative',
+    short: 'Creative',
     name: 'Creative Studio',
     status: 'early-access',
     lead: 'Generate on-brand graphics, ad concepts, social content and copy from a single brief — then refine what works.',
@@ -67,6 +71,7 @@ export const capabilities: Capability[] = [
   },
   {
     id: 'video',
+    short: 'Video & UGC',
     name: 'AI Video & UGC',
     status: 'roadmap',
     lead: 'Go from concept to script to video ad, including UGC-style creative, without a production schedule.',
@@ -75,6 +80,7 @@ export const capabilities: Capability[] = [
   },
   {
     id: 'ads',
+    short: 'Advertising',
     name: 'Advertising Intelligence',
     status: 'in-development',
     lead: 'Plan campaigns, choose the right creative and get clear guidance on where budget is working — you stay in control.',
@@ -83,6 +89,7 @@ export const capabilities: Capability[] = [
   },
   {
     id: 'funnels',
+    short: 'Funnels',
     name: 'Funnels & Conversion',
     status: 'in-development',
     lead: 'Build landing pages and journeys around your offer, then find the steps where people drop off.',
@@ -91,6 +98,7 @@ export const capabilities: Capability[] = [
   },
   {
     id: 'automation',
+    short: 'Automation',
     name: 'Automation',
     status: 'roadmap',
     lead: 'Hand repetitive marketing work to workflows that run in the background — with your approval where it matters.',
@@ -99,6 +107,7 @@ export const capabilities: Capability[] = [
   },
   {
     id: 'analytics',
+    short: 'Analytics',
     name: 'Analytics & Insights',
     status: 'in-development',
     lead: 'See campaign performance in one place, with plain-language summaries and recommendations for what to do next.',

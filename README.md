@@ -3,8 +3,9 @@
 Marketing site for DAZUVO, the AI marketing and business operating platform.
 
 Vite + React 19 + TypeScript, with GSAP + ScrollTrigger for motion. The page is
-prerendered at build time, so the full markup (and the hero composition) is in
-the HTML before any JavaScript runs.
+prerendered at build time, so the full page is in the HTML before any JavaScript
+runs. The site has no illustrations, mock interfaces or sample data: it is
+built from typography, layout and motion.
 
 ## Scripts
 
@@ -38,11 +39,11 @@ project's Vercel production domain for canonical and Open Graph URLs.
 ```
 src/
   config/      brand, navigation, capability content + status
-  motion/      GSAP setup and the shared motion vocabulary (eases, durations, media queries)
+  motion/      gsap.ts (eases, durations, media queries), reveal.ts (shared motion
+               primitives), useSectionMotion.ts (standard heading entrance + section hook)
   components/  Nav, Logo, WaitlistForm, Footer, Icons
   sections/    one file per page section (Hero … FinalCta)
-  previews/    the eight product-UI previews used in Capabilities
-  styles/      tokens (base.css), product UI kit (ui.css), per-section CSS
+  styles/      base.css (tokens, type, controls), nav.css, sections.css, form.css
 scripts/prerender.mjs   injects SSR markup, font preloads and SITE_URL into index.html
 ```
 
@@ -51,14 +52,30 @@ scripts/prerender.mjs   injects SSR markup, font preloads and SITE_URL into inde
 The accent `--lime` in `src/styles/base.css` is `#82EA0E`, sampled from the logo's arrow, so the
 interface and the logo share one green. Text on the accent is always near-black (12.9:1 contrast).
 
-## Motion notes
+## Motion system
 
-- All motion lives in `useGSAP` hooks scoped to each section, inside `gsap.matchMedia`, so it is
-  reverted cleanly and never runs under `prefers-reduced-motion: reduce`.
-- Every section is fully composed without JavaScript or motion: animations start from the
-  finished layout (`gsap.from`), so the static state is always the designed state.
-- No scroll hijacking. The Problem and How It Works sections use sticky tracks with
-  scrubbed ScrollTriggers on desktop and simpler one-shot reveals on mobile.
-- Ambient loops pause when their section is offscreen.
-- All product previews use a fictional business ("Orrin Coffee") and are labelled as sample data.
-  The site contains no testimonials, customer logos, user counts or performance statistics.
+The motion language is translated from the supplied Dribbble reference (Outcrowd's
+"Chat & Pay" motion piece), measured frame by frame: every transition there has a fast
+attack and a long settle, then a hold, with no overshoot, bounce or spin. In code that is
+`expo.out` over about 1.1s (`src/motion/gsap.ts`). The primitives in `src/motion/reveal.ts`
+each map to something the reference does:
+
+| Primitive | In the reference | Where it is used |
+| --- | --- | --- |
+| `statement` | Headline lines sharpen out of a blur while rising; the accent phrase lands a beat late | Every section heading |
+| hero pull-back | The opening scene settles from slightly close to rest | Hero entrance |
+| scene recede | The outgoing scene dims and shrinks as the next one arrives | Hero, on scroll |
+| `panel` | An inset rounded panel expands to fill the frame | Capabilities, Audiences, final call to action (desktop) |
+| card fan | Cards sweep in from depth in perspective | Platform modules (desktop) |
+| single-word beats | One word per scene, swapped with a timed hand-off | How It Works (desktop) |
+| `count` | Numbers roll quickly to their value and decelerate | About figures |
+| `rule` / `mask` / `rise` | Supporting elements follow the statement in sequence | Lists and rows |
+
+- Everything runs inside `gsap.matchMedia`, so it reverts cleanly and never runs under
+  `prefers-reduced-motion: reduce`. Every section is fully composed without JavaScript or motion.
+- Desktop-only effects (card fan, panels, pinned How It Works, scattered problem lines) fall
+  back to simpler reveals on mobile. Whether the pinned stage exists is decided in CSS before
+  first paint (the `dz-anim` class in `index.html`), so nothing shifts on load.
+- No scroll hijacking: scroll position drives the scrubbed effects; nothing takes over the wheel.
+- The site contains no testimonials, customer logos, user counts, performance statistics or
+  sample product data.
