@@ -30,7 +30,8 @@ const INTRO: Record<string, string> = {
 export default async function BrainPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const tab = (TABS.find((t) => t.key === sp.tab)?.key ?? 'business') as SectionKey | 'knowledge';
-  const { supabase, workspace } = await requireWorkspace();
+  const { supabase, workspace, profile } = await requireWorkspace();
+  const setupStep = profile.onboarding_completed_at ? null : Math.min(Math.max(profile.onboarding_step, 1), 5);
   const ctx = await getBusinessContext(supabase, workspace.id);
   const section = ctx.completeness.sections.find((s) => s.key === tab);
 
@@ -54,6 +55,15 @@ export default async function BrainPage({ searchParams }: { searchParams: Promis
       <PageHead eyebrow="Workspace context" title="Business Brain">
         The structured context about your business that every DAZUVO module will work from. It’s stored as you enter it; nothing here is generated or inferred.
       </PageHead>
+
+      {setupStep && (
+        <p className="setup-line">
+          Workspace setup is on step {setupStep} of 5.{' '}
+          <a className="link" href={`/onboarding?step=${setupStep}`}>
+            Continue setup
+          </a>
+        </p>
+      )}
 
       <nav className="tabs" aria-label="Business Brain sections" style={{ marginBottom: 32 }}>
         {TABS.map((t) => {

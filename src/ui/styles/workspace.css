@@ -56,7 +56,7 @@
 .dz-side {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   min-height: 0;
   height: 100dvh;
   padding: 12px 10px 10px;
@@ -84,7 +84,7 @@
 }
 .dz-side__primary {
   display: grid;
-  gap: 2px;
+  gap: 1px;
 }
 .dz-side__nav {
   flex: 1;
@@ -92,9 +92,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 20px;
+  gap: 26px;
   overflow-y: auto;
-  margin: 0 -6px;
+  /* Continues the list above without a break: the same 1px rhythm. */
+  margin: -13px -6px 0;
   padding: 0 6px;
   scrollbar-width: thin;
 }
@@ -113,7 +114,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 36px;
+  min-height: 35px;
   padding: 0 10px;
   border: 0;
   border-radius: 8px;
@@ -131,9 +132,6 @@
   flex: none;
   width: 18px;
   height: 18px;
-}
-.dz-nav .kbd {
-  margin-left: auto;
 }
 .dz-nav:hover {
   background: rgba(20, 22, 26, 0.05);
@@ -156,39 +154,22 @@
   background: var(--lime);
 }
 .dz-new {
-  margin-bottom: 6px;
-  min-height: 40px;
-  background: var(--surface);
-  border: 1px solid var(--line);
   color: var(--ink);
   font-weight: 550;
-  box-shadow: var(--shadow-1);
 }
-.dz-new:hover {
-  border-color: var(--line-2);
+.dz-new svg {
+  color: var(--ink);
 }
-.dz-group__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-right: 10px;
+.dz-new:hover,
+.dz-new[aria-current='page'] {
+  background: rgba(20, 22, 26, 0.06);
 }
 .dz-group__label {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   padding: 0 10px;
-  font-family: var(--f-mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-.dz-group__link {
   font-size: var(--fs-xs);
+  font-weight: 500;
   color: var(--text-3);
-  text-decoration: none;
-}
-.dz-group__link:hover {
-  color: var(--ink);
 }
 .dz-recent__item {
   display: flex;
@@ -198,7 +179,7 @@
   padding: 0 10px;
   border-radius: 7px;
   color: var(--text-2);
-  font-size: var(--fs-sm);
+  font-size: 0.875rem;
   text-decoration: none;
 }
 .dz-recent__item:hover {
@@ -210,28 +191,17 @@
   color: var(--ink);
   box-shadow: var(--shadow-1);
 }
-.dz-recent__empty {
-  margin: 0;
-  padding: 2px 10px;
-  font-size: var(--fs-sm);
-  color: var(--text-3);
-}
-.dz-recent__all {
-  display: inline-block;
-  margin: 6px 0 0 10px;
-}
 .dz-side__foot {
   display: grid;
-  gap: 4px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  gap: 2px;
+  padding-top: 6px;
 }
 .dz-ws__btn,
 .dz-user__btn {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
+  min-height: 42px;
   padding: 6px 8px;
   border-radius: 9px;
   cursor: pointer;
@@ -268,11 +238,8 @@
   font-weight: 550;
   color: var(--ink);
 }
-.dz-user__text {
-  display: grid;
-  min-width: 0;
-}
 .dz-user__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -280,12 +247,12 @@
   font-weight: 550;
   color: var(--ink);
 }
-.dz-user__email {
+.dz-menu__who {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
+  text-transform: none;
+  letter-spacing: 0;
 }
 .dz-menu {
   min-width: 232px;
@@ -298,7 +265,7 @@
 .dz[data-rail] .dz-side__label,
 .dz[data-rail] .dz-side__brand,
 .dz[data-rail] .dz-group__label,
-.dz[data-rail] .dz-user__text {
+.dz[data-rail] .dz-user__name {
   display: none;
 }
 .dz[data-rail] .dz-side__top {
@@ -311,9 +278,6 @@
   width: 40px;
   padding: 0;
   margin-inline: auto;
-}
-.dz[data-rail] .dz-new {
-  margin-bottom: 6px;
 }
 .dz[data-rail] .dz-side__nav ul {
   justify-items: center;
@@ -397,17 +361,6 @@
   background: var(--lime);
   border-color: #6cc70a;
 }
-.dz-section-label {
-  margin: 0;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
-  font-family: var(--f-mono);
-  font-size: 11.5px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
 
 /* ── Drawer (phones) ───────────────────────────────────────────────── */
 .dz-drawer {
@@ -443,173 +396,45 @@
 }
 
 /* ── Welcome ───────────────────────────────────────────────────────── */
+/* The mark, the greeting, one question and the composer, centred in the
+   sheet and sitting a little above the middle. Nothing else competes. */
 .dz-welcome {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 48px;
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: clamp(32px, 9vh, 104px) clamp(20px, 5vw, 64px) 64px;
+  place-items: center;
+  min-height: 100%;
+  padding: clamp(28px, 7vh, 80px) clamp(20px, 5vw, 64px) clamp(64px, 16vh, 180px);
 }
 .dz-welcome__main {
   display: grid;
-  align-content: start;
-  gap: 18px;
-  max-width: 760px;
+  justify-items: center;
+  width: min(100%, 700px);
+  text-align: center;
 }
-.dz-welcome__eyebrow {
-  margin: 0;
-  font-family: var(--f-mono);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-.dz-welcome__eyebrow span {
-  margin: 0 4px;
-  color: var(--line-2);
+.dz-welcome__notice {
+  width: 100%;
+  margin-bottom: 32px;
+  text-align: left;
 }
 .dz-welcome__title {
   margin: 0;
-  max-width: 17ch;
   font-family: var(--f-display);
-  font-size: clamp(2.25rem, 1.5rem + 2.4vw, 3.375rem);
+  font-size: clamp(2.125rem, 1.6rem + 1.5vw, 2.875rem);
   font-weight: 500;
-  line-height: 1.04;
-  letter-spacing: -0.028em;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
   color: var(--ink);
 }
 .dz-welcome__lead {
-  margin: 0 0 10px;
-  max-width: 60ch;
+  margin: 12px 0 0;
   font-size: var(--fs-lg);
-  line-height: 1.55;
+  line-height: 1.5;
   color: var(--text-2);
 }
-.dz-welcome__setup {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-}
-.dz-starts {
-  margin-top: 28px;
-}
-.dz-starts ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.dz-start {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 20px;
+.dz-welcome__composer {
   width: 100%;
-  padding: 15px 4px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: none;
-  color: var(--ink);
-  font: inherit;
+  margin-top: 36px;
   text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-}
-.dz-start__title {
-  font-family: var(--f-display);
-  font-size: 1.125rem;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  transition: transform var(--d-base) var(--e-out);
-}
-.dz-start__uses {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  font-family: var(--f-mono);
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  color: var(--text-3);
-}
-.dz-start__use {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.dz-start__use[data-on] {
-  color: var(--text-2);
-}
-.dz-start__go {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 9.5rem;
-  justify-content: flex-end;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-}
-.dz-start__go svg {
-  width: 16px;
-  height: 16px;
-  transition: transform var(--d-base) var(--e-out);
-}
-.dz-start:hover .dz-start__title {
-  transform: translateX(3px);
-}
-.dz-start:hover .dz-start__go {
-  color: var(--ink);
-}
-.dz-start:hover .dz-start__go svg {
-  transform: translateX(3px);
-}
-.dz-welcome__side {
-  display: none;
-}
-@media (min-width: 1200px) {
-  .dz-welcome[data-has-side] {
-    grid-template-columns: minmax(0, 760px) minmax(220px, 280px);
-    justify-content: space-between;
-  }
-  .dz-welcome__side {
-    display: grid;
-    align-content: start;
-    gap: 22px;
-    padding-top: 128px;
-  }
-}
-.dz-recentwork h3 {
-  margin: 0 0 4px;
-  font-family: var(--f-mono);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-.dz-recentwork ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.dz-recentwork a {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 0;
-  font-size: var(--fs-sm);
-  color: var(--ink);
-  text-decoration: none;
-}
-.dz-recentwork a:hover span:first-child {
-  text-decoration: underline;
-  text-decoration-color: var(--lime-ink);
-  text-underline-offset: 3px;
-}
-.dz-recentwork__when {
-  flex: none;
-  font-family: var(--f-mono);
-  font-size: 11px;
-  color: var(--text-3);
 }
 
 /* ── Composer ──────────────────────────────────────────────────────── */
@@ -630,9 +455,15 @@
   border-color: var(--lime-ink);
   background: var(--lime-wash);
 }
+/* Not connected: visibly inert, flat and quiet, so it can't pass for a working box. */
 .dz-composer[data-disabled] {
   background: var(--surface-2);
+  border-color: var(--line);
+  border-style: dashed;
   box-shadow: none;
+}
+.dz-composer[data-disabled] .dz-composer__input::placeholder {
+  color: #a9adb3;
 }
 .dz-context {
   display: flex;
@@ -732,9 +563,34 @@
   font-size: 1rem;
   line-height: 1.55;
 }
+.dz-composer--welcome {
+  border-radius: 20px;
+  border-color: var(--line-2);
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.04), 0 12px 32px -20px rgba(20, 22, 26, 0.2);
+}
+/* Focused on arrival, so focus is quiet: a firmer edge, no ring. */
+.dz-composer--welcome:focus-within {
+  border-color: #b4b6b0;
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.05), 0 14px 36px -20px rgba(20, 22, 26, 0.26);
+}
 .dz-composer--welcome .dz-composer__input {
-  min-height: 92px;
+  min-height: 66px;
+  padding: 16px 20px 4px;
   font-size: 1.0625rem;
+}
+.dz-composer--welcome .dz-composer__bar {
+  padding: 8px 10px 10px 12px;
+}
+.dz-composer__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 4px 0 10px;
+}
+.dz-composer__foot .dz-switch__text {
+  font-size: var(--fs-sm);
 }
 .dz-composer__input::placeholder {
   color: var(--text-3);
@@ -761,24 +617,19 @@
   font-size: 11px;
   color: var(--warn);
 }
-.dz-composer__offline {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 6px 16px 14px;
+.dz-composer__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-left: 8px;
   font-size: var(--fs-sm);
-  line-height: 1.5;
-  color: var(--text-2);
-}
-.dz-composer__offline strong {
-  color: var(--ink);
-  font-weight: 600;
+  color: var(--text-3);
 }
 .dz-dot {
   flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 6px;
+  width: 7px;
+  height: 7px;
   border: 1.5px solid var(--text-3);
   border-radius: 50%;
 }
@@ -1643,9 +1494,6 @@
   .dz-list__actions {
     opacity: 1;
   }
-  .dz-nav .kbd {
-    display: none;
-  }
 }
 .dz-toolbar {
   display: flex;
@@ -1707,7 +1555,7 @@
   .dz > .dz-side .dz-side__label,
   .dz > .dz-side .dz-side__brand,
   .dz > .dz-side .dz-group__label,
-  .dz > .dz-side .dz-user__text,
+  .dz > .dz-side .dz-user__name,
   .dz > .dz-side .dz-recent,
   .dz > .dz-side .dz-ws,
   .dz > .dz-side .dz-side__toggle {
@@ -1772,34 +1620,16 @@
     border-radius: 0;
   }
   .dz-welcome {
-    padding: 28px 18px 40px;
-    gap: 32px;
+    padding: 24px 16px 56px;
   }
   .dz-welcome__title {
-    font-size: 2.125rem;
+    font-size: 2rem;
   }
   .dz-welcome__lead {
     font-size: var(--fs-md);
   }
-  .dz-start {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px 12px;
-  }
-  .dz-start__uses {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .dz-start__go {
-    grid-row: 1 / span 2;
-    grid-column: 2;
-    min-width: 0;
-  }
-  .dz-start__go {
-    font-size: 0;
-  }
-  .dz-start__go svg {
-    width: 18px;
-    height: 18px;
+  .dz-welcome__composer {
+    margin-top: 28px;
   }
   .dz-convo__head {
     padding: 6px 6px 6px 12px;
@@ -1840,6 +1670,17 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
+  /* Beneath the welcome composer there's room: the switch keeps its name. */
+  .dz-composer__foot .dz-switch__text {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    display: inline;
+  }
+
   .dz-composer__note {
     display: none;
   }
@@ -1922,27 +1763,12 @@
 
 /* ── Welcome arrival ───────────────────────────────────────────────────
    First arrival in a visit: the mark's D appears and the arrow travels in and
-   settles; then the greeting, the question, the composer and the starting
-   points follow in one short sequence (about a second in all). Returning to
+   settles; then the greeting, the question and the composer follow in one
+   short sequence (under a second in all). Returning to
    the screen in the same visit gets a quick fade. The order is the reading
    order, so nothing waits on decoration. */
 .dz-welcome__mark {
-  margin-bottom: 6px;
-}
-.dz-welcome__where {
-  display: block;
-  margin-top: 6px;
-  font-family: var(--f-mono);
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-.dz-welcome__offline {
-  margin: 0;
-  max-width: 62ch;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
+  margin-bottom: 24px;
 }
 .dz-welcome .dz-intro {
   animation: dz-intro 640ms var(--e-out) both;
@@ -1952,8 +1778,6 @@
 .dz-welcome .dz-intro--3 { animation-delay: 640ms; animation-name: dz-intro-focus; }
 /* The composer's menus open over the content after it. */
 .dz-welcome .dz-intro--3 { position: relative; z-index: 3; }
-.dz-welcome .dz-intro--4 { animation-delay: 780ms; }
-.dz-welcome .dz-intro--5 { animation-delay: 860ms; }
 .dz-welcome__mark .dz-mark__body {
   animation: dz-mark-body-in 520ms var(--e-out) both;
 }
@@ -1972,8 +1796,6 @@
   .dz-welcome .dz-intro--1 { animation-delay: 220ms; }
   .dz-welcome .dz-intro--2 { animation-delay: 300ms; }
   .dz-welcome .dz-intro--3 { animation-delay: 380ms; }
-  .dz-welcome .dz-intro--4,
-  .dz-welcome .dz-intro--5 { animation-delay: 460ms; }
 }
 @keyframes dz-intro {
   from { opacity: 0; transform: translateY(10px); }
@@ -2117,7 +1939,7 @@
   box-shadow: var(--shadow-pop);
   animation: dz-rise 180ms var(--e-out) both;
 }
-.dz-composer--welcome .dz-model__pop {
+.dz-composer__foot .dz-model__pop {
   top: calc(100% + 8px);
   bottom: auto;
 }

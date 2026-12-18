@@ -65,10 +65,19 @@ of writing, and for DAZUVO the grounding is the product.
 - **Message actions:** live in the margin (desktop) or under the turn (phone).
 - **Long or structured replies:** open in a document view beside the thread on wide screens, and full-screen on small ones.
 
-**Welcome: asymmetric, not centred.**
-- **The brief:** a left-aligned headline ("What are we working on, Ada?"), then a wide composer.
-- **"Start from your business":** a short typographic list of tasks. Each one names the Brain sections it uses and leads to a real workflow.
-- **Recent work:** a column on wide screens.
+**Welcome: one thing to do.** (Simplified in December 2026; it used to carry
+a task list, recent work and setup progress.)
+- **Only:** the mark, a greeting with the person's first name ("Good afternoon,
+  Ada"), one question ("What would you like to work on today?") and the
+  composer, centred in the sheet and sitting a little above the middle.
+- **Beneath the composer:** the Business Brain switch on the left and the model
+  menu on the right.
+- **Elsewhere:** recent conversations are in the sidebar; setup progress is on
+  the Business Brain page and in the account menu; projects and files have their
+  own pages.
+- **Without AI:** the composer is flat, dashed and disabled, with one line in its
+  control row ("AI isn't connected yet") and a disabled send button. No
+  explanations below it.
 
 ## 3. Tokens
 
@@ -128,9 +137,9 @@ DAZUVO's own model server isn't running yet, so production has no available mode
 
 | Area | Where | Notes |
 | --- | --- | --- |
-| Shell | `src/features/workspace/Shell.tsx`, `src/ui/styles/workspace.css` | Sidebar (primary, workspace, recent, account), rail, mobile drawer, inset sheet. The rail choice is a cookie, so the first render is right. |
-| Welcome | `src/features/intelligence/Welcome.tsx` | Asymmetric: prompt and composer on the left, recent work on the right at ≥1200 px. Starts are tied to Brain sections and show which are filled. |
-| Composer | `Composer.tsx` | Context line (5 Brain ticks + switch), attachments (drop, paste, pick; private uploads), Chat/Research only when the provider can search, send/stop, Enter to send on desktop. |
+| Shell | `src/features/workspace/Shell.tsx`, `src/ui/styles/workspace.css` | Sidebar: one quiet list (new conversation, search, Intelligence, Research, Projects, Library, Business Brain), recent conversations when there are any, then workspace and account; rail, mobile drawer, inset sheet. The rail choice is a cookie, so the first render is right. |
+| Welcome | `src/features/intelligence/Welcome.tsx` | Centred: mark, greeting, one question, composer. Nothing below. |
+| Composer | `Composer.tsx` | In conversations: context line (5 Brain ticks + switch) above the text. On the welcome screen: the switch and the model menu sit beneath the box. Attachments (drop, paste, pick; private uploads), Chat/Research only when the provider can search, dictation and voice mode when configured, send/stop, Enter to send on desktop. |
 | Conversation | `ConversationView.tsx`, `ConversationHeader.tsx` | Annotated margin, streaming over NDJSON, stop keeps partial text, retry of the latest reply, copy, inline rename, save, archive, delete. |
 | Document view | `DocumentView.tsx` | Long or structured replies open beside the thread (full screen on smaller screens) with an outline, copy and Markdown export. |
 | Context panel | `ContextPanel.tsx` | Brain completeness and key facts, project link, files and sources used in the conversation. |
@@ -169,11 +178,11 @@ it stays still, and the state is given in words.
 **Arrival.** The first time someone reaches the welcome screen in a browser
 session: the mark arrives, then the greeting for their local time of day and
 first name, then "What would you like to work on today?", then the composer
-(focused), then the starting points, about one second in all. Later visits in the
+(focused), under a second in all. Later visits in the
 session, and returning to the screen, get a 240 ms fade. Nothing is held behind a
 loader.
 
-**Model menu.** "Auto" by default, in the composer's bottom bar. It lists
+**Model menu.** "Auto" by default, in the composer's bottom bar (beneath the composer on the welcome screen). It lists
 DAZUVO Auto and the enabled models in Fast / Reasoning / Creative groups, each
 with what it's for, what it can do (reads files, web research, context size) and
 "Unavailable right now" where an enabled model can't be reached. Keyboard:

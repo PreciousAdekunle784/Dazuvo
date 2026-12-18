@@ -8,9 +8,17 @@ test('onboarding can be left part-way and the workspace still works', async ({ p
   const errors = collectErrors(page);
   const { id } = await userWithWorkspace(page, 'partial', 'Halfway Co');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('partial');
-  await expect(page.getByText('Workspace setup is on step 2 of 5.')).toBeVisible();
+  // The welcome screen is the greeting, one question and the composer; nothing else.
+  await expect(page.getByText('What would you like to work on today?')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message DAZUVO' })).toHaveAttribute('placeholder', 'Ask DAZUVO anything…');
+  await expect(page.getByText(/Workspace setup is on step|Start from your business|Recent work/i)).toHaveCount(0);
   const { data } = await service.from('profiles').select('onboarding_completed_at, onboarding_step').eq('id', id).single();
   expect(data!.onboarding_completed_at).toBeNull();
+  // Setup progress lives with the Business Brain, and in the account menu.
+  await page.getByLabel('Account menu').click();
+  await expect(page.getByRole('link', { name: 'Workspace setup' })).toHaveAttribute('href', '/onboarding');
+  await page.goto('/app/brain');
+  await expect(page.getByText('Workspace setup is on step 2 of 5.')).toBeVisible();
   // Return to setup later, at the step they reached.
   await page.getByRole('link', { name: 'Continue setup' }).click();
   await expect(page).toHaveURL(/\/onboarding\?step=2/);

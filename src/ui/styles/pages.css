@@ -230,3 +230,10 @@ details.item[open] > .item__sum::after {
     grid-template-columns: 40px 96px minmax(0, 1fr) 36px;
   }
 }
+
+/* Unfinished workspace setup, on the Business Brain page. */
+.setup-line {
+  margin: -8px 0 24px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}

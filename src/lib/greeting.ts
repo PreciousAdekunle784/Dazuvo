@@ -2,7 +2,7 @@
 export function greetingFor(hour: number, name: string): string {
   const first = name.trim().split(/\s+/)[0] ?? '';
   const part = hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : hour >= 17 && hour < 22 ? 'Good evening' : 'Hello';
-  return first ? `${part}, ${first}.` : `${part}.`;
+  return first ? `${part}, ${first}` : part;
 }
 
 /** The hour in a time zone, or null when the zone isn't valid. */

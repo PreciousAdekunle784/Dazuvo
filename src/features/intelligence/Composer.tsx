@@ -203,29 +203,37 @@ export function Composer(props: Props) {
   const facts = [context.businessName, context.offerings.length ? `${context.offerings.length} offering${context.offerings.length === 1 ? '' : 's'}` : null, context.primaryAudience ? `audience: ${context.primaryAudience}` : null].filter(Boolean);
   const contextLabel = useBrain ? (filled === 0 ? 'Business Brain is empty' : facts.join(' · ') || `${filled} of 5 sections filled`) : 'Not using your Business Brain';
   const ContextTrigger = onContextClick ? 'button' : 'a';
+  const welcome = variant === 'welcome';
+  const brainSwitch = (
+    <label className="dz-switch" title={welcome ? contextLabel : undefined}>
+      <input type="checkbox" checked={useBrain} onChange={(e) => onUseBrainChange(e.target.checked)} aria-label="Use Business Brain" />
+      <span className="dz-switch__track" aria-hidden="true" />
+      <span className="dz-switch__text">{welcome ? 'Business Brain' : 'Use Business Brain'}</span>
+    </label>
+  );
+  const modelPicker = <ModelPicker catalog={catalog} value={selection} onChange={onSelectionChange} disabled={busy} />;
 
   if (!ai.connected) {
     return (
       <div className={`dz-composer dz-composer--${variant}`} data-disabled="">
         <label htmlFor={`${id}-ta`} className="sr-only">
-          Message DAZUVO
+          Message DAZUVO (unavailable until DAZUVO’s AI is connected)
         </label>
-        <textarea id={`${id}-ta`} className="dz-composer__input" rows={variant === 'welcome' ? 3 : 1} disabled placeholder="Conversations open once DAZUVO’s AI is connected." />
-        <div className="dz-composer__offline" role="note">
-          <span className="dz-dot" aria-hidden="true" />
-          <span>
-            <strong>AI isn’t connected yet.</strong> Nothing you type here is sent anywhere. Meanwhile, everything you add to the{' '}
-            <a className="link" href="/app/brain">
-              Business Brain
-            </a>{' '}
-            is ready for it.
-          </span>
+        <textarea id={`${id}-ta`} className="dz-composer__input" rows={variant === 'welcome' ? 2 : 1} disabled placeholder="Ask DAZUVO anything…" aria-describedby={`${id}-status`} />
+        <div className="dz-composer__bar">
+          <p className="dz-composer__status" id={`${id}-status`} role="note">
+            <span className="dz-dot" aria-hidden="true" />
+            AI isn’t connected yet
+          </p>
+          <button type="button" className="dz-send" disabled aria-label="Send message (unavailable)">
+            <IconSend />
+          </button>
         </div>
       </div>
     );
   }
 
-  return (
+  const box = (
     <div
       className={`dz-composer dz-composer--${variant}`}
       data-busy={busy ? '' : undefined}
@@ -243,25 +251,23 @@ export function Composer(props: Props) {
         addFiles(e.dataTransfer.files);
       }}
     >
-      <div className="dz-context">
-        <ContextTrigger
-          {...(onContextClick ? { type: 'button' as const, onClick: onContextClick } : { href: '/app/brain' })}
-          className="dz-context__trigger"
-          aria-label={`Context: ${contextLabel}. ${onContextClick ? 'Open context panel' : 'Open Business Brain'}`}
-        >
-          <span className="dz-ticks" aria-hidden="true">
-            {context.sections.map((s) => (
-              <span key={s.key} className="dz-tick" data-on={useBrain && s.filled ? '' : undefined} title={`${s.label}: ${s.filled ? 'filled' : 'empty'}`} />
-            ))}
-          </span>
-          <span className="dz-context__label">{contextLabel}</span>
-        </ContextTrigger>
-        <label className="dz-switch">
-          <input type="checkbox" checked={useBrain} onChange={(e) => onUseBrainChange(e.target.checked)} />
-          <span className="dz-switch__track" aria-hidden="true" />
-          <span className="dz-switch__text">Use Business Brain</span>
-        </label>
-      </div>
+      {!welcome && (
+        <div className="dz-context">
+          <ContextTrigger
+            {...(onContextClick ? { type: 'button' as const, onClick: onContextClick } : { href: '/app/brain' })}
+            className="dz-context__trigger"
+            aria-label={`Context: ${contextLabel}. ${onContextClick ? 'Open context panel' : 'Open Business Brain'}`}
+          >
+            <span className="dz-ticks" aria-hidden="true">
+              {context.sections.map((s) => (
+                <span key={s.key} className="dz-tick" data-on={useBrain && s.filled ? '' : undefined} title={`${s.label}: ${s.filled ? 'filled' : 'empty'}`} />
+              ))}
+            </span>
+            <span className="dz-context__label">{contextLabel}</span>
+          </ContextTrigger>
+          {brainSwitch}
+        </div>
+      )}
 
       {files.length > 0 && (
         <ul className="dz-attachments" aria-label="Attachments">
@@ -298,7 +304,7 @@ export function Composer(props: Props) {
             addFiles(e.clipboardData.files);
           }
         }}
-        placeholder={mode === 'research' ? 'What should DAZUVO research?' : variant === 'welcome' ? 'Describe what you’re working on…' : 'Reply to DAZUVO…'}
+        placeholder={mode === 'research' ? 'What should DAZUVO research?' : welcome ? 'Ask DAZUVO anything…' : 'Reply to DAZUVO…'}
       />
 
       {!usable && (
@@ -361,7 +367,7 @@ export function Composer(props: Props) {
           </div>
           <div className="dz-composer__send">
             {testOnly && <span className="dz-composer__note">Test provider (not AI)</span>}
-            <ModelPicker catalog={catalog} value={selection} onChange={onSelectionChange} disabled={busy} />
+            {!welcome && modelPicker}
             {canDictate && (
               <button
                 type="button"
@@ -399,6 +405,17 @@ export function Composer(props: Props) {
           {error ?? RECORDER_MESSAGES[dictation.error!]}
         </p>
       )}
+    </div>
+  );
+
+  if (!welcome) return box;
+  return (
+    <div className="dz-composer-wrap">
+      {box}
+      <div className="dz-composer__foot">
+        {brainSwitch}
+        {modelPicker}
+      </div>
     </div>
   );
 }

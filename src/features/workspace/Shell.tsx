@@ -66,12 +66,10 @@ function UserMenu({ user }: { user: ShellUser }) {
         <span className="avatar" aria-hidden="true">
           {initials(user.name, user.email)}
         </span>
-        <span className="dz-user__text">
-          <span className="dz-user__name">{user.name || 'Your account'}</span>
-          <span className="dz-user__email">{user.email}</span>
-        </span>
+        <span className="dz-user__name">{user.name || 'Your account'}</span>
       </summary>
       <div className="menu__list menu__list--up dz-menu">
+        <p className="menu__label dz-menu__who">{user.email}</p>
         <a className="menu__item" href="/app/settings">
           Settings
         </a>
@@ -151,7 +149,6 @@ function Sidebar({
         <button type="button" className="dz-nav" onClick={onSearch} {...tip('Search')} aria-keyshortcuts="Control+K Meta+K">
           <IconSearch />
           <span className="dz-side__label">Search</span>
-          <kbd className="kbd dz-side__label">⌘K</kbd>
         </button>
         <a href="/app/intelligence" className="dz-nav" {...tip('Intelligence')} aria-current={isActive(path, '/app/intelligence') || path.startsWith('/app/c/') ? 'page' : undefined}>
           <IconChat />
@@ -162,7 +159,6 @@ function Sidebar({
       <nav className="dz-side__nav" aria-label="Workspace">
         {NAV.map((g) => (
           <div className="dz-group" key={g.group}>
-            <p className="dz-group__label dz-side__label">{g.group}</p>
             <ul role="list">
               {g.items.map((item) => {
                 const Icon = NAV_ICONS[item.icon]!;
@@ -179,34 +175,22 @@ function Sidebar({
           </div>
         ))}
 
-        {!rail && (
-          <div className="dz-group dz-recent">
-            <div className="dz-group__head">
-              <p className="dz-group__label">Recent</p>
-              <a className="dz-group__link" href="/app/intelligence?filter=saved">
-                Saved
-              </a>
-            </div>
-            {recent.length === 0 ? (
-              <p className="dz-recent__empty">Your conversations will appear here.</p>
-            ) : (
-              <ul role="list">
-                {recent.map((c) => (
-                  <li key={c.id}>
-                    <a className="dz-recent__item" href={`/app/c/${c.id}`} aria-current={path === `/app/c/${c.id}` ? 'page' : undefined}>
-                      <span className="dz-ellipsis">{c.title}</span>
-                      {c.mode === 'research' && <span className="dz-tag">Research</span>}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {recent.length > 0 && (
-              <a className="dz-group__link dz-recent__all" href="/app/intelligence">
-                All conversations
-              </a>
-            )}
-          </div>
+        {!rail && recent.length > 0 && (
+          <section className="dz-group dz-recent" aria-labelledby="dz-recent-label">
+            <h2 className="dz-group__label" id="dz-recent-label">
+              Recent
+            </h2>
+            <ul role="list">
+              {recent.map((c) => (
+                <li key={c.id}>
+                  <a className="dz-recent__item" href={`/app/c/${c.id}`} aria-current={path === `/app/c/${c.id}` ? 'page' : undefined}>
+                    <span className="dz-ellipsis">{c.title}</span>
+                    {c.mode === 'research' && <span className="dz-tag">Research</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </nav>
 

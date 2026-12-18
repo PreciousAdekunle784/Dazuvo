@@ -10,19 +10,19 @@ import { service, setPolicy, userWithWorkspace } from './helpers';
 test.skip(process.env.E2E_AI_OFF !== 'true', 'Needs a server without the test provider (E2E_AI_OFF=true).');
 test.beforeAll(() => setPolicy({}));
 
-test('without AI, nothing pretends to answer and every start leads somewhere real', async ({ page }) => {
+test('without AI, nothing pretends to answer', async ({ page }) => {
   const { workspaceId } = await userWithWorkspace(page, 'aioff', 'Offline Co');
-  await expect(page.getByText('AI isn’t connected yet.')).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Message DAZUVO' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Send message' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Attach files' })).toHaveCount(0);
+  // One quiet line says so; the composer is visibly inert and nothing in it works.
+  await expect(page.getByRole('note').filter({ hasText: 'AI isn’t connected yet' })).toBeVisible();
+  const box = page.getByRole('textbox', { name: /Message DAZUVO/ });
+  await expect(box).toBeDisabled();
+  await expect(box).toHaveAccessibleDescription('AI isn’t connected yet');
+  await expect(page.getByRole('button', { name: /Send message/ })).toBeDisabled();
+  for (const control of ['Attach files', 'Dictate', 'Start voice mode']) await expect(page.getByRole('button', { name: control })).toHaveCount(0);
   await expect(page.getByRole('radio', { name: 'Research' })).toHaveCount(0);
-
-  // Starts point at the Business Brain section they need, or at planning the work as a project.
-  const start = page.getByRole('link', { name: /Understand my market/ });
-  await expect(start).toHaveAttribute('href', /\/app\/brain/);
-  const plan = page.getByRole('link', { name: /Plan it as a project/ }).first();
-  if (await plan.count()) await expect(plan).toHaveAttribute('href', /\/app\/projects\?new=1/);
+  await expect(page.getByRole('button', { name: /^Model: / })).toHaveCount(0);
+  // No explanations or task lists below it.
+  await expect(page.getByText(/Start from your business|starting points|Workspace setup is on step/i)).toHaveCount(0);
 
   // The reply endpoint refuses rather than inventing an answer.
   const { data: convo } = await service
