@@ -111,6 +111,14 @@ export async function registerAction(_: ActionState, formData: FormData): Promis
     await notifyDuplicateRegistration(email);
   }
 
+  // With "Confirm email" switched off in Supabase, the account is confirmed at
+  // sign-up (the database has already applied the registration policy) and a
+  // session comes back. There's no inbox step: carry on to the account's next page.
+  if (data.session && data.user) {
+    await afterVerification(data.user.id);
+    redirect(joiningTeam ? join : '/onboarding');
+  }
+
   redirect(`/verify?email=${encodeURIComponent(email)}&sent=1`);
 }
 

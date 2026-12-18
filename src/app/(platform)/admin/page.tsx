@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { requireAdmin } from '@/server/auth/session';
 import { emailConfigured } from '@/server/email/transport';
 import { serviceRoleKey } from '@/server/env';
+import { emailConfirmationRequired } from '@/server/auth/authSettings';
 import { Notice, PageHead } from '@/ui/Feedback';
 import { MODE_LABEL, PLATFORM_ACTION } from '@/features/admin/labels';
 import { relativeTime } from '@/lib/format';
@@ -38,6 +39,7 @@ export default async function AdminOverview() {
   ];
   const emailOk = emailConfigured();
   const secretOk = Boolean(serviceRoleKey());
+  const confirmOn = await emailConfirmationRequired();
 
   return (
     <>
@@ -50,6 +52,13 @@ export default async function AdminOverview() {
             <Notice tone="warn" title="Configuration incomplete.">
               {!emailOk && 'App email (SMTP) isn’t configured, so waitlist, access and invitation emails aren’t sent. '}
               {!secretOk && 'The Supabase secret key isn’t set, so suspensions aren’t mirrored in Auth and rate limits fall back to per-instance memory.'}
+            </Notice>
+          )}
+          {!confirmOn && (
+            <Notice tone="warn" title="Email confirmation is off.">
+              People get access without proving they own their email address, so approved-domain rules can be bypassed
+              and password reset only reaches addresses your email setup can deliver to. Turn on “Confirm email” in
+              Supabase (Authentication → Sign In / Providers → Email) once email sending is set up.
             </Notice>
           )}
           <section className="section" aria-labelledby="accounts">

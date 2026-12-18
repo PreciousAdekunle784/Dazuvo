@@ -109,6 +109,38 @@ vulnerable to scanners.
 The templates load the logo from `{{ .SiteURL }}/brand/dazuvo-logo.png`, so the
 Site URL must be the public site.
 
+### Running without email confirmation (temporary)
+
+Until an email provider is set up, you can let people in without confirming
+their address. Nothing is removed: it's one switch in Supabase, and turning it
+back on restores the full flow with no deploy.
+
+- **Off:** Authentication → Sign In / Providers → Email → turn off **Confirm email**.
+  - Sign-ups are confirmed immediately. The database applies the registration
+    policy at that moment (open, early access with capacity/domains/waitlist,
+    invite-only), and the person goes straight to onboarding, or to the waitlist.
+  - Someone who registers with an address that already has an account is told to
+    sign in or reset their password.
+  - The admin overview shows a warning while this is off.
+- **What you give up while it's off:**
+  - Nobody has proven they own their address, so approved-domain rules can be
+    bypassed.
+  - Password reset and email change still send email, so they only reach
+    addresses your current email setup can deliver to. The built-in Supabase
+    sender only delivers to members of your Supabase organisation.
+- **On again:** turn **Confirm email** back on once SMTP works. New sign-ups get
+  the confirmation email again. Accounts created while it was off stay confirmed.
+- **Switching on with unconfirmed accounts:** anyone who signed up while it was
+  on but never confirmed stays "pending verification". They can request a new
+  link at `/verify`, or you can confirm them in the SQL Editor:
+
+  ```sql
+  update auth.users set email_confirmed_at = now()
+  where email = 'person@example.com' and email_confirmed_at is null;
+  ```
+
+  The registration policy is then applied exactly as if they'd clicked the link.
+
 ### SMTP for Auth
 
 Supabase's built-in email sender is for testing only (a few messages per hour,

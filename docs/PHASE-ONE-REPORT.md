@@ -8,7 +8,7 @@ Everything in section 1 was run and checked against a local Supabase stack
 (Postgres, Auth, Storage, Mailpit) with real email links, not mocks:
 
 - **71 database tests** (`npm run db:test`): RLS, isolation, privilege escalation, registration policy, rate limits.
-- **39 browser tests** (`npm run test:e2e`): every flow below, desktop and phone.
+- **43 browser tests** (`npm run test:e2e`): every flow below, desktop and phone. 4 of them cover running with email confirmation switched off, and run only in that mode.
 - `next build` succeeds, and TypeScript is clean.
 
 Nothing has yet been run against a hosted Supabase project or a real email provider.
@@ -26,7 +26,7 @@ Nothing has yet been run against a hosted Supabase project or a real email provi
 ### Authentication (Supabase Auth)
 - **Registration:** full name, email, password with confirmation, and Terms/Privacy consent. The terms version is recorded.
 - **Password strength:** minimum 10 characters with upper- and lower-case letters and a number. It is enforced in the form, the server action and Supabase Auth.
-- **Email verification:** verify via a link that needs a button press, so mail scanners can't spend it. Resend verification.
+- **Email verification:** verify via a link that needs a button press, so mail scanners can't spend it. Resend verification. It can be switched off temporarily with Supabase's "Confirm email" setting, and back on with no deploy (`docs/SETUP.md`, "Running without email confirmation").
 - **Sign in and out:** login, logout, and sign out everywhere.
 - **Password recovery:** forgot password → email → reset. A reset signs out every session.
 - **Errors:** invalid credentials get one generic message. A duplicate email gets the same response as a new sign-up, and the owner of the address is emailed.

@@ -4,6 +4,7 @@ import { AuthFrame, JourneyAside } from '@/features/auth/AuthFrame';
 import { ResendForm } from '@/features/auth/forms';
 import { Notice } from '@/ui/Feedback';
 import { getSession, homeFor } from '@/server/auth/session';
+import { emailConfirmationRequired } from '@/server/auth/authSettings';
 
 export const metadata: Metadata = { title: 'Confirm your email' };
 
@@ -14,6 +15,46 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
   const email = sp.email?.slice(0, 320);
 
   const linkError = sp.error === 'link';
+
+  // "Confirm email" is off in Supabase: new sign-ups go straight in, so the only
+  // people who land here signed out tried an address that already has an account.
+  if (!session && !linkError && !(await emailConfirmationRequired())) {
+    return (
+      <AuthFrame
+        eyebrow="Create your account"
+        title="Sign in instead"
+        intro={
+          email ? (
+            <>
+              <strong>{email}</strong> may already have a DAZUVO account. Sign in with it, or reset the password if you’ve
+              forgotten it.
+            </>
+          ) : (
+            'This address may already have a DAZUVO account. Sign in with it, or reset the password if you’ve forgotten it.'
+          )
+        }
+        aside={<JourneyAside current={2} />}
+        foot={
+          <>
+            Wrong address?{' '}
+            <a className="link" href="/register">
+              Start again
+            </a>
+          </>
+        }
+      >
+        <div className="stack">
+          <a className="btn btn--primary btn--lg btn--block" href={email ? `/login?email=${encodeURIComponent(email)}` : '/login'}>
+            Sign in
+          </a>
+          <a className="link" href="/forgot-password">
+            Reset your password
+          </a>
+        </div>
+      </AuthFrame>
+    );
+  }
+
   return (
     <AuthFrame
       eyebrow="Step 2 of 4"
