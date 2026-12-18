@@ -237,6 +237,15 @@ begin
   return 'valid';
 end $$;
 
+-- A teammate invited to an existing workspace is eligible to register.
+create or replace function public.has_pending_workspace_invite(p_email text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.workspace_invitations i
+    where lower(i.email) = lower(p_email) and i.accepted_at is null and i.revoked_at is null and i.expires_at > now()
+  );
+$$;
+
 -- Active accounts that count towards Controlled Early Access capacity.
 create or replace function public.active_member_count()
 returns integer language sql stable security definer set search_path = '' as $$
@@ -275,12 +284,12 @@ begin
       and (inv.email is null or lower(inv.email) = v_email);
   end if;
 
-  if s.mode = 'invite_only' and not v_valid then
+  if s.mode = 'invite_only' and not v_valid and not public.has_pending_workspace_invite(v_email) then
     raise exception '%', case when v_token is null then 'invitation_required' else 'invitation_invalid' end
       using errcode = 'P0001';
   end if;
 
-  if s.mode = 'controlled' and not v_valid and not s.waitlist_enabled then
+  if s.mode = 'controlled' and not v_valid and not s.waitlist_enabled and not public.has_pending_workspace_invite(v_email) then
     if cardinality(s.allowed_domains) > 0 and not (v_domain = any (s.allowed_domains)) then
       raise exception 'domain_not_allowed' using errcode = 'P0001';
     end if;
@@ -318,7 +327,8 @@ begin
   select * into s from public.registration_settings where id for update;
   v_domain := split_part(lower(p.email), '@', 2);
 
-  if p.platform_role = 'admin' or s.mode in ('open', 'invite_only') or p.invitation_id is not null then
+  if p.platform_role = 'admin' or s.mode in ('open', 'invite_only') or p.invitation_id is not null
+     or public.has_pending_workspace_invite(p.email) then
     v := 'active';
   elsif cardinality(s.allowed_domains) > 0 and not (v_domain = any (s.allowed_domains)) then
     v := 'waitlisted';
@@ -589,6 +599,7 @@ revoke execute on function public.handle_auth_user_updated() from public, anon, 
 revoke execute on function public.resolve_account_access(uuid) from public, anon, authenticated;
 revoke execute on function public.guard_profile_update() from public, anon, authenticated;
 revoke execute on function public.active_member_count() from public, anon, authenticated;
+revoke execute on function public.has_pending_workspace_invite(text) from public, anon, authenticated;
 revoke execute on function public.is_user_in_workspace(uuid, uuid) from public, anon;
 revoke execute on function public.create_workspace(text) from public, anon;
 revoke execute on function public.set_member_role(uuid, uuid, public.workspace_role) from public, anon;

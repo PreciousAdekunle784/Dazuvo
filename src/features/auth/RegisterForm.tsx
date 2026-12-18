@@ -6,13 +6,14 @@ import { Field, PasswordInput, SubmitButton } from '@/ui/Form';
 import { Notice } from '@/ui/Feedback';
 import type { ActionState } from '@/lib/validation';
 
-export function RegisterForm({ email, invite }: { email?: string; invite?: string }) {
+export function RegisterForm({ email, invite, next }: { email?: string; invite?: string; next?: string }) {
   const [state, action] = useActionState<ActionState, FormData>(registerAction, { values: { email: email ?? '' } });
   const e = state.errors ?? {};
   return (
     <form action={action} className="form" noValidate>
       {state.message && <Notice tone="error">{state.message}</Notice>}
       {invite && <input type="hidden" name="invite" value={invite} />}
+      {next && <input type="hidden" name="next" value={next} />}
       <Field label="Full name" htmlFor="fullName" error={e.fullName}>
         <input id="fullName" name="fullName" className="input" autoComplete="name" defaultValue={state.values?.fullName} aria-invalid={e.fullName ? true : undefined} aria-describedby={e.fullName ? 'fullName-error' : undefined} required maxLength={120} />
       </Field>

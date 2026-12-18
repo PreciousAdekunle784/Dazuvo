@@ -384,3 +384,112 @@
     animation: rise var(--d-base) var(--e-out);
   }
 }
+
+/* Command palette */
+.cmd {
+  width: min(640px, calc(100vw - 24px));
+  margin-top: 12vh;
+  overflow: hidden;
+}
+.cmd__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 0 var(--s-4);
+  border-bottom: 1px solid var(--line);
+}
+.cmd__bar > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+  flex: none;
+}
+.cmd__input {
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  border: 0;
+  background: none;
+  font-size: var(--fs-lg);
+}
+.cmd__input:focus {
+  outline: none;
+}
+.cmd__spin {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--text-3);
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+.cmd__list {
+  list-style: none;
+  margin: 0;
+  padding: var(--s-2);
+  max-height: min(56vh, 460px);
+  overflow-y: auto;
+}
+.cmd__group {
+  padding: var(--s-3) var(--s-3) var(--s-1);
+}
+.cmd__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 40px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.cmd__item[aria-selected='true'] {
+  background: var(--sunken);
+}
+.cmd__icon svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+.cmd__item[aria-selected='true'] .cmd__icon svg {
+  color: var(--ink);
+}
+.cmd__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd__hint {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  text-transform: capitalize;
+}
+.cmd__empty {
+  padding: var(--s-5) var(--s-3);
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.cmd__answer {
+  display: grid;
+  gap: var(--s-3);
+  justify-items: start;
+  padding: var(--s-5);
+}
+.cmd__foot {
+  display: flex;
+  gap: var(--s-4);
+  padding: var(--s-2) var(--s-4);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+@media (max-width: 959px) {
+  .cmd {
+    margin-top: 8px;
+  }
+  .cmd__foot {
+    display: none;
+  }
+}

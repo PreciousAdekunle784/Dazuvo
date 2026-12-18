@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       foot={
         <>
           New to DAZUVO?{' '}
-          <a className="link" href="/register">
+          <a className="link" href={next?.startsWith('/join/') ? `/register?next=${encodeURIComponent(next)}` : '/register'}>
             Create an account
           </a>
         </>
@@ -31,6 +31,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {sp.reset && <Notice tone="success">Your password was changed. Sign in with your new password.</Notice>}
         {sp.expired && <Notice tone="warn">Your session ended. Sign in again to continue.</Notice>}
         {sp.signedout && <Notice>You’ve signed out.</Notice>}
+        {next?.startsWith('/join/') && <Notice>Sign in to accept your team invitation. New to DAZUVO? Create an account with the invited email address.</Notice>}
         {sp.error && <Notice tone="error">That sign-in link didn’t work. Sign in with your email and password.</Notice>}
         <LoginForm next={next} email={sp.email?.slice(0, 320)} />
       </div>

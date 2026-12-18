@@ -1,0 +1,33 @@
+import {
+  IconAnalytics,
+  IconAssets,
+  IconAutomations,
+  IconBrain,
+  IconCampaigns,
+  IconCreative,
+  IconFunnel,
+  IconIntelligence,
+  IconOverview,
+  IconProjects,
+  IconSettings,
+  IconStrategy,
+  IconTeam,
+  IconShield,
+} from '@/ui/Icons';
+
+export const NAV_ICONS: Record<string, (p: React.SVGProps<SVGSVGElement>) => React.ReactElement> = {
+  overview: IconOverview,
+  brain: IconBrain,
+  intelligence: IconIntelligence,
+  strategy: IconStrategy,
+  creative: IconCreative,
+  campaigns: IconCampaigns,
+  funnels: IconFunnel,
+  analytics: IconAnalytics,
+  automations: IconAutomations,
+  projects: IconProjects,
+  assets: IconAssets,
+  team: IconTeam,
+  settings: IconSettings,
+  admin: IconShield,
+};

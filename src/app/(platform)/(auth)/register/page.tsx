@@ -23,6 +23,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
     inviteStatus = s ?? 'not_found';
   }
   const email = typeof sp.email === 'string' ? sp.email.slice(0, 320) : undefined;
+  const join = sp.next && /^\/join\/[\w-]{16,128}$/.test(sp.next) ? sp.next : undefined;
   const foot = (
     <>
       Already have an account?{' '}
@@ -43,6 +44,14 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   }
 
   const inviteValid = inviteStatus === 'valid';
+  if (join) {
+    return (
+      <AuthFrame eyebrow="Team invitation" title="Create your account" intro="Register with the email address your invitation was sent to. After you confirm it, you’ll join the workspace." foot={foot}>
+        <RegisterForm email={email} next={join} />
+      </AuthFrame>
+    );
+  }
+
   if (policy.mode === 'invite_only' && !inviteValid) {
     return (
       <AuthFrame

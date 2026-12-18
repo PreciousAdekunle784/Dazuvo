@@ -32,6 +32,7 @@ const policyMessages: Record<string, string> = {
 async function policyProblem(
   supabase: Awaited<ReturnType<typeof createClient>>,
   invite?: string,
+  joiningTeam = false,
 ): Promise<string | null> {
   const { data } = await supabase.rpc('get_registration_policy');
   const policy = Array.isArray(data) ? data[0] : data;
@@ -40,7 +41,7 @@ async function policyProblem(
   if (invite) {
     const { data: status } = await supabase.rpc('check_invitation', { p_token: invite });
     if (status !== 'valid' && policy.mode === 'invite_only') return policyMessages.invitation_invalid;
-  } else if (policy.mode === 'invite_only') {
+  } else if (policy.mode === 'invite_only' && !joiningTeam) {
     return policyMessages.invitation_required;
   }
   return null;
@@ -56,6 +57,9 @@ export async function registerAction(_: ActionState, formData: FormData): Promis
     invite: String(formData.get('invite') ?? '') || undefined,
   };
   const values = { fullName: raw.fullName, email: raw.email };
+  // Set when the person arrived from a workspace invitation link (/join/…).
+  const join = safeNext(formData.get('next'), '');
+  const joiningTeam = join.startsWith('/join/');
   const parsed = registerSchema.safeParse(raw);
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values };
   const { fullName, email, password, invite } = parsed.data;
@@ -66,7 +70,7 @@ export async function registerAction(_: ActionState, formData: FormData): Promis
   }
 
   const supabase = await createClient();
-  const problem = await policyProblem(supabase, invite);
+  const problem = await policyProblem(supabase, invite, joiningTeam);
   if (problem) return { message: problem, values };
 
   const { data, error } = await supabase.auth.signUp({
@@ -74,7 +78,12 @@ export async function registerAction(_: ActionState, formData: FormData): Promis
     password,
     options: {
       emailRedirectTo: `${siteUrl()}/auth/callback?next=/onboarding`,
-      data: { full_name: fullName, terms_version: TERMS_VERSION, ...(invite ? { invite_token: invite } : {}) },
+      data: {
+        full_name: fullName,
+        terms_version: TERMS_VERSION,
+        ...(invite ? { invite_token: invite } : {}),
+        ...(joiningTeam ? { after_verify: join } : {}),
+      },
     },
   });
 
@@ -84,7 +93,9 @@ export async function registerAction(_: ActionState, formData: FormData): Promis
     if (error.code === 'over_email_send_rate_limit' || error.status === 429) return { message: TOO_MANY, values };
     if (error.code === 'signup_disabled') return { message: policyMessages.registration_closed, values };
     // A database refusal means the policy changed between the check and the sign-up.
-    const again = await policyProblem(supabase, invite);
+    const again = joiningTeam
+      ? 'This team invitation is for a different email address, or it has expired. Register with the address it was sent to.'
+      : await policyProblem(supabase, invite);
     console.error('[register] sign-up failed:', error.code, error.message);
     return { message: again ?? 'We couldn’t create your account just now. Try again in a moment.', values };
   }
@@ -208,7 +219,8 @@ export async function confirmEmailLinkAction(formData: FormData): Promise<void> 
   if (type === 'email_change') redirect('/app/settings?email=updated');
 
   await afterVerification(data.user.id);
-  redirect(next);
+  const after = safeNext(data.user.user_metadata?.after_verify, '');
+  redirect(after.startsWith('/join/') ? after : next);
 }
 
 /** Sends the waitlist confirmation once, then routes by account status. */

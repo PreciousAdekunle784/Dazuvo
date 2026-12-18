@@ -744,3 +744,69 @@ a.ledger__title:hover {
 .ticks i[data-on]:last-of-type[data-full] {
   background: var(--lime);
 }
+
+/* ───────────── Tag input & uploader ───────────── */
+.tags {
+  display: grid;
+  gap: var(--s-3);
+}
+.tags .chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+button.chip[data-on],
+li.chip[data-on] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+li.chip .chip__x {
+  color: #b9bdc2;
+}
+.tags__add {
+  display: flex;
+  gap: var(--s-2);
+}
+.uploader {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.uploader__msg:empty {
+  display: none;
+}
+.color-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  align-items: center;
+}
+.color-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.color-item input[type='color'] {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.color-item input[type='text'] {
+  width: 84px;
+  border: 0;
+  font-family: var(--f-mono);
+  font-size: var(--fs-sm);
+  background: transparent;
+}
+.color-item input[type='text']:focus {
+  outline: none;
+}
