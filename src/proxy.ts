@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { supabasePublicConfig } from '@/lib/supabase/config';
 
 /**
  * Refreshes the Supabase session cookie on every matched request and sends
@@ -10,9 +11,9 @@ const PRIVATE = ['/app', '/onboarding', '/admin', '/join'];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return response;
+  const config = supabasePublicConfig();
+  if (!config) return response;
+  const { url, key } = config;
 
   const supabase = createServerClient(url, key, {
     cookies: {

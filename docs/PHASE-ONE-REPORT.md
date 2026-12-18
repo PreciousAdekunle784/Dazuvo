@@ -174,9 +174,9 @@ Nothing has yet been run against a hosted Supabase project or a real email provi
 
 1. **A Supabase project per environment** (production, and staging for previews), then `npx supabase db push`.
 2. **Vercel environment variables:**
-   - `NEXT_PUBLIC_SITE_URL`;
-   - `NEXT_PUBLIC_SUPABASE_URL`;
-   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`;
+   - `SITE_URL`;
+   - `SUPABASE_URL`;
+   - `SUPABASE_PUBLISHABLE_KEY`;
    - `SUPABASE_SECRET_KEY`;
    - `SMTP_*`;
    - `EMAIL_FROM`.

@@ -24,14 +24,22 @@ Production and Preview**.
 
 | Variable | Secret? | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | No | Absolute URL of the deployment, e.g. `https://dazuvo.com`. Used in email links and Auth redirects. |
-| `NEXT_PUBLIC_SUPABASE_URL` | No | Supabase project URL. |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | No | Publishable (anon) key. Safe in the browser: RLS decides what it can do. |
+| `SITE_URL` | No | Absolute URL of the deployment, e.g. `https://dazuvo.com`. Used in email links, Auth redirects and page metadata. |
+| `SUPABASE_URL` | No | Supabase project URL. |
+| `SUPABASE_PUBLISHABLE_KEY` | No | Publishable (anon) key. Not secret: RLS decides what it can do. The server hands it to the browser only for direct uploads. |
 | `SUPABASE_SECRET_KEY` | **Yes** | Secret (service-role) key. Server only. Used for rate limits, mirroring suspensions in Auth, notification bookkeeping and `admin:grant`. Without it, suspensions still block the app but existing Auth sessions aren't revoked, and rate limits fall back to per-instance memory. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | **Yes** (password) | App email: waitlist, access granted, invitations, duplicate sign-up and suspension notices. |
 | `EMAIL_FROM` | No | Sender, e.g. `DAZUVO <no-reply@dazuvo.com>`. Must be allowed by your SMTP provider. |
 | `AI_PROVIDER` | No | Leave empty. No AI provider is connected in Phase One. |
 | `DAZUVO_DISABLE_RATE_LIMIT` | No | `true` disables app rate limits for local tests. Ignored when `NODE_ENV=production`. Never set it on Vercel. |
+
+The three public values also work with the `NEXT_PUBLIC_` prefix
+(`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`), and the Supabase–Vercel integration's
+names (`SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) are accepted too. The
+unprefixed names are the simplest choice: Vercel warns about `NEXT_PUBLIC_`
+names that contain "KEY", and the app reads these values on the server at
+request time, so nothing has to be baked into the build.
 
 Never prefix a secret with `NEXT_PUBLIC_`: anything with that prefix is sent to browsers.
 
@@ -68,7 +76,7 @@ the file holds localhost.
 
 | Setting | Value |
 | --- | --- |
-| Site URL | `https://<your-domain>` (same as `NEXT_PUBLIC_SITE_URL`) |
+| Site URL | `https://<your-domain>` (same as `SITE_URL`) |
 | Redirect URLs | `https://<your-domain>/**`. For previews, also the preview domain pattern, e.g. `https://*-<team>.vercel.app/**`, on the staging project only. |
 | Email sign-ups | Enabled |
 | Confirm email | **On** (accounts stay "pending verification" until confirmed) |
@@ -135,7 +143,7 @@ Admin rights can't be granted from the app. After the person has registered and
 confirmed their email:
 
 ```bash
-# with NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY for the target project in the environment
+# with SUPABASE_URL and SUPABASE_SECRET_KEY for the target project in the environment (or .env.local)
 npm run admin:grant -- founder@company.com
 npm run admin:grant -- someone@company.com --revoke
 ```

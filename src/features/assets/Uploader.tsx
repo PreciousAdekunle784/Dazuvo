@@ -30,7 +30,7 @@ export function Uploader({ kind, label = 'Upload a file', projectId, knowledge, 
     if (file.size > MAX_UPLOAD_BYTES) throw new Error(`${file.name}: files can be up to 25 MB.`);
     const start = await startUploadAction({ kind, fileName: file.name, mimeType: file.type, size: file.size, projectId });
     if (!start.ok) throw new Error(start.message);
-    const { error: upError } = await browserClient().storage.from('workspace-files').uploadToSignedUrl(start.path, start.token, file, { contentType: file.type });
+    const { error: upError } = await browserClient(start.supabaseUrl, start.supabaseKey).storage.from('workspace-files').uploadToSignedUrl(start.path, start.token, file, { contentType: file.type });
     if (upError) throw new Error(`${file.name} didn’t upload. Check your connection and try again.`);
     const confirm = await confirmUploadAction(start.assetId, knowledge ? { knowledgeTitle: file.name, category: knowledge.category } : undefined);
     if (!confirm.ok) throw new Error(confirm.message);

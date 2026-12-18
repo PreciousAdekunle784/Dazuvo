@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireWorkspace } from '@/server/auth/session';
+import { supabaseConfig } from '@/server/env';
 import { consume } from '@/server/security/rateLimit';
 import { ALLOWED_TYPES, ASSET_KINDS, MAX_UPLOAD_BYTES, safeFileName, type AssetKind } from '@/lib/files';
 
@@ -17,7 +18,7 @@ const startSchema = z.object({
 });
 
 export type StartUploadResult =
-  | { ok: true; assetId: string; path: string; token: string }
+  | { ok: true; assetId: string; path: string; token: string; supabaseUrl: string; supabaseKey: string }
   | { ok: false; message: string };
 
 /**
@@ -58,7 +59,9 @@ export async function startUploadAction(input: z.input<typeof startSchema>): Pro
     await supabase.from('assets').delete().eq('id', assetId);
     return { ok: false, message: 'The upload couldn’t be started. Try again.' };
   }
-  return { ok: true, assetId, path, token: data.token };
+  // The publishable key is public by design (RLS and the one-time token decide access).
+  const { url, key } = supabaseConfig();
+  return { ok: true, assetId, path, token: data.token, supabaseUrl: url, supabaseKey: key };
 }
 
 /** Step 2: the server checks the stored object matches what was registered. */

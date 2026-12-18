@@ -1,19 +1,16 @@
 import 'server-only';
+import { readEnv, supabasePublicConfig } from '@/lib/supabase/config';
 
-function read(name: string): string | undefined {
-  const v = process.env[name];
-  return v && v.trim() !== '' ? v.trim() : undefined;
-}
+const read = (name: string) => readEnv(name);
 
 export function supabaseConfig() {
-  const url = read('NEXT_PUBLIC_SUPABASE_URL');
-  const key = read('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY') ?? read('NEXT_PUBLIC_SUPABASE_ANON_KEY');
-  if (!url || !key) {
+  const config = supabasePublicConfig();
+  if (!config) {
     throw new Error(
-      'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (see docs/SETUP.md).',
+      'Supabase is not configured. Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (or their NEXT_PUBLIC_ forms); see docs/SETUP.md.',
     );
   }
-  return { url, key };
+  return config;
 }
 
 /** Service-role key. Server-only; undefined when not configured. */

@@ -9,6 +9,9 @@ if (existsSync('.env.local')) {
     if (m && process.env[m[1]!] === undefined) process.env[m[1]!] = m[2]!;
   }
 }
+// Either naming works in .env.local; the specs read the NEXT_PUBLIC_ forms.
+process.env.NEXT_PUBLIC_SUPABASE_URL ||= process.env.SUPABASE_URL;
+process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||= process.env.SUPABASE_PUBLISHABLE_KEY;
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 if (!/^http:\/\/(127\.0\.0\.1|localhost)/.test(url)) throw new Error('E2E tests only run against a local Supabase stack.');
 
