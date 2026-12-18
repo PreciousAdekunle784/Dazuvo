@@ -1,7 +1,7 @@
 import 'server-only';
 import { getSession, type Session } from '@/server/auth/session';
-import { getConnection } from './connections';
-import { loadAiSettings, type AiSettings } from './catalog';
+import { loadConnections } from './connections';
+import { loadAiSettings, providerReady, type AiSettings } from './catalog';
 import type { AiConnection, SpeechToTextAdapter, TextToSpeechAdapter } from './types';
 
 type Refusal = { error: { status: number; body: Record<string, string> } };
@@ -20,8 +20,8 @@ async function base(): Promise<Refusal | { session: Session; settings: AiSetting
 export async function transcriptionContext(): Promise<Refusal | Ready<SpeechToTextAdapter>> {
   const b = await base();
   if ('error' in b) return b;
-  const connection = getConnection(b.settings.stt_provider);
-  if (!b.settings.dictation_enabled || !connection?.configured || !connection.stt || !b.settings.stt_model) {
+  const connection = (await loadConnections()).get(b.settings.stt_provider);
+  if (!b.settings.dictation_enabled || !providerReady(connection) || !connection.stt || !b.settings.stt_model) {
     return { error: { status: 503, body: { error: 'not_configured', message: 'Voice input isn’t available right now.' } } };
   }
   return { ...b, connection, adapter: connection.stt, model: b.settings.stt_model };
@@ -30,8 +30,8 @@ export async function transcriptionContext(): Promise<Refusal | Ready<SpeechToTe
 export async function speechContext(): Promise<Refusal | Ready<TextToSpeechAdapter>> {
   const b = await base();
   if ('error' in b) return b;
-  const connection = getConnection(b.settings.tts_provider);
-  if (!b.settings.voice_mode_enabled || !connection?.configured || !connection.tts || !b.settings.tts_model || !b.settings.tts_voices.length) {
+  const connection = (await loadConnections()).get(b.settings.tts_provider);
+  if (!b.settings.voice_mode_enabled || !providerReady(connection) || !connection.tts || !b.settings.tts_model || !b.settings.tts_voices.length) {
     return { error: { status: 503, body: { error: 'not_configured', message: 'Spoken replies aren’t available right now.' } } };
   }
   return { ...b, connection, adapter: connection.tts, model: b.settings.tts_model };

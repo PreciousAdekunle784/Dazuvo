@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "DAZUVO — marketing site and platform",
+  "description": "DAZUVO \u2014 marketing site and platform",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -14,7 +14,8 @@
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
     "admin:grant": "node --experimental-strip-types scripts/grant-admin.ts",
-    "test:e2e": "playwright test --trace off"
+    "test:e2e": "playwright test --trace off",
+    "test:unit": "node --experimental-strip-types --test \"tests/unit/*.test.ts\""
   },
   "dependencies": {
     "@fontsource-variable/funnel-display": "^5.3.1",

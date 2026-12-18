@@ -1,12 +1,29 @@
 'use client';
 
-import { useActionState, useState, useTransition } from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 import { Field, SubmitButton } from '@/ui/Form';
 import { Notice } from '@/ui/Feedback';
 import type { ActionState } from '@/lib/validation';
-import { checkConnectionAction, saveModelAction, saveRoutingAction, saveVoiceAction, type ConnectionCheck } from './aiActions';
+import { STRATEGIES, STRATEGY_LABEL, providerState } from '@/lib/routing';
+import { addRouteAction, checkConnectionAction, saveModelAction, saveProviderAction, saveRoutingAction, saveVoiceAction, type ConnectionCheck } from './aiActions';
 
-export type ConnectionInfo = { id: string; label: string; configured: boolean; supportsWebSearch: boolean; chat: boolean; stt: boolean; tts: boolean; canList: boolean };
+export type ConnectionInfo = {
+  id: string;
+  label: string;
+  kind: 'self_hosted' | 'external' | 'test';
+  builtin: boolean;
+  configured: boolean;
+  /** Configured, switched on and (if external) approved. */
+  ready: boolean;
+  problem: string | null;
+  enabled: boolean;
+  authorised: boolean;
+  supportsWebSearch: boolean;
+  chat: boolean;
+  stt: boolean;
+  tts: boolean;
+  canList: boolean;
+};
 export type ModelInfo = {
   id: string;
   provider: string;
@@ -23,6 +40,11 @@ export type ModelInfo = {
   output_cost_per_mtok: number | null;
   enabled: boolean;
   sort: number;
+  version: string;
+  licence_name: string;
+  licence_url: string | null;
+  commercial_use: string;
+  routing_strategy: string | null;
 };
 export type RoutingInfo = {
   auto_enabled: boolean;
@@ -33,6 +55,8 @@ export type RoutingInfo = {
   reasoning_keywords: string[];
   creative_keywords: string[];
   long_prompt_chars: number;
+  routing_strategy: string;
+  deployment_failover: boolean;
 };
 export type VoiceInfo = {
   dictation_enabled: boolean;
@@ -49,6 +73,15 @@ function Result({ state }: { state: ActionState }) {
   return <Notice tone={state.ok ? 'success' : 'error'}>{state.message}</Notice>;
 }
 
+const suffix = (c: ConnectionInfo) => (providerState(c) ? ` (${providerState(c)})` : '');
+
+const COMMERCIAL = [
+  { value: 'unknown', label: 'Not reviewed yet' },
+  { value: 'allowed', label: 'Allowed' },
+  { value: 'restricted', label: 'Allowed with restrictions' },
+  { value: 'not_allowed', label: 'Not allowed' },
+];
+
 const CATEGORIES = [
   { value: 'fast', label: 'Fast: quick, everyday questions' },
   { value: 'reasoning', label: 'Reasoning: deeper analysis and strategy' },
@@ -58,7 +91,7 @@ const CATEGORIES = [
 /** Adds a model to the registry, or edits one. `model` absent means a new one. */
 export function ModelForm({ model, connections }: { model?: ModelInfo; connections: ConnectionInfo[] }) {
   const [state, action] = useActionState<ActionState, FormData>(saveModelAction, {});
-  const [provider, setProvider] = useState(model?.provider ?? connections.find((c) => c.configured && c.chat)?.id ?? connections[0]?.id ?? '');
+  const [provider, setProvider] = useState(model?.provider ?? connections.find((c) => c.ready && c.chat)?.id ?? connections[0]?.id ?? '');
   const e = state.errors ?? {};
   const p = model ? `m-${model.id.slice(0, 8)}` : 'm-new';
   const conn = connections.find((c) => c.id === provider);
@@ -67,14 +100,19 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
       <Result state={state} />
       {model && <input type="hidden" name="id" value={model.id} />}
       <div className="field-row">
-        <Field label="Connection" htmlFor={`${p}-provider`} error={e.provider} hint={conn && !conn.configured ? 'Not configured on the server yet: the model will show as unavailable.' : undefined}>
+        <Field
+          label="Primary provider"
+          htmlFor={`${p}-provider`}
+          error={e.provider}
+          hint={conn && !conn.ready ? `This provider is ${providerState(conn)}: the model is unavailable unless another deployment can serve it.` : 'More deployments can be added under Providers.'}
+        >
           <select id={`${p}-provider`} name="provider" className="select" value={provider} onChange={(ev) => setProvider(ev.target.value)}>
             {connections
               .filter((c) => c.chat)
               .map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
-                  {c.configured ? '' : ' (not configured)'}
+                  {suffix(c)}
                 </option>
               ))}
           </select>
@@ -124,6 +162,38 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
           <input id={`${p}-out`} name="output_cost_per_mtok" className="input" inputMode="decimal" defaultValue={model?.output_cost_per_mtok ?? ''} />
         </Field>
       </div>
+      <div className="field-row">
+        <Field label="Licence" htmlFor={`${p}-lic`} optional error={e.licence_name} hint="As published by the model’s authors.">
+          <input id={`${p}-lic`} name="licence_name" className="input" defaultValue={model?.licence_name} maxLength={120} placeholder="Apache-2.0" />
+        </Field>
+        <Field label="Licence link" htmlFor={`${p}-licurl`} optional error={e.licence_url}>
+          <input id={`${p}-licurl`} name="licence_url" type="url" className="input" defaultValue={model?.licence_url ?? ''} maxLength={500} placeholder="https://" />
+        </Field>
+      </div>
+      <div className="field-row">
+        <Field label="Commercial use" htmlFor={`${p}-com`} error={e.commercial_use} hint="Your reading of the licence. Review it before deploying the model.">
+          <select id={`${p}-com`} name="commercial_use" className="select" defaultValue={model?.commercial_use ?? 'unknown'}>
+            {COMMERCIAL.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Version" htmlFor={`${p}-ver`} optional error={e.version}>
+          <input id={`${p}-ver`} name="version" className="input mono" defaultValue={model?.version} maxLength={60} />
+        </Field>
+      </div>
+      <Field label="Routing" htmlFor={`${p}-strat`} error={e.routing_strategy} hint="Where this model’s requests may run when it has deployments on more than one kind of server.">
+        <select id={`${p}-strat`} name="routing_strategy" className="select" defaultValue={model?.routing_strategy ?? ''}>
+          <option value="">Platform default</option>
+          {STRATEGIES.map((v) => (
+            <option key={v} value={v}>
+              {STRATEGY_LABEL[v]}
+            </option>
+          ))}
+        </select>
+      </Field>
       <label className="check">
         <input type="checkbox" name="attachments" defaultChecked={model?.attachments} />
         <span>Reads attached files (images, PDFs, text). Only tick this if the model really accepts them.</span>
@@ -201,6 +271,20 @@ export function RoutingForm({ routing, models }: { routing: RoutingInfo; models:
         <textarea id="r-ck" name="creative_keywords" className="textarea" rows={2} defaultValue={routing.creative_keywords.join(', ')} />
       </Field>
       <p className="small muted">When the assigned model is unavailable, Auto uses another available model and the reply is marked “fallback”. A model someone chose themselves is never swapped.</p>
+      <p className="eyebrow">Hybrid routing</p>
+      <Field label="Where requests run" htmlFor="r-strategy" error={e.routing_strategy} hint="Applies to every model that doesn’t set its own. External providers are only used once approved.">
+        <select id="r-strategy" name="routing_strategy" className="select" defaultValue={routing.routing_strategy}>
+          {STRATEGIES.map((v) => (
+            <option key={v} value={v}>
+              {STRATEGY_LABEL[v]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <label className="check">
+        <input type="checkbox" name="deployment_failover" defaultChecked={routing.deployment_failover} />
+        <span>If a deployment fails before it starts replying, try the same model’s next deployment. The request log records every failover.</span>
+      </label>
       <div>
         <SubmitButton className="btn btn--secondary" pendingLabel="Saving…">
           Save routing
@@ -219,7 +303,7 @@ export function VoiceForm({ voice, connections }: { voice: VoiceInfo; connection
       .map((c) => (
         <option key={c.id} value={c.id}>
           {c.label}
-          {c.configured ? '' : ' (not configured)'}
+          {suffix(c)}
         </option>
       ));
   return (
@@ -272,17 +356,171 @@ export function CheckConnection({ id, label }: { id: string; label: string }) {
   const [result, setResult] = useState<ConnectionCheck | null>(null);
   const [pending, start] = useTransition();
   return (
-    <div className="stack" style={{ gap: 6 }}>
+    <div className="check">
       <div>
         <button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={() => start(async () => setResult(await checkConnectionAction(id)))} aria-label={`Check ${label}`}>
-          {pending ? 'Checking…' : 'Check connection'}
+          {pending ? 'Checking…' : 'Check now'}
         </button>
       </div>
       {result && (
         <p className={`small ${result.ok ? 'muted' : 'field__error'}`} role="status">
-          {result.ok ? (result.models.length ? `Connected. Serves: ${result.models.join(', ')}` : 'Connected. It reported no models.') : result.message}
+          {result.ok
+            ? result.models.length
+              ? `Connected in ${result.latencyMs} ms. Serves: ${result.models.join(', ')}`
+              : `Connected in ${result.latencyMs} ms. It reported no models.`
+            : result.message}
         </p>
       )}
     </div>
+  );
+}
+
+export type ProviderInfo = ConnectionInfo & {
+  base_url: string | null;
+  secret_env: string | null;
+  timeout_ms: number;
+  data_handling: string;
+};
+
+/** Registers a provider, or edits one. Built-in providers can only be switched on or off. */
+export function ProviderForm({ provider }: { provider?: ProviderInfo }) {
+  const [state, action] = useActionState<ActionState, FormData>(saveProviderAction, {});
+  const [pending, start] = useTransition();
+  const form = useRef<HTMLFormElement>(null);
+  const initialKind = provider?.kind === 'external' ? 'external' : 'self_hosted';
+  const [kind, setKind] = useState<'self_hosted' | 'external'>(initialKind);
+  const e = state.errors ?? {};
+  const p = provider ? `p-${provider.id}` : 'p-new';
+
+  // Submitted by hand rather than through the form's action, so a refused save keeps everything as typed.
+  // A new provider's form is cleared once it has been added.
+  const submit = (ev: React.FormEvent<HTMLFormElement>) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.currentTarget);
+    start(() => action(fd));
+  };
+  useEffect(() => {
+    if (state.ok && !provider) {
+      form.current?.reset();
+      setKind('self_hosted');
+    }
+  }, [state, provider]);
+
+  const button = (label: string) => (
+    <div>
+      <button type="submit" className="btn btn--secondary" disabled={pending} aria-busy={pending || undefined}>
+        {pending ? 'Saving…' : label}
+      </button>
+    </div>
+  );
+
+  if (provider?.builtin) {
+    return (
+      <form ref={form} onSubmit={submit} className="form" noValidate>
+        <Result state={state} />
+        <input type="hidden" name="id" value={provider.id} />
+        <input type="hidden" name="builtin" value="true" />
+        <p className="small muted">Built in. Its address and key are the DAZUVO_AI_BASE_URL and DAZUVO_AI_API_KEY environment variables.</p>
+        <label className="check">
+          <input type="checkbox" name="enabled" defaultChecked={provider.enabled} />
+          <span>Switched on: models can be served from it.</span>
+        </label>
+        {button('Save provider')}
+      </form>
+    );
+  }
+  return (
+    <form ref={form} onSubmit={submit} className="form" noValidate>
+      <Result state={state} />
+      <input type="hidden" name="isNew" value={provider ? 'false' : 'true'} />
+      {provider && <input type="hidden" name="id" value={provider.id} />}
+      <div className="field-row">
+        <Field label="Name" htmlFor={`${p}-label`} error={e.label}>
+          <input id={`${p}-label`} name="label" className="input" defaultValue={provider?.label} maxLength={60} required placeholder="GPU server, Frankfurt" />
+        </Field>
+        {!provider && (
+          <Field label="ID" htmlFor={`${p}-id`} error={e.id} hint="Recorded with every request it serves. Can’t be changed later.">
+            <input id={`${p}-id`} name="id" className="input mono" maxLength={40} required placeholder="gpu-fra-1" />
+          </Field>
+        )}
+      </div>
+      <Field label="Runs on" htmlFor={`${p}-kind`} error={e.kind}>
+        <select id={`${p}-kind`} name="kind" className="select" defaultValue={initialKind} onChange={(ev) => setKind(ev.target.value === 'external' ? 'external' : 'self_hosted')}>
+          <option value="self_hosted">DAZUVO’s own server (self-hosted, for example vLLM on a rented GPU)</option>
+          <option value="external">An external provider</option>
+        </select>
+      </Field>
+      <div className="field-row">
+        <Field label="API address" htmlFor={`${p}-url`} error={e.base_url} hint="The OpenAI-style API root, ending in /v1 for vLLM. https:// outside development.">
+          <input id={`${p}-url`} name="base_url" className="input mono" defaultValue={provider?.base_url ?? ''} maxLength={500} required placeholder="https://gpu-fra-1.example.com/v1" />
+        </Field>
+        <Field label="Key variable" htmlFor={`${p}-env`} optional error={e.secret_env} hint="The name of the server environment variable that holds its key. The key itself never goes here.">
+          <input id={`${p}-env`} name="secret_env" className="input mono" defaultValue={provider?.secret_env ?? ''} maxLength={80} placeholder="DAZUVO_PROVIDER_KEY_GPU_FRA_1" />
+        </Field>
+      </div>
+      <Field label="Request time limit (seconds)" htmlFor={`${p}-timeout`} error={e.timeout_s}>
+        <input id={`${p}-timeout`} name="timeout_s" className="input" inputMode="numeric" defaultValue={Math.round((provider?.timeout_ms ?? 60_000) / 1000)} />
+      </Field>
+      <Field label="Data handling" htmlFor={`${p}-data`} optional={kind !== 'external'} error={e.data_handling} hint="Where it runs, what it keeps and for how long. Required before approving an external provider.">
+        <textarea id={`${p}-data`} name="data_handling" className="textarea" rows={2} maxLength={500} defaultValue={provider?.data_handling} />
+      </Field>
+      <label className="check">
+        <input type="checkbox" name="enabled" defaultChecked={provider?.enabled ?? true} />
+        <span>Switched on: models can be served from it.</span>
+      </label>
+      {kind === 'external' && (
+        <label className="check">
+          <input type="checkbox" name="authorised" defaultChecked={provider?.authorised ?? false} />
+          <span>Approved: I’ve reviewed this provider’s terms and data handling, and DAZUVO may send people’s requests to it.</span>
+        </label>
+      )}
+      {button(provider ? 'Save provider' : 'Add provider')}
+    </form>
+  );
+}
+
+/** Adds another deployment of a model: the same model, served by another provider. */
+export function RouteForm({ models, providers }: { models: { id: string; display_name: string }[]; providers: ConnectionInfo[] }) {
+  const [state, action] = useActionState<ActionState, FormData>(addRouteAction, {});
+  const e = state.errors ?? {};
+  const t = state.ok ? undefined : state.values;
+  return (
+    <form action={action} className="form" noValidate>
+      <Result state={state} />
+      <div className="field-row">
+        <Field label="Model" htmlFor="d-model" error={e.model_id}>
+          <select id="d-model" name="model_id" className="select" defaultValue={t?.model_id}>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.display_name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Provider" htmlFor="d-provider" error={e.provider}>
+          <select id="d-provider" name="provider" className="select" defaultValue={t?.provider}>
+            {providers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+                {suffix(c)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <div className="field-row">
+        <Field label="Model ID on that provider" htmlFor="d-mid" error={e.provider_model_id} hint="Exactly as that provider names it.">
+          <input id="d-mid" name="provider_model_id" className="input mono" defaultValue={t?.provider_model_id} maxLength={200} required />
+        </Field>
+        <Field label="Priority" htmlFor="d-priority" error={e.priority} hint="Lower is tried first among servers of the same kind. The primary deployment is 0.">
+          <input id="d-priority" name="priority" className="input" inputMode="numeric" defaultValue={t?.priority ?? 10} />
+        </Field>
+      </div>
+      <div>
+        <SubmitButton className="btn btn--secondary" pendingLabel="Adding…">
+          Add deployment
+        </SubmitButton>
+      </div>
+    </form>
   );
 }

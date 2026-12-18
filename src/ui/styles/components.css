@@ -934,6 +934,18 @@ li.chip .chip__x {
   flex-wrap: wrap;
   gap: var(--s-2);
 }
+/* A provider check's result goes on its own line, under the buttons. */
+.check {
+  display: grid;
+  gap: 6px;
+}
+.key__actions > .check {
+  display: contents;
+}
+.key__actions > .check > p {
+  order: 1;
+  flex-basis: 100%;
+}
 .key > .notice,
 .key > .key__secret,
 .key > .key__actions {

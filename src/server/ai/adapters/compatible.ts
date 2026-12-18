@@ -2,7 +2,7 @@ import 'server-only';
 import {
   AiProviderError,
   type AiAttachment,
-  type AiConnection,
+  type ConnectionBase,
   type AiStreamEvent,
   type AiStreamInput,
   type ChatAdapter,
@@ -20,7 +20,7 @@ import {
  * others) offer this API, which is how DAZUVO's own models connect. The key,
  * if the server needs one, is sent as a bearer token and never leaves the server.
  */
-type Config = { baseUrl: string; apiKey?: string };
+type Config = { baseUrl: string; apiKey?: string; /** Longest a chat request may take, in milliseconds. */ timeoutMs?: number };
 
 const TEXT_TYPES = /^(text\/|application\/(json|csv|xml))/;
 
@@ -133,7 +133,7 @@ export function compatibleChat(config: Config): ChatAdapter {
             ...(input.options?.maxTokens !== undefined && { max_tokens: input.options.maxTokens }),
             ...(input.options?.stop?.length && { stop: input.options.stop }),
           }),
-          signal: withTimeout(input.signal, 60_000),
+          signal: withTimeout(input.signal, config.timeoutMs ?? 60_000),
         });
       } catch (e) {
         network(e, input.signal);
@@ -199,8 +199,8 @@ export function compatibleSpeech(config: Config): TextToSpeechAdapter {
   };
 }
 
-export function compatibleConnection(id: string, label: string, config: Config | null): AiConnection {
-  const offers: AiConnection['offers'] = ['chat', 'stt', 'tts'];
+export function compatibleConnection(id: string, label: string, config: Config | null): ConnectionBase {
+  const offers: ConnectionBase['offers'] = ['chat', 'stt', 'tts'];
   if (!config) return { id, label, configured: false, supportsWebSearch: false, isTest: false, offers };
   return {
     id,

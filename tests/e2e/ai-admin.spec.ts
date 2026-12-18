@@ -66,14 +66,15 @@ test('admins register, switch off and route models, and the workspace follows at
   await page.goto('/admin/ai');
   await expect(page.getByRole('heading', { name: 'AI models' })).toBeVisible();
 
-  // Connections show whether they're configured, never their endpoint or key.
-  const connections = page.getByRole('region', { name: 'Connections' }).or(page.locator('section[aria-labelledby=connections]'));
-  await expect(connections).toContainText('DAZUVO model server');
-  await expect(connections).toContainText('Configured');
-  await expect(connections).not.toContainText('test-key');
-  await expect(connections).not.toContainText('127.0.0.1');
+  // Providers show their state; the built-in server's address and key (environment variables) never appear.
+  await page.getByRole('link', { name: 'Providers and deployments' }).click();
+  const builtin = page.getByTestId('provider').filter({ hasText: 'DAZUVO model server' });
+  await expect(builtin).toContainText('Ready');
+  await expect(page.locator('main')).not.toContainText('test-key');
+  await expect(builtin).not.toContainText('127.0.0.1');
   await page.getByRole('button', { name: 'Check DAZUVO model server' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Connected. Serves:' })).toContainText('mock-creative');
+  await expect(page.getByRole('status').filter({ hasText: /Connected in \d+ ms\. Serves:/ })).toContainText('mock-creative');
+  await page.getByRole('link', { name: 'Models and routing' }).click();
 
   // The offline model shows as unavailable: switched on, but its connection doesn't exist.
   await expect(page.getByRole('row', { name: /Offline Model/ })).toContainText('Unavailable');
@@ -81,11 +82,11 @@ test('admins register, switch off and route models, and the workspace follows at
   // Add a model.
   await page.getByText('Add a model').click();
   const add = page.locator('details', { hasText: 'Add a model' });
-  await add.getByLabel('Connection').selectOption('dazuvo');
+  await add.getByLabel('Primary provider').selectOption('dazuvo');
   await add.getByLabel('Model ID on the provider').fill('mock-fast');
   await add.getByLabel('Display name').fill('Mock Fast');
   await add.getByRole('button', { name: 'Add model' }).click();
-  await expect(add.getByText('This model is already registered for that connection.')).toBeVisible();
+  await expect(add.getByText('This model is already registered for that provider.')).toBeVisible();
   await add.getByLabel('Model ID on the provider').fill('mock-deep');
   await add.getByLabel('Display name').fill('Mock Deep');
   await add.getByLabel('Category').selectOption('reasoning');

@@ -121,6 +121,17 @@ test('voice mode: talk, hear the reply, interrupt, mute, read the transcript and
   page.on('request', (r) => {
     if (r.url().includes('/api/voice/speech')) speech.push(JSON.parse(r.postData() ?? '{}').text);
   });
+  // Every phase voice mode passes through, recorded in the page: a short phase can start and end between two checks.
+  await page.evaluate(() => {
+    const w = window as unknown as { __phases: string[] };
+    w.__phases = [];
+    const note = () => {
+      const p = document.querySelector('.dz-voice')?.getAttribute('data-phase');
+      if (p && w.__phases.at(-1) !== p) w.__phases.push(p);
+    };
+    new MutationObserver(note).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-phase'] });
+  });
+  const phases = () => page.evaluate(() => (window as unknown as { __phases: string[] }).__phases);
 
   await page.getByRole('button', { name: 'Start voice mode' }).click();
   const voice = page.getByRole('dialog', { name: 'Voice mode' });
@@ -136,7 +147,7 @@ test('voice mode: talk, hear the reply, interrupt, mute, read the transcript and
 
   // Voice mode carries on in the conversation and reads the reply aloud, sentence by sentence.
   await expect(voice).toBeVisible();
-  await expect(voice).toHaveAttribute('data-phase', 'speaking', { timeout: 20_000 });
+  await expect.poll(async () => phases(), { timeout: 20_000 }).toContain('speaking');
   await expect.poll(() => speech.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
   expect(speech[0]).toContain('Mock model server reply (not AI).');
   expect(speech.join(' ')).not.toMatch(/[*#`]/);

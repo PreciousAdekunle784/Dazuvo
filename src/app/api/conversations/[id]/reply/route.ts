@@ -1,7 +1,7 @@
 import { type NextRequest } from 'next/server';
 import { getSession } from '@/server/auth/session';
 import { createAdminClient } from '@/server/supabase/admin';
-import { AiProviderError, resolveModel, recordAiEvent, capabilitiesOf, type AiAttachment, type AiMessage } from '@/server/ai/provider';
+import { AiProviderError, resolveModel, recordAiEvent, capabilitiesOf, streamChat, type AiAttachment, type AiMessage, type Outcome } from '@/server/ai/provider';
 import { getBusinessContext, formatContextForPrompt } from '@/server/context/businessContext';
 import { consume } from '@/server/security/rateLimit';
 
@@ -86,9 +86,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const status = resolved.code === 'no_model' ? 503 : 409;
     return json({ error: resolved.code === 'no_model' ? 'not_configured' : resolved.code, message: resolved.message }, status);
   }
-  const { model, connection, routing } = resolved;
-  const chat = connection.chat!;
-  const caps = capabilitiesOf(model, connection);
+  const { model, deployments, routing } = resolved;
+  const caps = capabilitiesOf(model, deployments);
+  // Updated as deployments are tried; it says which server actually answered.
+  const outcome: Outcome = { deployment: deployments[0]!, attempts: 1, fallback: false };
 
   if (retryId) {
     const last = rows.at(-1);
@@ -128,7 +129,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data: reply, error: insertError } = await admin
     .from('messages')
-    .insert({ conversation_id: id, role: 'assistant', status: 'streaming', provider: connection.id, model: model.model_id, model_ref: model.id, routing })
+    .insert({ conversation_id: id, role: 'assistant', status: 'streaming', provider: outcome.deployment.connection.id, model: outcome.deployment.providerModelId, model_ref: model.id, routing })
     .select('id')
     .single();
   // The database allows one streaming reply per conversation, which settles simultaneous requests.
@@ -151,7 +152,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           // The client has gone; generation stops through the abort signal.
         }
       };
-      const save = (patch: Record<string, unknown>) => admin.from('messages').update({ content: text, sources, ...patch }).eq('id', reply.id);
+      // The provider and provider model ID follow the deployment that answered.
+      const save = (patch: Record<string, unknown>) =>
+        admin
+          .from('messages')
+          .update({ content: text, sources, provider: outcome.deployment.connection.id, model: outcome.deployment.providerModelId, ...patch })
+          .eq('id', reply.id);
 
       const started = Date.now();
       let usage: { inputTokens?: number; outputTokens?: number } = {};
@@ -161,10 +167,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           workspaceId: conversation.workspace_id,
           conversationId: id,
           kind: 'chat',
-          provider: connection.id,
-          model: model.model_id,
+          provider: outcome.deployment.connection.id,
+          model: outcome.deployment.providerModelId,
           modelRef: model.id,
           selection: routing,
+          routeId: outcome.deployment.routeId,
+          providerKind: outcome.deployment.kind,
+          deploymentFallback: outcome.fallback,
+          attempts: outcome.attempts,
           status,
           ...usage,
           characters: text.length,
@@ -175,14 +185,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
       send({ type: 'start', id: reply.id, model: model.display_name, routing });
       try {
-        for await (const event of chat.stream({
-          model: model.model_id,
-          system,
-          messages,
-          attachments: attachments.length ? attachments : undefined,
-          webSearch: conversation.mode === 'research' && caps.webSearch,
-          signal: abort.signal,
-        })) {
+        for await (const event of streamChat(
+          deployments,
+          {
+            system,
+            messages,
+            attachments: attachments.length ? attachments : undefined,
+            webSearch: conversation.mode === 'research' && caps.webSearch,
+            signal: abort.signal,
+          },
+          { failover: resolved.failover, outcome },
+        )) {
           if (event.type === 'usage') {
             usage = { inputTokens: event.inputTokens, outputTokens: event.outputTokens };
           } else if (event.type === 'text') {

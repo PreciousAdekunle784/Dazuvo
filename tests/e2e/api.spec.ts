@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
-import { createHmac, randomBytes } from 'node:crypto';
-import { collectErrors, createUser, MODEL, seedAi, service, setPolicy, signIn, uniqueEmail, userWithWorkspace } from './helpers';
+import { createHmac } from 'node:crypto';
+import { API_PEPPER as PEPPER, apiAuth as auth, apiChat as chat, apiWorkspace as workspace, chatBody, collectErrors, createUser, makeApiKey as makeKey, MODEL, seedAi, service, setPolicy, signIn, uniqueEmail, userWithWorkspace } from './helpers';
 
 /*
  * DAZUVO's developer API (/v1), run against tests/mock-model-server.mjs: a
@@ -8,54 +8,9 @@ import { collectErrors, createUser, MODEL, seedAi, service, setPolicy, signIn, u
  * asked for, so "Model: mock-…" in a reply proves which model really answered.
  */
 
-// Must match DAZUVO_API_KEY_PEPPER in playwright.config.ts.
-const PEPPER = 'e2e-only-pepper-0123456789abcdef0123456789';
-
 test.beforeAll(() => setPolicy({}));
 test.beforeEach(() => seedAi({ route_fast: MODEL.fast, route_reasoning: MODEL.reasoning, route_creative: MODEL.creative }));
 test.afterAll(() => seedAi());
-
-/** A workspace with an owner, made without the browser. */
-async function workspace(tag: string) {
-  const userId = await createUser(uniqueEmail(tag));
-  const { data: ws, error } = await service.from('workspaces').insert({ name: `${tag} Co`, slug: `${tag}-${randomBytes(4).toString('hex')}`, created_by: userId }).select('id').single();
-  if (error) throw error;
-  await service.from('workspace_members').insert({ workspace_id: ws.id, user_id: userId, role: 'owner' });
-  return { userId, workspaceId: ws.id as string };
-}
-
-type KeyOpts = { scopes?: string[]; models?: string[]; rate?: number; quota?: number | null; expiresAt?: string | null };
-
-/** Creates a key directly, as the create_api_key function would, and returns the secret. */
-async function makeKey(ws: { userId: string; workspaceId: string }, opts: KeyOpts = {}) {
-  const lookup = randomBytes(6).toString('hex');
-  const key = `dzv_${lookup}_${randomBytes(20).toString('hex')}`;
-  const { data, error } = await service
-    .from('api_keys')
-    .insert({
-      workspace_id: ws.workspaceId,
-      name: 'Test key',
-      lookup,
-      key_hash: createHmac('sha256', PEPPER).update(key).digest('hex'),
-      created_by: ws.userId,
-      rate_limit_per_minute: opts.rate ?? 60,
-      monthly_request_quota: opts.quota ?? null,
-      expires_at: opts.expiresAt ?? null,
-    })
-    .select('id')
-    .single();
-  if (error) throw error;
-  await service.from('api_key_permissions').insert((opts.scopes ?? ['models:read', 'chat']).map((scope) => ({ key_id: data.id, scope })));
-  if (opts.models?.length) await service.from('api_key_models').insert(opts.models.map((model_id) => ({ key_id: data.id, model_id })));
-  return { key, id: data.id as string };
-}
-
-const auth = (key: string) => ({ Authorization: `Bearer ${key}` });
-const chatBody = (model: string, text = 'Hello from the API test') => ({ model, messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: text }] });
-
-async function chat(request: APIRequestContext, key: string, body: unknown, headers: Record<string, string> = {}) {
-  return request.post('/v1/chat/completions', { headers: { ...auth(key), ...headers }, data: body });
-}
 
 /** Reads an SSE response into its JSON events. */
 function events(text: string) {

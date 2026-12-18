@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from 'node:fs';
-import { expect, type Page } from '@playwright/test';
+import { createHmac, randomBytes } from 'node:crypto';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 
 // Local-only configuration (gitignored .env.local). Never point these tests at production.
@@ -141,6 +142,8 @@ export const DEFAULT_AI_SETTINGS: Settings = {
   tts_provider: 'dazuvo',
   tts_model: 'mock-tts',
   tts_voices: ['ember', 'slate'],
+  routing_strategy: 'self_hosted_first',
+  deployment_failover: true,
 };
 
 /**
@@ -157,7 +160,12 @@ export async function seedAi(settings: Settings = {}, opts: { enabled?: Partial<
     { id: MODEL.reasoning, provider: 'dazuvo', model_id: 'mock-reasoning', slug: 'mock-reasoning', display_name: 'Mock Reasoning', description: 'Mock model server, reasoning tier.', intended_use: 'Analysis', category: 'reasoning', capabilities: { attachments: true, webSearch: false }, context_window: 128000, sort: 20 },
     { id: MODEL.creative, provider: 'dazuvo', model_id: 'mock-creative', slug: 'mock-creative', display_name: 'Mock Creative', description: 'Mock model server, creative tier.', intended_use: 'Copy and ideas', category: 'creative', capabilities: { attachments: false, webSearch: false }, sort: 30 },
     { id: MODEL.offline, provider: 'nowhere', model_id: 'offline-1', slug: 'offline-1', display_name: 'Offline Model', description: 'Its connection is not configured.', intended_use: 'Unavailable on purpose', category: 'reasoning', capabilities: {}, sort: 40 },
-  ].map((r) => ({ context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null, ...r, enabled: on[(Object.keys(MODEL) as (keyof typeof MODEL)[]).find((k) => MODEL[k] === r.id)!] }));
+  ].map((r) => ({ context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null, routing_strategy: null, modality: 'text', ...r, enabled: on[(Object.keys(MODEL) as (keyof typeof MODEL)[]).find((k) => MODEL[k] === r.id)!] }));
+  // Providers registered by earlier tests go (with their deployments and health); the built-in one is reset.
+  await service.from('model_routes').delete().not('id', 'is', null);
+  await service.from('ai_providers').delete().eq('builtin', false);
+  await service.from('ai_providers').update({ enabled: true }).eq('id', 'dazuvo');
+  await service.from('provider_health').delete().eq('provider_id', 'dazuvo');
   // Models added by earlier tests go, so every spec sees the same registry.
   await service.from('ai_models').delete().not('id', 'in', `(${Object.values(MODEL).join(',')})`);
   const { error } = await service.from('ai_models').upsert(rows);
@@ -201,3 +209,50 @@ export async function fakeMicrophone(page: Page, mode: 'ok' | 'deny' | 'unsuppor
     };
   }, mode);
 }
+
+// ─────────────────────────── Developer API ───────────────────────────
+// Must match DAZUVO_API_KEY_PEPPER in playwright.config.ts.
+export const API_PEPPER = 'e2e-only-pepper-0123456789abcdef0123456789';
+
+/** A workspace with an owner, made without the browser. */
+export async function apiWorkspace(tag: string) {
+  const userId = await createUser(uniqueEmail(tag));
+  const { data: ws, error } = await service.from('workspaces').insert({ name: `${tag} Co`, slug: `${tag}-${randomBytes(4).toString('hex')}`, created_by: userId }).select('id').single();
+  if (error) throw error;
+  await service.from('workspace_members').insert({ workspace_id: ws.id, user_id: userId, role: 'owner' });
+  return { userId, workspaceId: ws.id as string };
+}
+
+export type KeyOpts = { scopes?: string[]; models?: string[]; rate?: number; quota?: number | null; expiresAt?: string | null };
+
+/** Creates a key directly, as the create_api_key function would, and returns the secret. */
+export async function makeApiKey(ws: { userId: string; workspaceId: string }, opts: KeyOpts = {}) {
+  const lookup = randomBytes(6).toString('hex');
+  const key = `dzv_${lookup}_${randomBytes(20).toString('hex')}`;
+  const { data, error } = await service
+    .from('api_keys')
+    .insert({
+      workspace_id: ws.workspaceId,
+      name: 'Test key',
+      lookup,
+      key_hash: createHmac('sha256', API_PEPPER).update(key).digest('hex'),
+      created_by: ws.userId,
+      rate_limit_per_minute: opts.rate ?? 60,
+      monthly_request_quota: opts.quota ?? null,
+      expires_at: opts.expiresAt ?? null,
+    })
+    .select('id')
+    .single();
+  if (error) throw error;
+  await service.from('api_key_permissions').insert((opts.scopes ?? ['models:read', 'chat']).map((scope) => ({ key_id: data.id, scope })));
+  if (opts.models?.length) await service.from('api_key_models').insert(opts.models.map((model_id) => ({ key_id: data.id, model_id })));
+  return { key, id: data.id as string };
+}
+
+export const apiAuth = (key: string) => ({ Authorization: `Bearer ${key}` });
+export const chatBody = (model: string, text = 'Hello from the API test') => ({ model, messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: text }] });
+
+export async function apiChat(request: APIRequestContext, key: string, body: unknown, headers: Record<string, string> = {}) {
+  return request.post('/v1/chat/completions', { headers: { ...apiAuth(key), ...headers }, data: body });
+}
+

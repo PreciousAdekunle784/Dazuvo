@@ -1,6 +1,7 @@
 # DAZUVO AI infrastructure: audit, architecture and plan
 
-Status: **stages 1–3 done** (audit and plan; API gateway; API keys). Sections 2–4
+Status: **stages 1–5 done** (audit and plan; API gateway; API keys; model
+registry; core routing). Sections 2–4
 describe the target; section 5 says which stages are done. Nothing self-hosted
 is deployed. The public API is documented in [API.md](API.md).
 
@@ -242,8 +243,8 @@ server extended per modality) and committed before the next.
 | 1 | Audit and architecture | This document. | Done |
 | 2 | API gateway | `/v1` routing, Bearer auth module separate from sessions, request IDs, structured errors, validation, request logging, idempotency, `/v1/models`, `/v1/chat/completions` (streaming and not) on the current registry. | Done |
 | 3 | API keys | `api_keys`, permissions, hashing with pepper, create (shown once), revoke, rotate; per-key rate limits and quotas; workspace settings UI for owners and admins; admin view. | Done, except the platform-admin view of all keys, which moves to stage 12 |
-| 4 | Model registry | `ai_providers`, `model_routes`, extended `ai_models`; providers and deployments become data; capability discovery (`GET /models` on a provider); health checks. | Not started |
-| 5 | Core routing | Strategies (self-hosted-first, provider-first, self-hosted-only), capability, availability, latency, cost and capacity scoring, recorded fallbacks, workspace and key permissions. | Not started |
+| 4 | Model registry | `ai_providers`, `model_routes`, extended `ai_models`; providers and deployments become data; capability discovery (`GET /models` on a provider); health checks. | Done (scheduled health checks move to stage 6) |
+| 5 | Core routing | Strategies (self-hosted-first, provider-first, self-hosted-only), capability, availability, latency, cost and capacity scoring, recorded fallbacks, workspace and key permissions. | Done for strategy, availability, health, latency, priority and failover. Cost scoring waits for stage 11 prices and capacity scoring for stage 6 metrics |
 | 6 | Self-hosted adapter | `inference_servers`, vLLM health and metrics polling, capacity reporting, timeouts, concurrency limits; deployment runbook for rented GPUs. | Not started |
 | 7 | Text integration | Dashboard and API both on Core routing; Business Brain context available to API callers who opt in. | Not started |
 | 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. | Not started |
@@ -275,7 +276,66 @@ server extended per modality) and committed before the next.
 - Tests: `supabase/tests/database/06_api_gateway.test.sql` and
   `tests/e2e/api.spec.ts`.
 
-**Waiting on you (none of this blocks stages 4–5):**
+### What stages 4–5 delivered
+
+- Migration `20261222000100_providers_routing.sql`:
+  - `ai_providers`: the built-in `dazuvo` server, plus any OpenAI-compatible
+    servers an admin registers. Each is self-hosted or external, and external
+    ones are used only once switched on **and** approved, with a
+    data-handling note.
+  - Keys are never stored. A provider names the server environment variable
+    that holds its key, and only `DAZUVO_PROVIDER_KEY_*` names are accepted,
+    so an admin can't point another server secret at a URL of their choosing.
+  - The built-in row can be switched off but not changed or removed.
+  - `provider_health` holds the last status, latency, error and discovered
+    model list. Only the server writes it, and it isn't audited.
+  - `model_routes` holds further deployments of a model on other providers,
+    with priorities.
+  - `ai_models` gained modality, version, licence, licence link, commercial
+    use and a per-model routing strategy. `ai_settings` gained the platform
+    strategy and a failover switch. `ai_requests` now records the deployment,
+    provider kind, attempts and whether failover happened.
+  - Every provider and deployment change is audited.
+- Provider addresses are checked before use (`src/server/ai/providerUrl.ts`):
+  - https only in production;
+  - no credentials or query strings in the address;
+  - no private, loopback, link-local or cloud-metadata hosts.
+  Hostnames aren't DNS-resolved yet, so a public name pointing at a private
+  address isn't caught. That check moves to stage 13.
+- Routing (`src/server/ai/routing.ts`):
+  - A model's deployments are its primary one plus enabled routes. Only those
+    on usable providers count: configured, switched on, approved, chat-capable.
+  - Deployments are grouped by strategy (self-hosted first, provider first,
+    or self-hosted only), then ordered so that a provider which failed in the
+    last minute goes last, then by priority, then by measured latency.
+  - If a deployment fails before any text is sent, the next one is tried, up
+    to 3 attempts. Bad requests are not retried. The dashboard and the
+    `/v1` API share this path. The API reports `served_by` and
+    `deployment_fallback`, and the request log records which deployment
+    answered.
+- Admin → AI → "Providers and deployments":
+  - register, edit, approve and remove providers;
+  - "Check now" lists the models a server reports (capability discovery);
+  - add, switch and remove deployments.
+  "Models and routing" gained the licence fields, the per-model strategy and
+  the platform strategy and failover setting.
+- Tests:
+  - `supabase/tests/database/07_providers_routing.test.sql`
+  - `tests/e2e/routing.spec.ts`: registration, strategies and approval, API
+    failover and dashboard failover, using two mock servers and one dead
+    address
+  - `tests/unit/providerUrl.test.ts`
+
+**Not done yet, honestly:**
+- Nothing self-hosted is deployed. The `dazuvo` provider stays "not
+  configured" until `DAZUVO_AI_BASE_URL` points at a running server.
+- Health checks run when an admin presses "Check now" and from real requests.
+  Scheduled polling comes with the stage 6 server metrics.
+- Routing doesn't weigh cost or GPU capacity yet.
+- Workspace-level provider restrictions are not built. The key's model
+  allow-list still applies.
+
+**Waiting on you (none of this blocks stage 6 code, only its deployment):**
 - **Domain:** buying `dazuvo.com` (for `api.dazuvo.com`).
 - **GPU provider:** choosing and funding a rented GPU provider (stage 6
   deployment).

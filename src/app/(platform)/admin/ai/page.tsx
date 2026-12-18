@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { requireAdmin } from '@/server/auth/session';
-import { listConnections } from '@/server/ai/provider';
+import { deploymentsOf, loadConnections, loadRoutingContext } from '@/server/ai/provider';
+import { connectionInfo } from '@/features/admin/aiInfo';
+import { AiNav } from '@/features/admin/AiNav';
 import { PageHead } from '@/ui/Feedback';
 import { ConfirmButton } from '@/ui/ConfirmButton';
-import { CheckConnection, ModelForm, RoutingForm, VoiceForm, type ConnectionInfo, type ModelInfo } from '@/features/admin/AiForms';
+import { ModelForm, RoutingForm, VoiceForm, type ModelInfo } from '@/features/admin/AiForms';
 import { deleteModelAction, setModelEnabledAction } from '@/features/admin/aiActions';
 import { relativeTime } from '@/lib/format';
 
@@ -19,7 +21,9 @@ const money = (n: number) => (n < 0.01 && n > 0 ? '< 0.01' : n.toLocaleString('e
 export default async function AdminAi() {
   const { supabase } = await requireAdmin();
   const since = new Date(Date.now() - DAYS * 86_400_000).toISOString();
-  const [{ data: rows }, { data: settings }, { data: events }] = await Promise.all([
+  // Fresh provider state for administrators (the request path caches it for a few seconds).
+  await loadConnections({ fresh: true });
+  const [{ data: rows }, { data: settings }, { data: events }, routing] = await Promise.all([
     supabase.from('ai_models').select('*').order('sort').order('display_name'),
     supabase.from('ai_settings').select('*, editor:profiles!ai_settings_updated_by_fkey(full_name, email)').eq('id', true).single(),
     supabase
@@ -28,20 +32,15 @@ export default async function AdminAi() {
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .limit(5000),
+    loadRoutingContext(),
   ]);
 
-  // Connections are code plus server environment variables; only whether each is configured is shown.
-  const connections: ConnectionInfo[] = listConnections().map((c) => ({
-    id: c.id,
-    label: c.label,
-    configured: c.configured,
-    supportsWebSearch: c.supportsWebSearch,
-    chat: c.offers.includes('chat'),
-    stt: c.offers.includes('stt'),
-    tts: c.offers.includes('tts'),
-    canList: !!c.listModels,
-  }));
-  const configured = new Map(connections.map((c) => [c.id, c.configured]));
+  // Providers: their state only. Addresses are on the Providers page; keys are never shown.
+  const connections = routing.registry.list().map(connectionInfo);
+  const label = new Map(connections.map((c) => [c.id, c.label]));
+  const servable = new Map((rows ?? []).map((r) => [r.id, deploymentsOf(r, routing)]));
+  const extraRoutes = new Map<string, number>();
+  for (const r of routing.routes) extraRoutes.set(r.model_id, (extraRoutes.get(r.model_id) ?? 0) + 1);
   const models: ModelInfo[] = (rows ?? []).map((r) => {
     const caps = (r.capabilities ?? {}) as Record<string, unknown>;
     return {
@@ -60,9 +59,14 @@ export default async function AdminAi() {
       output_cost_per_mtok: r.output_cost_per_mtok === null ? null : Number(r.output_cost_per_mtok),
       enabled: r.enabled,
       sort: r.sort,
+      version: r.version,
+      licence_name: r.licence_name,
+      licence_url: r.licence_url,
+      commercial_use: r.commercial_use,
+      routing_strategy: r.routing_strategy,
     };
   });
-  const live = models.filter((m) => m.enabled && configured.get(m.provider));
+  const live = models.filter((m) => m.enabled && (servable.get(m.id)?.length ?? 0) > 0);
 
   // Usage over the last week, grouped by service and model.
   type Row = { key: string; kind: string; model: string; refused: boolean; requests: number; errors: number; input: number; output: number; audioMs: number; chars: number; cost: number; latency: number[] };
@@ -89,35 +93,12 @@ export default async function AdminAi() {
   return (
     <>
       <PageHead eyebrow="Platform admin" title="AI models">
-        Which models people can use, how DAZUVO Auto chooses between them, and the voice services. Changes apply immediately and are recorded in the audit log.
+        Which models people can use, how DAZUVO Auto chooses between them, where requests run, and the voice services. Changes apply immediately and are recorded in the audit log.
       </PageHead>
 
-      <div className="stack-lg">
-        <section className="section" aria-labelledby="connections">
-          <div className="section__head">
-            <h2 className="eyebrow" id="connections">
-              Connections
-            </h2>
-          </div>
-          <p className="small muted">
-            Endpoints and keys are server environment variables (DAZUVO model server: <span className="mono">DAZUVO_AI_BASE_URL</span>, <span className="mono">DAZUVO_AI_API_KEY</span>). They’re never shown here or sent to browsers.
-          </p>
-          <ul className="ledger" role="list">
-            {connections.map((c) => (
-              <li key={c.id}>
-                <div className="ledger__main">
-                  <span className="ledger__title">{c.label}</span>
-                  <span className="ledger__meta mono">{c.id}</span>
-                </div>
-                <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
-                  <span className={`pill ${c.configured ? 'pill--good' : 'pill--warn'}`}>{c.configured ? 'Configured' : 'Not configured'}</span>
-                  {c.configured && c.canList && <CheckConnection id={c.id} label={c.label} />}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
+      <AiNav current="/admin/ai" />
 
+      <div className="stack-lg">
         <section className="section" aria-labelledby="models">
           <div className="section__head">
             <h2 className="eyebrow" id="models">
@@ -128,7 +109,7 @@ export default async function AdminAi() {
             </span>
           </div>
           {models.length === 0 ? (
-            <p className="muted">No models are registered. Add one below once its connection is configured; until then people see that AI isn’t connected.</p>
+            <p className="muted">No models are registered. Add one below once its provider is set up under Providers; until then people see that AI isn’t connected.</p>
           ) : (
             <div className="table-wrap">
               <table className="table">
@@ -136,7 +117,7 @@ export default async function AdminAi() {
                   <tr>
                     <th scope="col">Model</th>
                     <th scope="col">Category</th>
-                    <th scope="col">Connection</th>
+                    <th scope="col">Served by</th>
                     <th scope="col">Status</th>
                     <th scope="col">
                       <span className="sr-only">Actions</span>
@@ -145,7 +126,8 @@ export default async function AdminAi() {
                 </thead>
                 <tbody>
                   {models.map((m) => {
-                    const reachable = configured.get(m.provider) ?? false;
+                    const ready = servable.get(m.id) ?? [];
+                    const extra = extraRoutes.get(m.id) ?? 0;
                     return (
                       <tr key={m.id}>
                         <td>
@@ -153,14 +135,17 @@ export default async function AdminAi() {
                           <div className="small faint mono">{m.model_id}</div>
                         </td>
                         <td className="muted">{CATEGORY_LABEL[m.category] ?? m.category}</td>
-                        <td className="mono small">{m.provider}</td>
+                        <td className="small">
+                          {label.get(m.provider) ?? m.provider}
+                          {extra > 0 && <div className="faint">+{extra} more deployment{extra === 1 ? '' : 's'}</div>}
+                        </td>
                         <td>
                           {!m.enabled ? (
                             <span className="pill">Off</span>
-                          ) : reachable ? (
+                          ) : ready.length > 0 ? (
                             <span className="pill pill--good">Available</span>
                           ) : (
-                            <span className="pill pill--warn" title="Switched on, but its connection isn’t configured">
+                            <span className="pill pill--warn" title="Switched on, but no deployment can serve it under the routing strategy">
                               Unavailable
                             </span>
                           )}

@@ -165,6 +165,19 @@ model, and every response says which one in `model` and in `dazuvo.routing`.
 `dazuvo.fallback` is `true` when Auto used a model outside the category it
 chose because none in that category was available.
 
+**Where it ran.** A model can be deployed on more than one server. DAZUVO
+routes each request to a deployment of the model you asked for, never to a
+different model. When a deployment fails before replying, DAZUVO may try the
+same model on its next deployment. Responses include:
+
+- `dazuvo.served_by`: `"dazuvo"` for DAZUVO's own servers, or
+  `"external_provider"` for an approved external provider.
+- `dazuvo.deployment_fallback`: `true` when the first deployment tried failed
+  and another one answered.
+
+In a stream these two fields are in the final `usage` chunk, because they
+aren't known until the reply has started.
+
 **Response**
 
 ```json
@@ -181,7 +194,9 @@ chose because none in that category was available.
     "request_id": "8f0c…",
     "requested_model": "dazuvo-auto",
     "routing": "auto:reasoning",
-    "fallback": false
+    "fallback": false,
+    "served_by": "dazuvo",
+    "deployment_fallback": false
   }
 }
 ```
@@ -194,8 +209,9 @@ event is `data: <json>`; the stream ends with `data: [DONE]`.
 1. The first chunk has `choices[0].delta.role = "assistant"` and the `dazuvo`
    object.
 2. Content chunks: `{"object":"chat.completion.chunk","model":"…","choices":[{"index":0,"delta":{"content":"…"},"finish_reason":null}]}`.
-3. A chunk with `finish_reason: "stop"`, then one with empty `choices` and
-   `usage`.
+3. A chunk with `finish_reason: "stop"`, then one with empty `choices`,
+   `usage` and the full `dazuvo` object, including `served_by` and
+   `deployment_fallback`.
 4. If the model fails part-way, an error object (same shape as above) is sent
    as an event instead and the stream closes without `[DONE]`.
 

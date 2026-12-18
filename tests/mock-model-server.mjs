@@ -7,11 +7,14 @@
 // tests prove that the selected model reached the backend.
 //
 //   node tests/mock-model-server.mjs          (port 4010, key "test-key")
+//   MOCK_MODEL_PORT=4012 MOCK_SERVER_LABEL=second node tests/mock-model-server.mjs   (a second, labelled server)
 
 import { createServer } from 'node:http';
 
 const PORT = Number(process.env.MOCK_MODEL_PORT ?? 4010);
 const KEY = process.env.MOCK_MODEL_KEY ?? 'test-key';
+// Set when a second instance runs, so tests can tell which server answered.
+const LABEL = process.env.MOCK_SERVER_LABEL ?? '';
 const MODELS = ['mock-fast', 'mock-reasoning', 'mock-creative', 'mock-deep', 'mock-whisper', 'mock-tts'];
 export const MOCK_TRANSCRIPT = 'Draft a short note to the team about Friday.';
 
@@ -65,7 +68,7 @@ const server = createServer(async (req, res) => {
     const last = [...(body.messages ?? [])].reverse().find((m) => m.role === 'user');
     const text = typeof last?.content === 'string' ? last.content : (last?.content ?? []).map((p) => p.text ?? '').join(' ');
     if (text.includes('[server-error]')) return json(res, 500, { error: { message: 'Mock failure.' } });
-    const reply = `Mock model server reply (not AI). Model: ${body.model}. You said: “${text.slice(0, 120)}”. This is the second sentence of the reply.`;
+    const reply = `Mock model server reply (not AI). Model: ${body.model}.${LABEL ? ` Server: ${LABEL}.` : ''} You said: “${text.slice(0, 120)}”. This is the second sentence of the reply.`;
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
     const chunk = (delta, extra = {}) =>
       res.write(`data: ${JSON.stringify({ id: 'mock', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`);

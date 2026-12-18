@@ -25,28 +25,48 @@ export type Database = {
           Tables: {
             "ai_models": {
                   Row: {
-                    "capabilities": NonNullable<Json>,"category": string,"context_window": number | null,"created_at": string,"description": string,"display_name": string,"enabled": boolean,"id": string,"input_cost_per_mtok": number | null,"intended_use": string,"model_id": string,"output_cost_per_mtok": number | null,"provider": string,"slug": string,"sort": number,"updated_at": string
+                    "capabilities": NonNullable<Json>,"category": string,"commercial_use": string,"context_window": number | null,"created_at": string,"description": string,"display_name": string,"enabled": boolean,"id": string,"input_cost_per_mtok": number | null,"intended_use": string,"licence_name": string,"licence_url": string | null,"modality": string,"model_id": string,"output_cost_per_mtok": number | null,"provider": string,"routing_strategy": string | null,"slug": string,"sort": number,"updated_at": string,"version": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "capabilities"?: NonNullable<Json>,"category": string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name": string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"model_id": string,"output_cost_per_mtok"?: number | null,"provider": string,"slug": string,"sort"?: number,"updated_at"?: string
+                    "capabilities"?: NonNullable<Json>,"category": string,"commercial_use"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name": string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"licence_name"?: string,"licence_url"?: string | null,"modality"?: string,"model_id": string,"output_cost_per_mtok"?: number | null,"provider": string,"routing_strategy"?: string | null,"slug": string,"sort"?: number,"updated_at"?: string,"version"?: string
                   }
                   Update: {
-                    "capabilities"?: NonNullable<Json>,"category"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name"?: string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"model_id"?: string,"output_cost_per_mtok"?: number | null,"provider"?: string,"slug"?: string,"sort"?: number,"updated_at"?: string
+                    "capabilities"?: NonNullable<Json>,"category"?: string,"commercial_use"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name"?: string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"licence_name"?: string,"licence_url"?: string | null,"modality"?: string,"model_id"?: string,"output_cost_per_mtok"?: number | null,"provider"?: string,"routing_strategy"?: string | null,"slug"?: string,"sort"?: number,"updated_at"?: string,"version"?: string
                   }
                   Relationships: [
                     
                   ]
-                },"ai_requests": {
+                },"ai_providers": {
                   Row: {
-                    "api_key_id": string | null,"audio_ms": number | null,"characters": number | null,"conversation_id": string | null,"cost_estimate": number | null,"created_at": string,"endpoint": string | null,"error": string | null,"error_code": string | null,"http_status": number | null,"id": number,"input_tokens": number | null,"kind": string,"latency_ms": number | null,"model": string,"model_ref": string | null,"output_tokens": number | null,"provider": string,"request_id": string,"requested_model": string | null,"selection": string | null,"source": string,"status": string,"user_id": string | null,"workspace_id": string | null
+                    "adapter": string,"authorised": boolean,"base_url": string | null,"builtin": boolean,"created_at": string,"data_handling": string,"enabled": boolean,"id": string,"kind": string,"label": string,"secret_env": string | null,"timeout_ms": number,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "api_key_id"?: string | null,"audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"input_tokens"?: number | null,"kind": string,"latency_ms"?: number | null,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider": string,"request_id"?: string,"requested_model"?: string | null,"selection"?: string | null,"source"?: string,"status": string,"user_id"?: string | null,"workspace_id"?: string | null
+                    "adapter"?: string,"authorised"?: boolean,"base_url"?: string | null,"builtin"?: boolean,"created_at"?: string,"data_handling"?: string,"enabled"?: boolean,"id": string,"kind": string,"label": string,"secret_env"?: string | null,"timeout_ms"?: number,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "api_key_id"?: string | null,"audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"input_tokens"?: number | null,"kind"?: string,"latency_ms"?: number | null,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider"?: string,"request_id"?: string,"requested_model"?: string | null,"selection"?: string | null,"source"?: string,"status"?: string,"user_id"?: string | null,"workspace_id"?: string | null
+                    "adapter"?: string,"authorised"?: boolean,"base_url"?: string | null,"builtin"?: boolean,"created_at"?: string,"data_handling"?: string,"enabled"?: boolean,"id"?: string,"kind"?: string,"label"?: string,"secret_env"?: string | null,"timeout_ms"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_providers_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ai_requests": {
+                  Row: {
+                    "api_key_id": string | null,"attempts": number,"audio_ms": number | null,"characters": number | null,"conversation_id": string | null,"cost_estimate": number | null,"created_at": string,"deployment_fallback": boolean,"endpoint": string | null,"error": string | null,"error_code": string | null,"http_status": number | null,"id": number,"input_tokens": number | null,"kind": string,"latency_ms": number | null,"model": string,"model_ref": string | null,"output_tokens": number | null,"provider": string,"provider_kind": string | null,"request_id": string,"requested_model": string | null,"route_id": string | null,"selection": string | null,"source": string,"status": string,"user_id": string | null,"workspace_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"input_tokens"?: number | null,"kind": string,"latency_ms"?: number | null,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider": string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status": string,"user_id"?: string | null,"workspace_id"?: string | null
+                  }
+                  Update: {
+                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"input_tokens"?: number | null,"kind"?: string,"latency_ms"?: number | null,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider"?: string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status"?: string,"user_id"?: string | null,"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -61,18 +81,24 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "api_keys"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_requests_route_id_fkey"
+      columns: ["route_id"]
+isOneToOne: false
+      referencedRelation: "model_routes"
+      referencedColumns: ["id"]
     }
                   ]
                 },"ai_settings": {
                   Row: {
-                    "auto_enabled": boolean,"creative_keywords": (string)[],"default_model": string | null,"dictation_enabled": boolean,"id": boolean,"long_prompt_chars": number,"reasoning_keywords": (string)[],"route_creative": string | null,"route_fast": string | null,"route_reasoning": string | null,"stt_model": string,"stt_provider": string,"tts_model": string,"tts_provider": string,"tts_voices": (string)[],"updated_at": string,"updated_by": string | null,"voice_mode_enabled": boolean
+                    "auto_enabled": boolean,"creative_keywords": (string)[],"default_model": string | null,"deployment_failover": boolean,"dictation_enabled": boolean,"id": boolean,"long_prompt_chars": number,"reasoning_keywords": (string)[],"route_creative": string | null,"route_fast": string | null,"route_reasoning": string | null,"routing_strategy": string,"stt_model": string,"stt_provider": string,"tts_model": string,"tts_provider": string,"tts_voices": (string)[],"updated_at": string,"updated_by": string | null,"voice_mode_enabled": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "auto_enabled"?: boolean,"creative_keywords"?: (string)[],"default_model"?: string | null,"dictation_enabled"?: boolean,"id"?: boolean,"long_prompt_chars"?: number,"reasoning_keywords"?: (string)[],"route_creative"?: string | null,"route_fast"?: string | null,"route_reasoning"?: string | null,"stt_model"?: string,"stt_provider"?: string,"tts_model"?: string,"tts_provider"?: string,"tts_voices"?: (string)[],"updated_at"?: string,"updated_by"?: string | null,"voice_mode_enabled"?: boolean
+                    "auto_enabled"?: boolean,"creative_keywords"?: (string)[],"default_model"?: string | null,"deployment_failover"?: boolean,"dictation_enabled"?: boolean,"id"?: boolean,"long_prompt_chars"?: number,"reasoning_keywords"?: (string)[],"route_creative"?: string | null,"route_fast"?: string | null,"route_reasoning"?: string | null,"routing_strategy"?: string,"stt_model"?: string,"stt_provider"?: string,"tts_model"?: string,"tts_provider"?: string,"tts_voices"?: (string)[],"updated_at"?: string,"updated_by"?: string | null,"voice_mode_enabled"?: boolean
                   }
                   Update: {
-                    "auto_enabled"?: boolean,"creative_keywords"?: (string)[],"default_model"?: string | null,"dictation_enabled"?: boolean,"id"?: boolean,"long_prompt_chars"?: number,"reasoning_keywords"?: (string)[],"route_creative"?: string | null,"route_fast"?: string | null,"route_reasoning"?: string | null,"stt_model"?: string,"stt_provider"?: string,"tts_model"?: string,"tts_provider"?: string,"tts_voices"?: (string)[],"updated_at"?: string,"updated_by"?: string | null,"voice_mode_enabled"?: boolean
+                    "auto_enabled"?: boolean,"creative_keywords"?: (string)[],"default_model"?: string | null,"deployment_failover"?: boolean,"dictation_enabled"?: boolean,"id"?: boolean,"long_prompt_chars"?: number,"reasoning_keywords"?: (string)[],"route_creative"?: string | null,"route_fast"?: string | null,"route_reasoning"?: string | null,"routing_strategy"?: string,"stt_model"?: string,"stt_provider"?: string,"tts_model"?: string,"tts_provider"?: string,"tts_voices"?: (string)[],"updated_at"?: string,"updated_by"?: string | null,"voice_mode_enabled"?: boolean
                   }
                   Relationships: [
                     {
@@ -545,6 +571,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"model_routes": {
+                  Row: {
+                    "created_at": string,"enabled": boolean,"id": string,"model_id": string,"priority": number,"provider": string,"provider_model_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"enabled"?: boolean,"id"?: string,"model_id": string,"priority"?: number,"provider": string,"provider_model_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"enabled"?: boolean,"id"?: string,"model_id"?: string,"priority"?: number,"provider"?: string,"provider_model_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "model_routes_model_id_fkey"
+      columns: ["model_id"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "model_routes_provider_fkey"
+      columns: ["provider"]
+isOneToOne: false
+      referencedRelation: "ai_providers"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"offerings": {
                   Row: {
                     "created_at": string,"description": string | null,"id": string,"kind": string,"name": string,"position": number,"pricing": string | null,"updated_at": string,"value_proposition": string | null,"workspace_id": string
@@ -640,6 +692,26 @@ isOneToOne: false
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"provider_health": {
+                  Row: {
+                    "checked_at": string,"error": string | null,"latency_ms": number | null,"models": (string)[] | null,"provider_id": string,"source": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "checked_at"?: string,"error"?: string | null,"latency_ms"?: number | null,"models"?: (string)[] | null,"provider_id": string,"source": string,"status": string
+                  }
+                  Update: {
+                    "checked_at"?: string,"error"?: string | null,"latency_ms"?: number | null,"models"?: (string)[] | null,"provider_id"?: string,"source"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "provider_health_provider_id_fkey"
+      columns: ["provider_id"]
+isOneToOne: true
+      referencedRelation: "ai_providers"
       referencedColumns: ["id"]
     }
                   ]

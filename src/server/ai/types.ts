@@ -56,12 +56,37 @@ export interface RealtimeVoiceAdapter {
   }>;
 }
 
+/** Where a provider runs: DAZUVO's own servers, an approved external provider, or the development-only test echo. */
+export type ProviderKind = 'self_hosted' | 'external' | 'test';
+
+/** Last known health of a provider, from a check or from real requests. */
+export type ProviderHealth = {
+  status: 'healthy' | 'down';
+  checkedAt: string;
+  source: 'check' | 'request';
+  latencyMs: number | null;
+  error: string | null;
+  /** Model IDs the provider reported at its last check. */
+  models: string[] | null;
+};
+
 /** A provider connection the server knows how to reach. Keys live in environment variables. */
 export type AiConnection = {
   id: string;
   /** Shown to administrators. */
   label: string;
+  kind: ProviderKind;
+  /** Built into the deployment (configured by fixed environment variables) rather than registered by an administrator. */
+  builtin: boolean;
+  /** Its address and key are set on this server. */
   configured: boolean;
+  /** Why it isn't configured, for administrators. Never contains a secret. */
+  problem?: string;
+  /** Switched on by an administrator. */
+  enabled: boolean;
+  /** Approved for use. Required for external providers; DAZUVO's own servers are always approved. */
+  authorised: boolean;
+  health: ProviderHealth | null;
   /** Whether chat models on this connection can do web research and return sources. */
   supportsWebSearch: boolean;
   /** Development-only connections that are not AI and say so. */
@@ -75,6 +100,9 @@ export type AiConnection = {
   /** Lists model identifiers the server offers, for the administrator's connection check. */
   listModels?: (signal: AbortSignal) => Promise<string[]>;
 };
+
+/** What an adapter provides; the provider registry adds kind, approval and health. */
+export type ConnectionBase = Omit<AiConnection, 'kind' | 'builtin' | 'enabled' | 'authorised' | 'health' | 'problem'>;
 
 export class AiProviderError extends Error {
   constructor(

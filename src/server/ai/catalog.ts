@@ -4,7 +4,8 @@ import type { Database, Tables } from '@/lib/database.types';
 import { AUTO, NOT_CONNECTED, selectionAvailable, type AiCatalog, type ModelCapabilities, type ModelCategory, type ModelOption } from '@/lib/ai';
 import { createAdminClient } from '@/server/supabase/admin';
 import type { Profile } from '@/server/auth/session';
-import { getConnection } from './connections';
+import { loadConnections, type Registry } from './connections';
+import { asStrategy, deploymentsFor, type Deployment, type RouteRow, type Strategy } from './routing';
 import type { AiConnection } from './types';
 
 type Client = SupabaseClient<Database>;
@@ -12,7 +13,7 @@ export type ModelRow = Tables<'ai_models'>;
 export type AiSettings = Tables<'ai_settings'>;
 
 const MODEL_COLUMNS =
-  'id, provider, model_id, slug, display_name, description, intended_use, category, capabilities, context_window, input_cost_per_mtok, output_cost_per_mtok, enabled, sort, created_at, updated_at';
+  'id, provider, model_id, slug, display_name, description, intended_use, category, capabilities, context_window, input_cost_per_mtok, output_cost_per_mtok, enabled, sort, created_at, updated_at, modality, version, licence_name, licence_url, commercial_use, routing_strategy';
 
 /** Platform AI settings, read with the service role (people can't read them directly). */
 export async function loadAiSettings(): Promise<AiSettings | null> {
@@ -22,27 +23,50 @@ export async function loadAiSettings(): Promise<AiSettings | null> {
   return data;
 }
 
-export function capabilitiesOf(row: Pick<ModelRow, 'capabilities'>, connection: AiConnection | null): ModelCapabilities {
+/** What a model can do on the deployments that can serve it now. Web research needs a provider that offers it. */
+export function capabilitiesOf(row: Pick<ModelRow, 'capabilities'>, deployments: Deployment[]): ModelCapabilities {
   const c = (row.capabilities ?? {}) as Record<string, unknown>;
-  return { attachments: c.attachments === true, webSearch: c.webSearch === true && !!connection?.supportsWebSearch };
+  return { attachments: c.attachments === true, webSearch: c.webSearch === true && deployments.some((d) => d.connection.supportsWebSearch) };
 }
 
-export function isUsable(connection: AiConnection | null): connection is AiConnection {
-  return !!connection?.configured && !!connection.chat;
+/** Providers, platform settings and model deployments: what routing needs. Read with the service role. */
+export type RoutingContext = { registry: Registry; settings: AiSettings | null; routes: RouteRow[]; strategy: Strategy; failover: boolean };
+
+export async function loadRoutingContext(): Promise<RoutingContext> {
+  const admin = createAdminClient();
+  const [registry, settings, routes] = await Promise.all([
+    loadConnections(),
+    loadAiSettings(),
+    admin
+      ? admin
+          .from('model_routes')
+          .select('id, model_id, provider, provider_model_id, priority, enabled')
+          .eq('enabled', true)
+          .then(({ data }) => (data ?? []) as RouteRow[])
+      : Promise.resolve([] as RouteRow[]),
+  ]);
+  return { registry, settings, routes, strategy: asStrategy(settings?.routing_strategy) ?? 'self_hosted_first', failover: settings?.deployment_failover ?? true };
 }
 
-function toOption(row: ModelRow): ModelOption {
-  const connection = getConnection(row.provider);
+/** A model's usable deployments, in the order the routing strategy tries them. Text models only, for now. */
+export function deploymentsOf(row: ModelRow, ctx: RoutingContext): Deployment[] {
+  if (row.modality !== 'text') return [];
+  return deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy);
+}
+
+function toOption(row: ModelRow, ctx: RoutingContext): ModelOption {
+  const deployments = deploymentsOf(row, ctx);
+  const primary = ctx.registry.get(row.provider);
   return {
     id: row.id,
     name: row.display_name,
     description: row.description,
     intendedUse: row.intended_use,
     category: row.category as ModelCategory,
-    capabilities: capabilitiesOf(row, connection),
+    capabilities: capabilitiesOf(row, deployments),
     contextWindow: row.context_window,
-    available: row.enabled && isUsable(connection),
-    isTest: !!connection?.isTest,
+    available: row.enabled && deployments.length > 0,
+    isTest: deployments.length > 0 ? deployments.every((d) => d.kind === 'test') : !!primary?.isTest,
   };
 }
 
@@ -52,19 +76,23 @@ export async function enabledModels(supabase: Client): Promise<ModelRow[]> {
   return (data ?? []) as ModelRow[];
 }
 
-function voiceAvailability(settings: AiSettings | null, connected: boolean) {
+/** A provider that is set up, switched on and approved, whatever it's used for. */
+export const providerReady = (c: AiConnection | null | undefined): c is AiConnection => !!c?.configured && c.enabled && c.authorised;
+
+function voiceAvailability(settings: AiSettings | null, connected: boolean, registry: Registry) {
   if (!settings) return { dictation: false, voiceMode: false, voices: [] as string[] };
-  const stt = getConnection(settings.stt_provider);
-  const tts = getConnection(settings.tts_provider);
-  const dictation = settings.dictation_enabled && !!stt?.configured && !!stt.stt && settings.stt_model !== '';
-  const speech = !!tts?.configured && !!tts.tts && settings.tts_model !== '' && settings.tts_voices.length > 0;
+  const stt = registry.get(settings.stt_provider);
+  const tts = registry.get(settings.tts_provider);
+  const dictation = settings.dictation_enabled && providerReady(stt) && !!stt.stt && settings.stt_model !== '';
+  const speech = providerReady(tts) && !!tts.tts && settings.tts_model !== '' && settings.tts_voices.length > 0;
   return { dictation, voiceMode: dictation && speech && connected && settings.voice_mode_enabled, voices: speech ? settings.tts_voices : [] };
 }
 
 /** Everything the interface needs about AI for this person. */
 export async function loadCatalog(supabase: Client, profile: Profile): Promise<AiCatalog> {
-  const [rows, settings] = await Promise.all([enabledModels(supabase), loadAiSettings()]);
-  const models = rows.map(toOption);
+  const [rows, ctx] = await Promise.all([enabledModels(supabase), loadRoutingContext()]);
+  const settings = ctx.settings;
+  const models = rows.map((r) => toOption(r, ctx));
   const connected = models.some((m) => m.available);
   if (!connected) return { ...NOT_CONNECTED, models, voice: { dictation: false, voiceMode: false, voices: [] } };
   const auto = settings?.auto_enabled ?? true;
@@ -75,7 +103,7 @@ export async function loadCatalog(supabase: Client, profile: Profile): Promise<A
       : auto
         ? AUTO
         : models.find((m) => m.available)!.id;
-  const voice = voiceAvailability(settings, connected);
+  const voice = voiceAvailability(settings, connected, ctx.registry);
   return {
     ...partial,
     initialSelection: selectionAvailable(partial, profile.preferred_model) ? profile.preferred_model : platformDefault,
@@ -91,7 +119,17 @@ export async function loadCatalog(supabase: Client, profile: Profile): Promise<A
 
 // ─────────────────────────── Routing ───────────────────────────
 
-export type Resolved = { ok: true; model: ModelRow; connection: AiConnection; routing: string } | { ok: false; code: 'model_unavailable' | 'no_model' | 'needs_capability'; message: string };
+export type Resolved =
+  | {
+      ok: true;
+      model: ModelRow;
+      /** Where the model can run, in the order to try them (never empty). */
+      deployments: Deployment[];
+      routing: string;
+      /** Whether to try the next deployment when one fails before replying. */
+      failover: boolean;
+    }
+  | { ok: false; code: 'model_unavailable' | 'no_model' | 'needs_capability'; message: string };
 
 const hasWord = (text: string, words: string[]) => words.some((w) => w && new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text));
 
@@ -119,16 +157,21 @@ export async function resolveModel(
     allowed?: ReadonlySet<string> | null;
   },
 ): Promise<Resolved> {
-  const [all, settings] = await Promise.all([enabledModels(supabase), loadAiSettings()]);
+  const [all, ctx] = await Promise.all([enabledModels(supabase), loadRoutingContext()]);
+  const settings = ctx.settings;
   const rows = input.allowed ? all.filter((r) => input.allowed!.has(r.id)) : all;
-  const usable = rows
-    .map((row) => ({ row, connection: getConnection(row.provider) }))
-    .filter((x): x is { row: ModelRow; connection: AiConnection } => isUsable(x.connection));
-  const fits = (x: { row: ModelRow; connection: AiConnection }) => {
-    const caps = capabilitiesOf(x.row, x.connection);
-    return (!input.needs.attachments || caps.attachments) && (!input.needs.webSearch || caps.webSearch);
+  type Candidate = { row: ModelRow; deployments: Deployment[] };
+  // A request that asks for web research can only go to deployments that offer it.
+  const usable: Candidate[] = rows
+    .map((row) => ({ row, all: deploymentsOf(row, ctx) }))
+    .filter((x) => x.all.length > 0)
+    .map((x) => ({ row: x.row, deployments: input.needs.webSearch ? x.all.filter((d) => d.connection.supportsWebSearch) : x.all }));
+  const fits = (x: Candidate) => {
+    const caps = capabilitiesOf(x.row, x.deployments);
+    return x.deployments.length > 0 && (!input.needs.attachments || caps.attachments) && (!input.needs.webSearch || caps.webSearch);
   };
   if (!usable.length) return { ok: false, code: 'no_model', message: 'DAZUVO’s AI isn’t connected yet.' };
+  const ok = (x: Candidate, routing: string): Resolved => ({ ok: true, model: x.row, deployments: x.deployments, routing, failover: ctx.failover });
 
   if (input.selection !== AUTO) {
     const chosen = usable.find((x) => x.row.id === input.selection);
@@ -147,13 +190,13 @@ export async function resolveModel(
         message: input.needs.attachments ? `${chosen.row.display_name} can’t read attached files. Choose a model that can, or remove the files.` : `${chosen.row.display_name} can’t research the web.`,
       };
     }
-    return { ok: true, model: chosen.row, connection: chosen.connection, routing: 'chosen' };
+    return ok(chosen, 'chosen');
   }
 
   if (settings && !settings.auto_enabled) return { ok: false, code: 'model_unavailable', message: 'DAZUVO Auto is switched off. Choose a model to continue.' };
   const category = classify(input.prompt, settings);
   const assigned = settings?.[`route_${category}` as 'route_fast' | 'route_reasoning' | 'route_creative'] ?? null;
-  const candidates: { row: ModelRow; connection: AiConnection }[] = usable.filter(fits);
+  const candidates = usable.filter(fits);
   if (!candidates.length) {
     return { ok: false, code: 'needs_capability', message: input.needs.attachments ? 'None of the available models can read attached files.' : 'None of the available models can research the web.' };
   }
@@ -163,7 +206,7 @@ export async function resolveModel(
     candidates.find((x) => x.row.id === settings?.default_model) ??
     candidates[0]!;
   const exact = pick.row.id === assigned || (!assigned && pick.row.category === category);
-  return { ok: true, model: pick.row, connection: pick.connection, routing: `auto:${category}${exact ? '' : ':fallback'}` };
+  return ok(pick, `auto:${category}${exact ? '' : ':fallback'}`);
 }
 
 // ─────────────────────────── Usage ───────────────────────────
@@ -193,6 +236,11 @@ export type AiEvent = {
   requestedModel?: string;
   httpStatus?: number;
   errorCode?: string;
+  /** Which deployment served the request. */
+  routeId?: string | null;
+  providerKind?: 'self_hosted' | 'external' | 'test';
+  deploymentFallback?: boolean;
+  attempts?: number;
 };
 
 /** Records one AI request in the request log (ai_requests), for usage and failure monitoring. Never stores content. */
@@ -227,6 +275,10 @@ export async function recordAiEvent(e: AiEvent) {
     requested_model: e.requestedModel?.slice(0, 80) ?? null,
     http_status: e.httpStatus ?? null,
     error_code: e.errorCode?.slice(0, 60) ?? null,
+    route_id: e.routeId ?? null,
+    provider_kind: e.providerKind ?? null,
+    deployment_fallback: e.deploymentFallback ?? false,
+    attempts: Math.min(Math.max(e.attempts ?? 1, 1), 10),
   });
   if (error) console.error('[ai] usage record failed:', error.message);
 }

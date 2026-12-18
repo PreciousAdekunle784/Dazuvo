@@ -1,7 +1,20 @@
 import 'server-only';
 import { z } from 'zod';
 import { AUTO } from '@/lib/ai';
-import { AiProviderError, capabilitiesOf, enabledModels, getConnection, isUsableConnection, loadAiSettings, recordAiEvent, resolveModel, type AiMessage, type ModelRow } from '@/server/ai/provider';
+import {
+  AiProviderError,
+  capabilitiesOf,
+  deploymentsOf,
+  enabledModels,
+  loadRoutingContext,
+  recordAiEvent,
+  resolveModel,
+  streamChat,
+  type AiMessage,
+  type Deployment,
+  type ModelRow,
+  type Outcome,
+} from '@/server/ai/provider';
 import { ApiError, errorBody, errors } from './errors';
 import { json, readJson, withIdempotency, type GatewayContext } from './handler';
 
@@ -10,8 +23,8 @@ export const AUTO_ID = 'dazuvo-auto';
 
 // ─────────────────────────── /v1/models ───────────────────────────
 
-export function publicModel(row: ModelRow) {
-  const caps = capabilitiesOf(row, getConnection(row.provider));
+export function publicModel(row: ModelRow, deployments: Deployment[]) {
+  const caps = capabilitiesOf(row, deployments);
   return {
     id: row.slug,
     object: 'model' as const,
@@ -22,15 +35,18 @@ export function publicModel(row: ModelRow) {
     category: row.category,
     modalities: { input: caps.attachments ? ['text', 'image', 'file'] : ['text'], output: ['text'] },
     context_window: row.context_window,
+    version: row.version || null,
   };
 }
 
 /** Models this key can use right now: enabled, reachable, and on the key's allow-list if it has one. */
 export async function modelsFor(ctx: GatewayContext) {
-  const rows = (await enabledModels(ctx.caller.admin)).filter(
-    (r) => isUsableConnection(getConnection(r.provider)) && (!ctx.caller.models || ctx.caller.models.has(r.id)),
-  );
-  const settings = await loadAiSettings();
+  const [all, routing] = await Promise.all([enabledModels(ctx.caller.admin), loadRoutingContext()]);
+  const settings = routing.settings;
+  const rows = all
+    .filter((r) => !ctx.caller.models || ctx.caller.models.has(r.id))
+    .map((r) => ({ row: r, deployments: deploymentsOf(r, routing) }))
+    .filter((x) => x.deployments.length > 0);
   const auto =
     rows.length > 0 && (settings?.auto_enabled ?? true)
       ? [
@@ -47,7 +63,7 @@ export async function modelsFor(ctx: GatewayContext) {
           },
         ]
       : [];
-  return { rows, data: [...auto, ...rows.map(publicModel)] };
+  return { rows: rows.map((x) => x.row), data: [...auto, ...rows.map((x) => publicModel(x.row, x.deployments))] };
 }
 
 // ─────────────────────────── /v1/chat/completions ───────────────────────────
@@ -153,15 +169,24 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
     await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 503, errorCode: resolved.code, error: resolved.message });
     throw new ApiError(503, 'model_unavailable', resolved.code, resolved.message, { retryAfter: 30 });
   }
-  const { model, connection, routing } = resolved;
+  const { model, deployments, routing } = resolved;
   const meta = { request_id: requestId, requested_model: chat.v.model, routing, fallback: routing.endsWith(':fallback') };
+  // Updated as deployments are tried: which kind of server answered, and whether it was a failover.
+  const outcome: Outcome = { deployment: deployments[0]!, attempts: 1, fallback: false };
+  const served = () => ({ served_by: outcome.deployment.kind === 'external' ? 'external_provider' : 'dazuvo', deployment_fallback: outcome.fallback });
+  const run = (signal: AbortSignal) =>
+    streamChat(deployments, { system: chat.system, messages: chat.messages, options: chat.options, signal }, { failover: resolved.failover, outcome });
   const record = (status: 'ok' | 'error' | 'stopped', httpStatus: number, usage: { input?: number; output?: number }, error?: string, errorCode?: string) =>
     recordAiEvent({
       ...base,
-      provider: connection.id,
-      model: model.model_id,
+      provider: outcome.deployment.connection.id,
+      model: outcome.deployment.providerModelId,
       modelRef: model.id,
       selection: routing,
+      routeId: outcome.deployment.routeId,
+      providerKind: outcome.deployment.kind,
+      deploymentFallback: outcome.fallback,
+      attempts: outcome.attempts,
       status,
       httpStatus,
       inputTokens: usage.input,
@@ -192,7 +217,7 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
         const usage: { input?: number; output?: number } = {};
         try {
           send(c, { ...chunk({ role: 'assistant', content: '' }), dazuvo: meta });
-          for await (const ev of connection.chat!.stream({ model: model.model_id, system: chat.system, messages: chat.messages, options: chat.options, signal: abort })) {
+          for await (const ev of run(abort)) {
             if (ev.type === 'text') send(c, chunk({ content: ev.text }));
             else if (ev.type === 'usage') {
               usage.input = ev.inputTokens;
@@ -204,7 +229,7 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
             return c.close();
           }
           send(c, chunk({}, 'stop'));
-          send(c, { id, object: 'chat.completion.chunk', created, model: model.slug, choices: [], usage: usageBody(usage) });
+          send(c, { id, object: 'chat.completion.chunk', created, model: model.slug, choices: [], usage: usageBody(usage), dazuvo: { ...meta, ...served() } });
           c.enqueue(encoder.encode('data: [DONE]\n\n'));
           await record('ok', 200, usage);
         } catch (e) {
@@ -223,7 +248,7 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
     let text = '';
     const usage: { input?: number; output?: number } = {};
     try {
-      for await (const ev of connection.chat!.stream({ model: model.model_id, system: chat.system, messages: chat.messages, options: chat.options, signal: ctx.req.signal })) {
+      for await (const ev of run(ctx.req.signal)) {
         if (ev.type === 'text') text += ev.text;
         else if (ev.type === 'usage') {
           usage.input = ev.inputTokens;
@@ -246,7 +271,7 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
         model: model.slug,
         choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
         usage: usageBody(usage),
-        dazuvo: meta,
+        dazuvo: { ...meta, ...served() },
       },
     };
   });
