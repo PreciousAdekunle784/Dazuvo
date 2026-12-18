@@ -28,23 +28,22 @@ const policyMessages: Record<string, string> = {
   capacity_reached: 'Early access is full right now. Try again later.',
 };
 
-/** Friendly pre-check of the registration policy. The database enforces it regardless. */
+/**
+ * Why this sign-up would be refused, in words, or null. The same database
+ * function backs the sign-up trigger, which enforces it regardless.
+ */
 async function policyProblem(
   supabase: Awaited<ReturnType<typeof createClient>>,
+  email: string,
   invite?: string,
   joiningTeam = false,
 ): Promise<string | null> {
-  const { data } = await supabase.rpc('get_registration_policy');
-  const policy = Array.isArray(data) ? data[0] : data;
-  if (!policy) return null;
-  if (!policy.registration_enabled) return policyMessages.registration_closed;
-  if (invite) {
-    const { data: status } = await supabase.rpc('check_invitation', { p_token: invite });
-    if (status !== 'valid' && policy.mode === 'invite_only') return policyMessages.invitation_invalid;
-  } else if (policy.mode === 'invite_only' && !joiningTeam) {
-    return policyMessages.invitation_required;
+  const { data: code } = await supabase.rpc('registration_refusal', { p_email: email, p_token: invite });
+  if (!code) return null;
+  if (joiningTeam && (code === 'invitation_required' || code === 'invitation_invalid' || code === 'domain_not_allowed' || code === 'capacity_reached')) {
+    return 'This team invitation is for a different email address, or it has expired. Register with the address it was sent to.';
   }
-  return null;
+  return policyMessages[code] ?? 'Registration isn’t available for this address right now.';
 }
 
 export async function registerAction(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -70,7 +69,7 @@ export async function registerAction(_: ActionState, formData: FormData): Promis
   }
 
   const supabase = await createClient();
-  const problem = await policyProblem(supabase, invite, joiningTeam);
+  const problem = await policyProblem(supabase, parsed.data.email, invite, joiningTeam);
   if (problem) return { message: problem, values };
 
   const { data, error } = await supabase.auth.signUp({
@@ -92,10 +91,14 @@ export async function registerAction(_: ActionState, formData: FormData): Promis
     if (error.code === 'email_address_invalid') return { errors: { email: 'This email address can’t be used. Check it and try again.' }, values };
     if (error.code === 'over_email_send_rate_limit' || error.status === 429) return { message: TOO_MANY, values };
     if (error.code === 'signup_disabled') return { message: policyMessages.registration_closed, values };
+    // Some Auth configurations report an existing address outright. Respond exactly as
+    // for a new sign-up so the form can't be used to discover accounts.
+    if (error.code === 'user_already_exists' || error.code === 'email_exists') {
+      await notifyDuplicateRegistration(email);
+      redirect(`/verify?email=${encodeURIComponent(email)}&sent=1`);
+    }
     // A database refusal means the policy changed between the check and the sign-up.
-    const again = joiningTeam
-      ? 'This team invitation is for a different email address, or it has expired. Register with the address it was sent to.'
-      : await policyProblem(supabase, invite);
+    const again = await policyProblem(supabase, email, invite, joiningTeam);
     console.error('[register] sign-up failed:', error.code, error.message);
     return { message: again ?? 'We couldn’t create your account just now. Try again in a moment.', values };
   }
@@ -122,7 +125,9 @@ export async function resendVerificationAction(_: ActionState, formData: FormDat
     email,
     options: { emailRedirectTo: `${siteUrl()}/auth/callback?next=/onboarding` },
   });
-  if (error && (error.status === 429 || error.code === 'over_email_send_rate_limit')) return { message: TOO_MANY, values: { email } };
+  if (error && (error.status === 429 || error.code === 'over_email_send_rate_limit')) {
+    return { message: 'A link was sent to this address moments ago. Wait a minute, then request another.', values: { email } };
+  }
   if (error) console.error('[resend] failed:', error.code, error.message);
   // Same answer whether or not an account is waiting, so addresses can't be probed.
   return { ok: true, message: `If ${email} has an account waiting for confirmation, a new link is on its way. It expires in 1 hour.`, values: { email } };
@@ -192,8 +197,9 @@ export async function resetPasswordAction(_: ActionState, formData: FormData): P
     console.error('[reset] failed:', error.code, error.message);
     return { message: 'We couldn’t update your password. Request a new reset link and try again.' };
   }
-  // End every other session that might belong to whoever had the old password.
-  await supabase.auth.signOut({ scope: 'others' });
+  // End every session, including the one-time recovery session, so whoever had
+  // the old password is signed out everywhere and the owner signs in afresh.
+  await supabase.auth.signOut({ scope: 'global' });
   redirect('/login?reset=1');
 }
 

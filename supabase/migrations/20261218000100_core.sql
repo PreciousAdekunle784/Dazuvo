@@ -252,57 +252,75 @@ returns integer language sql stable security definer set search_path = '' as $$
   select count(*)::integer from public.profiles where account_status = 'active' and platform_role = 'user';
 $$;
 
--- Before a sign-up is stored: enforce the registration policy and redeem invitations.
--- This is the authoritative check: it also applies to direct calls to the Auth API.
-create or replace function public.handle_auth_user_before_insert()
-returns trigger language plpgsql security definer set search_path = '' as $$
+-- Why a sign-up would be refused right now, or null if it would be accepted.
+-- Shared by the sign-up trigger (authoritative) and the registration form
+-- (so people see the real reason). Reveals policy, never whether an account exists.
+create or replace function public.registration_refusal(p_email text, p_token text default null)
+returns text language plpgsql stable security definer set search_path = '' as $$
 declare
   s public.registration_settings;
-  v_token text := nullif(btrim(coalesce(new.raw_user_meta_data ->> 'invite_token', '')), '');
-  v_email text := lower(coalesce(new.email, ''));
-  v_domain text := split_part(lower(coalesce(new.email, '')), '@', 2);
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_domain text := split_part(lower(btrim(coalesce(p_email, ''))), '@', 2);
+  v_token text := nullif(btrim(coalesce(p_token, '')), '');
   inv public.invitations;
   v_valid boolean := false;
 begin
-  -- Accounts created with the service role for provisioning or tests skip the policy.
-  if coalesce(new.raw_app_meta_data ->> 'dazuvo_provisioned', '') = 'true' then
-    return new;
-  end if;
-
   select * into s from public.registration_settings where id;
+  if not s.registration_enabled then return 'registration_closed'; end if;
 
-  if not s.registration_enabled then
-    raise exception 'registration_closed' using errcode = 'P0001';
-  end if;
-
-  if v_token is not null then
-    select * into inv from public.invitations where token_hash = public.hash_token(v_token) for update;
+  if v_token is not null and char_length(v_token) <= 128 then
+    select * into inv from public.invitations where token_hash = public.hash_token(v_token);
     v_valid := found
       and inv.revoked_at is null
       and (inv.expires_at is null or inv.expires_at > now())
       and (inv.max_uses is null or inv.use_count < inv.max_uses)
       and (inv.email is null or lower(inv.email) = v_email);
   end if;
+  if v_valid or public.has_pending_workspace_invite(v_email) then return null; end if;
 
-  if s.mode = 'invite_only' and not v_valid and not public.has_pending_workspace_invite(v_email) then
-    raise exception '%', case when v_token is null then 'invitation_required' else 'invitation_invalid' end
-      using errcode = 'P0001';
+  if s.mode = 'invite_only' then
+    return case when v_token is null then 'invitation_required' else 'invitation_invalid' end;
+  end if;
+  if s.mode = 'controlled' and not s.waitlist_enabled then
+    if cardinality(s.allowed_domains) > 0 and not (v_domain = any (s.allowed_domains)) then return 'domain_not_allowed'; end if;
+    if s.capacity is not null and public.active_member_count() >= s.capacity then return 'capacity_reached'; end if;
+  end if;
+  return null;
+end $$;
+
+-- Before a sign-up is stored: enforce the registration policy and redeem invitations.
+-- This is the authoritative check: it also applies to direct calls to the Auth API.
+create or replace function public.handle_auth_user_before_insert()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_token text := nullif(btrim(coalesce(new.raw_user_meta_data ->> 'invite_token', '')), '');
+  v_email text := lower(coalesce(new.email, ''));
+  v_refusal text;
+  inv public.invitations;
+begin
+  -- Accounts created with the service role for provisioning or tests skip the policy.
+  if coalesce(new.raw_app_meta_data ->> 'dazuvo_provisioned', '') = 'true' then
+    return new;
   end if;
 
-  if s.mode = 'controlled' and not v_valid and not s.waitlist_enabled and not public.has_pending_workspace_invite(v_email) then
-    if cardinality(s.allowed_domains) > 0 and not (v_domain = any (s.allowed_domains)) then
-      raise exception 'domain_not_allowed' using errcode = 'P0001';
-    end if;
-    if s.capacity is not null and public.active_member_count() >= s.capacity then
-      raise exception 'capacity_reached' using errcode = 'P0001';
-    end if;
+  -- Serialise sign-ups against the settings row so capacity checks don't race.
+  perform 1 from public.registration_settings where id for update;
+  v_refusal := public.registration_refusal(v_email, v_token);
+  if v_refusal is not null then
+    raise exception '%', v_refusal using errcode = 'P0001';
   end if;
 
-  if v_valid then
-    update public.invitations set use_count = use_count + 1 where id = inv.id;
-    perform set_config('dazuvo.invitation_id', inv.id::text, true);
-  else
-    perform set_config('dazuvo.invitation_id', '', true);
+  perform set_config('dazuvo.invitation_id', '', true);
+  if v_token is not null then
+    select * into inv from public.invitations where token_hash = public.hash_token(v_token) for update;
+    if found
+       and inv.revoked_at is null
+       and (inv.expires_at is null or inv.expires_at > now())
+       and (inv.max_uses is null or inv.use_count < inv.max_uses)
+       and (inv.email is null or lower(inv.email) = v_email) then
+      update public.invitations set use_count = use_count + 1 where id = inv.id;
+      perform set_config('dazuvo.invitation_id', inv.id::text, true);
+    end if;
   end if;
 
   -- The token has done its job; don't keep it in user metadata.
@@ -607,3 +625,4 @@ revoke execute on function public.remove_member(uuid, uuid) from public, anon;
 revoke execute on function public.accept_workspace_invitation(text) from public, anon;
 grant execute on function public.get_registration_policy() to anon, authenticated;
 grant execute on function public.check_invitation(text) to anon, authenticated;
+grant execute on function public.registration_refusal(text, text) to anon, authenticated;

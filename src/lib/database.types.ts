@@ -606,6 +606,9 @@ isOneToOne: false
 "grant_platform_admin":
 { Args: { "p_email": string }; Returns: string
                            },
+"has_pending_workspace_invite":
+{ Args: { "p_email": string }; Returns: boolean
+                           },
 "has_workspace_role":
 { Args: { "roles": (Database["public"]['Enums']["workspace_role"])[],"ws": string }; Returns: boolean
                            },
@@ -626,6 +629,9 @@ isOneToOne: false
                            },
 "project_workspace":
 { Args: { "p": string }; Returns: string
+                           },
+"registration_refusal":
+{ Args: { "p_email": string,"p_token"?: string }; Returns: string
                            },
 "remove_member":
 { Args: { "p_user": string,"p_workspace": string }; Returns: undefined
