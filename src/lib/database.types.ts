@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "ai_files": {
                   Row: {
-                    "api_key_id": string | null,"bucket": string,"created_at": string,"height": number | null,"id": string,"kind": string,"mime_type": string,"model_id": string | null,"model_slug": string,"purpose": string,"request_id": string,"size_bytes": number,"storage_path": string,"user_id": string | null,"width": number | null,"workspace_id": string
+                    "api_key_id": string | null,"bucket": string,"created_at": string,"height": number | null,"id": string,"kind": string,"mime_type": string,"model_id": string | null,"model_slug": string | null,"purpose": string,"request_id": string,"size_bytes": number,"status": string,"storage_path": string,"user_id": string | null,"width": number | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "api_key_id"?: string | null,"bucket"?: string,"created_at"?: string,"height"?: number | null,"id"?: string,"kind"?: string,"mime_type": string,"model_id"?: string | null,"model_slug": string,"purpose": string,"request_id": string,"size_bytes": number,"storage_path": string,"user_id"?: string | null,"width"?: number | null,"workspace_id": string
+                    "api_key_id"?: string | null,"bucket"?: string,"created_at"?: string,"height"?: number | null,"id"?: string,"kind"?: string,"mime_type": string,"model_id"?: string | null,"model_slug"?: string | null,"purpose": string,"request_id": string,"size_bytes": number,"status"?: string,"storage_path": string,"user_id"?: string | null,"width"?: number | null,"workspace_id": string
                   }
                   Update: {
-                    "api_key_id"?: string | null,"bucket"?: string,"created_at"?: string,"height"?: number | null,"id"?: string,"kind"?: string,"mime_type"?: string,"model_id"?: string | null,"model_slug"?: string,"purpose"?: string,"request_id"?: string,"size_bytes"?: number,"storage_path"?: string,"user_id"?: string | null,"width"?: number | null,"workspace_id"?: string
+                    "api_key_id"?: string | null,"bucket"?: string,"created_at"?: string,"height"?: number | null,"id"?: string,"kind"?: string,"mime_type"?: string,"model_id"?: string | null,"model_slug"?: string | null,"purpose"?: string,"request_id"?: string,"size_bytes"?: number,"status"?: string,"storage_path"?: string,"user_id"?: string | null,"width"?: number | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {

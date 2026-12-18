@@ -28,6 +28,7 @@ const SCOPE_LABEL: Record<string, string> = {
   chat: 'Chat completions',
   business_context: 'Business Brain',
   images: 'Images',
+  audio: 'Audio',
 };
 
 /** Shows a just-made key once, with a copy button. */
@@ -90,6 +91,10 @@ export function CreateApiKeyForm({ models }: { models: KeyModel[] }) {
         <label className="check">
           <input type="checkbox" name="scopes" value="images" />
           <span>Images: make and edit images (POST /v1/images/generations and /v1/images/edits), and fetch or delete the images this workspace’s keys made.</span>
+        </label>
+        <label className="check">
+          <input type="checkbox" name="scopes" value="audio" />
+          <span>Audio: turn speech into text and text into speech (POST /v1/audio/transcriptions and /v1/audio/speech), and upload, fetch or delete this workspace’s audio files.</span>
         </label>
         {e.scopes && (
           <p className="field__error" id="k-scopes-error">

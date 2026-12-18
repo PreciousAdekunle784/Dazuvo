@@ -28,7 +28,8 @@ function clientIp(req: Request) {
  * from dashboard sessions: cookies are never read here, and a dashboard
  * session can't call the API without a key.
  */
-export async function authenticate(req: Request, scope: Scope): Promise<ApiCaller> {
+/** `scope` may list several: the key needs at least one of them (the handler then checks what each request needs). */
+export async function authenticate(req: Request, scope: Scope | readonly Scope[]): Promise<ApiCaller> {
   const pepper = apiKeyPepper();
   const admin = createAdminClient();
   if (!pepper || !admin) throw errors.unavailable('DAZUVO’s API isn’t configured on this server yet.', 'api_not_configured');
@@ -60,7 +61,10 @@ export async function authenticate(req: Request, scope: Scope): Promise<ApiCalle
   }
 
   const scopes = new Set(key.api_key_permissions.map((p) => p.scope as Scope));
-  if (!scopes.has(scope)) throw errors.forbidden(`This API key doesn’t have the “${scope}” permission.`, 'missing_scope');
+  const wanted: readonly Scope[] = typeof scope === 'string' ? [scope] : scope;
+  if (!wanted.some((s) => scopes.has(s))) {
+    throw errors.forbidden(`This API key doesn’t have the ${wanted.map((s) => `“${s}”`).join(' or ')} permission.`, 'missing_scope');
+  }
 
   if (!(await consumeKeyLimit(key.id, key.rate_limit_per_minute))) {
     throw errors.rateLimited(`This key allows ${key.rate_limit_per_minute} requests per minute.`, 60);

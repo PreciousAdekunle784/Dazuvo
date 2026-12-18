@@ -18,7 +18,7 @@ export function json(body: unknown, requestId: string, status = 200, extra: Reco
  * unexpected errors behind a generic message (logged with the request ID).
  * No CORS headers are sent: API keys belong on servers, not in browsers.
  */
-export function gateway(scope: Scope, handler: (ctx: GatewayContext) => Promise<Response>) {
+export function gateway(scope: Scope | readonly Scope[], handler: (ctx: GatewayContext) => Promise<Response>) {
   return async (req: Request): Promise<Response> => {
     const requestId = randomUUID();
     try {

@@ -34,9 +34,9 @@ export interface SpeechToTextAdapter {
   transcribe(input: { audio: Uint8Array; mimeType: string; fileName: string; model: string; language?: string; signal: AbortSignal }): Promise<{ text: string; durationMs?: number }>;
 }
 
-/** Text to speech. Returns encoded audio (for example MP3) as a stream. */
+/** Text to speech. Returns encoded audio as a stream, in the format asked for (MP3 when not given) if the server supports it. */
 export interface TextToSpeechAdapter {
-  speak(input: { text: string; voice: string; model: string; signal: AbortSignal }): Promise<{ audio: ReadableStream<Uint8Array>; mimeType: string }>;
+  speak(input: { text: string; voice: string; model: string; format?: 'mp3' | 'wav'; signal: AbortSignal }): Promise<{ audio: ReadableStream<Uint8Array>; mimeType: string }>;
 }
 
 /** An image a model produced, as bytes. Core checks the bytes before keeping it. */

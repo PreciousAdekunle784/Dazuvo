@@ -11,9 +11,9 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 const KEY_RE = /^dzv_([a-z0-9]{12})_([0-9a-f]{40})$/;
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
-export const SCOPES = ['models:read', 'chat', 'business_context', 'images'] as const;
+export const SCOPES = ['models:read', 'chat', 'business_context', 'images', 'audio'] as const;
 /** Scopes that exist in the data model but whose endpoints aren't built yet. Not offered in the interface. */
-export const FUTURE_SCOPES = ['audio', 'video', 'jobs'] as const;
+export const FUTURE_SCOPES = ['video', 'jobs'] as const;
 export type Scope = (typeof SCOPES)[number] | (typeof FUTURE_SCOPES)[number];
 
 function lookupId() {

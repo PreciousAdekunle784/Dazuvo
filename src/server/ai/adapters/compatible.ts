@@ -213,13 +213,13 @@ export function compatibleTranscription(config: Config): SpeechToTextAdapter {
 
 export function compatibleSpeech(config: Config): TextToSpeechAdapter {
   return {
-    async speak({ text, voice, model, signal }) {
+    async speak({ text, voice, model, format, signal }) {
       let res: Response;
       try {
         res = await fetch(`${config.baseUrl}/audio/speech`, {
           method: 'POST',
           headers: headers(config),
-          body: JSON.stringify({ model, input: text, voice, response_format: 'mp3' }),
+          body: JSON.stringify({ model, input: text, voice, response_format: format ?? 'mp3' }),
           signal: withTimeout(signal, 60_000),
         });
       } catch (e) {

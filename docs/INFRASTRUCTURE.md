@@ -249,7 +249,7 @@ server extended per modality) and committed before the next.
 | 6 | Self-hosted adapter | `inference_servers`, vLLM health and metrics polling, capacity reporting, timeouts, concurrency limits; deployment runbook for rented GPUs. | Done in code and tested against a stand-in server; no GPU server deployed yet |
 | 7 | Text integration | Dashboard and API both on Core routing; Business Brain context available to API callers who opt in. | Done (the API still takes text only; attachments and web research stay dashboard-only) |
 | 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. | Done, synchronous only (long-running image jobs wait for stage 10's job queue); tested against the stand-in server, no image model deployed yet |
-| 9 | Audio | `/v1/audio/transcriptions` and `/v1/audio/speech` on the gateway; audio types in storage. | Not started |
+| 9 | Audio | `/v1/audio/transcriptions` and `/v1/audio/speech` on the gateway; audio types in storage. | Done; tested against the stand-in server, no speech model deployed yet. The dashboard's voice features keep their own settings until stage 12 |
 | 10 | Video | `ai_jobs`, worker and sweeper, `/v1/videos/generations`, `GET /v1/jobs/{id}`; provider-job polling. | Not started |
 | 11 | Usage accounting | `ai_usage` alongside `ai_requests` (which replaced `ai_events` in stage 2); configurable prices; self-hosted cost from entered GPU hourly rates; quota enforcement hooks. | Not started |
 | 12 | Admin infrastructure | The admin sections listed in section 2 D. | Not started |
@@ -335,6 +335,64 @@ server extended per modality) and committed before the next.
 - Routing doesn't weigh cost or GPU capacity yet.
 - Workspace-level provider restrictions are not built. The key's model
   allow-list still applies.
+
+### What stage 9 delivered
+
+- Core (`src/server/ai/audio.ts`):
+  - audio models are `ai_models` rows with `modality = 'audio'` and
+    `capabilities.task` set to `transcription` or `speech` (speech models also
+    list their `voices`). They're routed like text and images, with the same
+    strategies, failover, concurrency slots and request log, on providers that
+    offer speech to text or text to speech;
+  - audio is recognised by its bytes (MP3, WAV, OGG, WebM, FLAC, M4A;
+    `audioFormat.ts`), never by a declared type or file name;
+  - speech is checked before anything is sent: if a server answers with
+    something that isn't audio, that deployment counts as failed and the next
+    one is tried. Streams over 25 MB are cut off.
+- Files (`src/server/ai/media.ts`, shared with images): kept files, direct
+  uploads and the checks on first use.
+- Migration `20261226000100_audio.sql`:
+  - `ai_files` takes audio as well as images, with each kind tied to its own
+    types, files up to 25 MB, a `status` (`pending` or `ready`) that only
+    uploads can be `pending` in, and no model for uploads;
+  - the `ai-media` bucket takes the audio types, up to 25 MB.
+- API:
+  - `POST /v1/audio/transcriptions`: multipart up to 4 MB, or an uploaded
+    file's ID; optional language; JSON or plain text;
+  - `POST /v1/audio/speech`: streamed audio, or kept as a private file with
+    `dazuvo.keep`; voices checked against the model's list;
+  - `POST /v1/files`: direct uploads of audio or images up to 25 MB, through a
+    two-hour signed upload address that takes one upload only. The bytes are
+    checked on first use; anything that isn't what it claimed is deleted;
+  - files routes serve audio too. Each file needs the permission of its kind;
+  - `/v1/models` lists audio models with their task and voices;
+  - new key permission: "Audio" in Settings → API keys.
+- Admin → AI models: "What it makes" offers speech to text and text to speech,
+  with a voices field for speech models. Audio models never appear among chat
+  models.
+- Tests:
+  - `supabase/tests/database/11_audio.test.sql`;
+  - `tests/e2e/audio.spec.ts`: transcription (upload and file ID), speech
+    (streamed and kept), direct uploads, checks on first use, isolation
+    between workspaces, permissions, refusal of non-audio from servers,
+    failover, and the admin form. `images.spec.ts` also covers image uploads;
+  - `tests/unit/audioFormat.test.ts`.
+  The mock server's transcript is a fixed sentence and its speech a tone, not
+  AI.
+
+**Not done yet, honestly:**
+- No speech model is deployed. Whisper-style transcription can run on vLLM or
+  a dedicated server on a rented GPU, and speech needs its own server. Neither
+  is chosen. Everything is tested against the stand-in server only.
+- The dashboard's dictation and voice mode still use their own settings
+  (Admin → AI → Voice services), not the registry's audio models. Bringing
+  them together is part of stage 12.
+- Uploads that are started and never sent stay as `pending` records until
+  the retention jobs of stage 13.
+- No audio prices: audio requests have no cost estimate until stage 11.
+- Streamed speech has to finish within the 300-second function limit.
+- Requests are synchronous. Long recordings will need the job queue
+  (stage 10).
 
 ### What stage 8 delivered
 

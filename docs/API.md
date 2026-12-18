@@ -10,7 +10,7 @@ change their base URL and key.
 | Base URL | `https://dazuvo.vercel.app/v1` for now. It moves to `https://api.dazuvo.com/v1` once that domain exists; the paths stay the same. Settings → API keys shows the current one. |
 | Auth | `Authorization: Bearer dzv_…` with a workspace API key |
 | Format | JSON in, JSON out (or server-sent events when streaming) |
-| Status | **Available:** `GET /models`, `POST /chat/completions`. Every other endpoint below is a planned contract and answers `404 not_found` today. |
+| Status | **Available:** models, chat completions, images, audio and files. Video and jobs are planned contracts and answer `404 not_found` today. |
 
 ## Endpoints at a glance
 
@@ -20,11 +20,12 @@ change their base URL and key.
 | `POST /v1/chat/completions` | `chat` | Available (text, and images for models that read them) |
 | `POST /v1/images/generations` | `images` | Available |
 | `POST /v1/images/edits` | `images` | Available |
-| `GET /v1/files/{file_id}` | `images` | Available |
-| `GET /v1/files/{file_id}/content` | `images` | Available |
-| `DELETE /v1/files/{file_id}` | `images` | Available |
-| `POST /v1/audio/transcriptions` | `audio` | Not yet available |
-| `POST /v1/audio/speech` | `audio` | Not yet available |
+| `POST /v1/audio/transcriptions` | `audio` | Available |
+| `POST /v1/audio/speech` | `audio` | Available |
+| `POST /v1/files` | `images` or `audio`, by the file's kind | Available (direct uploads, for audio or images too large for a request body) |
+| `GET /v1/files/{file_id}` | `images` or `audio`, by the file's kind | Available |
+| `GET /v1/files/{file_id}/content` | `images` or `audio`, by the file's kind | Available |
+| `DELETE /v1/files/{file_id}` | `images` or `audio`, by the file's kind | Available |
 | `POST /v1/videos/generations` | `video` | Not yet available |
 | `GET /v1/jobs/{job_id}` | `jobs` | Not yet available |
 
@@ -37,7 +38,7 @@ Workspace owners and admins create keys in **Settings → API keys**. A key:
 - is shown once, when it is created. DAZUVO stores only an HMAC-SHA256
   fingerprint of it, so a lost key can't be recovered. Create a new one or
   rotate it;
-- has permissions (`models:read`, `chat`, `business_context`, `images`), an
+- has permissions (`models:read`, `chat`, `business_context`, `images`, `audio`), an
   optional list of allowed models,
   an optional expiry, a per-minute request limit and an optional monthly
   request limit;
@@ -74,13 +75,13 @@ reporting a problem.
 
 | HTTP | `type` | `code` values | Retry? |
 | --- | --- | --- | --- |
-| 400 | `invalid_request_error` | `invalid_request`, `invalid_json`, `unsupported_content_type`, `unsupported_content`, `context_too_large`, `idempotency_not_supported`, `unsupported_model`, `unsupported_operation`, `unsupported_size`, `unsupported_image`, `remote_url_not_allowed`, `too_many_images` | No; fix the request |
+| 400 | `invalid_request_error` | `invalid_request`, `invalid_json`, `unsupported_content_type`, `unsupported_content`, `context_too_large`, `idempotency_not_supported`, `unsupported_model`, `unsupported_operation`, `unsupported_size`, `unsupported_image`, `unsupported_audio`, `unsupported_voice`, `wrong_file_kind`, `remote_url_not_allowed`, `too_many_images` | No; fix the request |
 | 401 | `authentication_error` | `missing_api_key`, `invalid_api_key`, `api_key_revoked`, `api_key_expired` | No |
 | 403 | `permission_error` | `missing_scope`, `owner_suspended`, `business_context_not_allowed` | No |
 | 404 | `not_found_error` | `not_found` (endpoint), `model_not_found`, `file_not_found` | No |
 | 405 | `invalid_request_error` | `method_not_allowed` (the `Allow` header lists the accepted method) | No |
-| 409 | `idempotency_error` | `idempotency_in_progress`, `idempotency_conflict` | Yes, shortly |
-| 413 | `invalid_request_error` | `body_too_large` (over 2 MB; 4 MB for chat completions and image edits), `response_too_large` | No |
+| 409 | `idempotency_error`, `invalid_request_error` | `idempotency_in_progress`, `idempotency_conflict`; `upload_incomplete` (the file's bytes haven't been uploaded yet) | Yes, shortly; for an upload, once the bytes are sent |
+| 413 | `invalid_request_error` | `body_too_large` (over 2 MB; 4 MB for chat completions, image edits and transcriptions), `response_too_large` | No |
 | 422 | `idempotency_error` | `idempotency_key_reused` | No; use a new key |
 | 429 | `rate_limit_error` | `rate_limited`, `quota_exceeded`, `auth_rate_limited` | After `Retry-After` seconds |
 | 500 | `api_error` | `internal_error` | Yes, with backoff |
@@ -102,9 +103,11 @@ header.
 
 **Recording.** Every request that reaches a model is recorded with its
 request ID, key, workspace, requested and actual model, route, tokens or image
-count, latency and status. Message content, and images sent to chat models,
-are never stored. Images that image models make are kept, privately, so you
-can fetch them (see Files).
+count, audio length or characters spoken, latency and status. Message
+content, images sent to chat models, audio sent for transcription and
+transcripts are never stored. Images that image models make, speech you ask to
+keep, and audio you upload are kept, privately, so you can fetch them (see
+Files).
 
 ## `GET /v1/models`
 
@@ -141,6 +144,12 @@ when DAZUVO Auto is on.
   ]
 }
 ```
+
+Image models have `category: "image"` and an `images` object (see below).
+Audio models have `category: "audio"` and an `audio` object:
+`{ "task": "transcription", "voices": [] }` for speech to text (modalities
+audio in, text out), or `{ "task": "speech", "voices": ["…"] }` for text to
+speech (text in, audio out), listing the voices it speaks.
 
 Model IDs are set by DAZUVO's administrators (Admin → AI, "API model ID").
 Don't hard-code a list: read it from this endpoint.
@@ -336,22 +345,118 @@ curl https://dazuvo.vercel.app/v1/images/edits \
   -F model=<image model> -F prompt="Make the background white" -F image=@product.png
 ```
 
+## `POST /v1/audio/transcriptions`
+
+Turns speech into text with a speech-to-text model (`audio.task:
+"transcription"` in `/v1/models`). Send the audio as `multipart/form-data`
+with a `file` field (the whole request at most 4 MB), or, for larger audio,
+upload it first with `POST /v1/files` and send JSON with its `file_id`.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `model` | string, required | A speech-to-text model's ID. `dazuvo-auto` is refused. |
+| `file` | file | MP3, WAV, OGG, WebM, FLAC or M4A. Recognised by its bytes, not its name or declared type. |
+| `file_id` | string | Instead of `file`: an audio file of this workspace (uploaded, or kept speech). |
+| `language` | string | Optional language code such as `en` or `pt-BR`, passed to the model. |
+| `response_format` | string | `json` (default) or `text` (the transcript as `text/plain`). |
+
+```json
+{
+  "text": "…",
+  "language": "en",
+  "duration_ms": 1500,
+  "model": "<model id>",
+  "dazuvo": { "request_id": "…", "requested_model": "<model id>", "served_by": "dazuvo", "deployment_fallback": false }
+}
+```
+
+`duration_ms` is the model server's figure, or, for WAV, the file's own
+length; otherwise `null`. The transcript isn't stored.
+
+```bash
+curl https://dazuvo.vercel.app/v1/audio/transcriptions \
+  -H "Authorization: Bearer $DAZUVO_API_KEY" \
+  -F model=<speech-to-text model> -F file=@call.mp3
+```
+
+## `POST /v1/audio/speech`
+
+Speaks text with a text-to-speech model (`audio.task: "speech"`). JSON body:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `model` | string, required | A text-to-speech model's ID. |
+| `input` | string, required | 1–4,096 characters. |
+| `voice` | string | One of the model's `audio.voices`; defaults to the first. Any other answers `400 unsupported_voice`. |
+| `format` | string | `mp3` (default) or `wav`, asked of the model server. `response_format` is accepted as another name for it. |
+| `dazuvo.keep` | boolean | `true` keeps the audio as a private file and answers with it (below). |
+
+By default the audio is streamed back as it's made and isn't stored. Its
+`Content-Type` is the type DAZUVO recognised in the bytes, and the
+`X-Dazuvo-Model`, `X-Dazuvo-Voice`, `X-Dazuvo-Served-By` and
+`X-Dazuvo-Deployment-Fallback` headers say what served it. If the model
+server answers with something that isn't audio, the request fails with `502`
+(or moves to another deployment of the model) before anything is sent.
+
+With `dazuvo.keep: true` the answer is JSON: `{ id, object: "file", kind:
+"audio", purpose: "speech", mime_type, size_bytes, url, expires_at, model,
+voice, dazuvo }`, with an hour-long link to the file.
+
+```bash
+curl https://dazuvo.vercel.app/v1/audio/speech \
+  -H "Authorization: Bearer $DAZUVO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "<text-to-speech model>", "input": "Your order has shipped."}' -o spoken.mp3
+```
+
 ## Files
 
-Images made by `/v1/images/*` are kept privately for the workspace whose key
-made them. They need a key with the `images` permission, and only keys of the
-same workspace can reach them. Any other ID answers `404 file_not_found`,
-whether or not it exists elsewhere. They aren't public: the storage bucket is
-private, and links are signed and expire.
+Images made by `/v1/images/*`, speech kept from `/v1/audio/speech` and audio
+you upload are kept privately for the workspace whose key made them. Image
+files need a key with the `images` permission and audio files the `audio`
+permission (`403 missing_scope` otherwise), and only keys of the same
+workspace can reach them. Any other ID answers `404 file_not_found`, whether
+or not it exists elsewhere. They aren't public: the storage bucket is private,
+and links are signed and expire.
 
-- `GET /v1/files/{file_id}`: `{ id, object: "file", kind: "image", purpose
-  ("generated" or "edited"), mime_type, size_bytes, width, height, model,
-  request_id, created, url, expires_at }`, with a fresh hour-long link.
-- `GET /v1/files/{file_id}/content`: the image itself.
+- `GET /v1/files/{file_id}`: `{ id, object: "file", kind ("image" or
+  "audio"), purpose ("generated", "edited", "speech" or "uploaded"), status
+  ("pending" or "ready"), mime_type, size_bytes, width, height, model,
+  request_id, created, url, expires_at }`, with a fresh hour-long link
+  (`url: null` while an upload is pending).
+- `GET /v1/files/{file_id}/content`: the file itself.
 - `DELETE /v1/files/{file_id}`: removes it for good, and links already handed
   out stop working. Answers `{ id, object: "file", deleted: true }`.
 
-Files are kept until you delete them. Automatic expiry isn't in place yet.
+A file of the wrong kind for a request (audio sent as an image, say) answers
+`400 wrong_file_kind`.
+
+### Uploading large files: `POST /v1/files`
+
+Request bodies are limited to about 4 MB, so audio or images up to 25 MB are
+sent straight to storage instead (images need the `images` permission, as PNG,
+JPEG or WebP, and are used as `image_file_id` in edits or `image_file` in
+chat):
+
+1. `POST /v1/files` with JSON `{ "kind": "audio", "mime_type": "audio/mpeg",
+   "size_bytes": 7340032 }`. The answer is `201` with `{ id, object: "file",
+   kind, purpose: "uploaded", status: "pending", upload: { url, method: "PUT",
+   headers, expires_at } }`.
+2. `PUT` the bytes to `upload.url` with `upload.headers`, within two hours.
+   The address takes one upload only.
+3. Send the `id` as `file_id`. On first use DAZUVO checks the bytes: audio
+   that isn't one of the supported types is deleted and answers
+   `400 unsupported_audio`. Until the bytes arrive, the file is `pending` and
+   using it answers `409 upload_incomplete`. (Images are checked the same way,
+   with `unsupported_image`.)
+
+```bash
+curl https://dazuvo.vercel.app/v1/files -H "Authorization: Bearer $DAZUVO_API_KEY" \
+  -H "Content-Type: application/json" -d '{"kind":"audio","mime_type":"audio/mpeg","size_bytes":7340032}'
+curl -X PUT "<upload.url>" -H "Content-Type: audio/mpeg" --data-binary @meeting.mp3
+```
+
+Files are kept until you delete them. Automatic expiry, and clearing uploads
+that were started but never sent, aren't in place yet.
 
 ## Planned contracts (not yet available)
 
@@ -359,13 +464,11 @@ These describe the intended shape so integrations can plan. They aren't
 served: each path returns `404 not_found` until it ships, and the details may
 change before then. Long-running work returns a job, polled with
 `GET /v1/jobs/{job_id}`. Input media will be uploaded with the request (or
-referenced by a DAZUVO file ID). DAZUVO won't fetch arbitrary URLs you send,
+referenced by a DAZUVO file ID, as audio is). DAZUVO won't fetch arbitrary URLs you send,
 so server-side requests can't be pointed at internal addresses. Results will
 be private files served through short-lived signed URLs.
 
 | Endpoint | Request | Response |
 | --- | --- | --- |
-| `POST /v1/audio/transcriptions` | multipart: `model`, `file` (≤ 25 MB, common audio types), optional `language`, `response_format` (`json`, `text`) | `{ text, duration_ms, dazuvo }` |
-| `POST /v1/audio/speech` | JSON: `model`, `input` (≤ 4,096 chars), `voice`, `format` (`mp3`, `wav`) | Audio bytes |
 | `POST /v1/videos/generations` | JSON: `model`, `prompt`, optional `image` file ID, `duration_s`, `resolution` | `202` with `{ id, object: "job", status: "queued" }` |
 | `GET /v1/jobs/{job_id}` | | `{ id, object: "job", status: "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled", result, error, created, updated }`, visible only to keys of the same workspace |

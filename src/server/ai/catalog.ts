@@ -48,11 +48,25 @@ export async function loadRoutingContext(): Promise<RoutingContext> {
   return { registry, settings, routes, strategy: asStrategy(settings?.routing_strategy) ?? 'self_hosted_first', failover: settings?.deployment_failover ?? true };
 }
 
-/** A model's usable deployments, in the order the routing strategy tries them. Text and image models; audio and video come later. */
+/** A model's usable deployments, in the order the routing strategy tries them. Text, image and audio models; video comes later. */
 export function deploymentsOf(row: ModelRow, ctx: RoutingContext): Deployment[] {
   if (row.modality === 'text') return deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy, 'chat');
   if (row.modality === 'image') return deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy, 'images');
+  if (row.modality === 'audio') {
+    const task = audioCapabilitiesOf(row).task;
+    return task ? deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy, task === 'transcription' ? 'stt' : 'tts') : [];
+  }
   return [];
+}
+
+/** What an audio model does, as an administrator entered it: speech to text ('transcription') or text to speech ('speech'), and a speech model's voices. */
+export type AudioCapabilities = { task: 'transcription' | 'speech' | null; voices: string[] };
+
+export function audioCapabilitiesOf(row: Pick<ModelRow, 'capabilities'>): AudioCapabilities {
+  const c = (row.capabilities ?? {}) as Record<string, unknown>;
+  const task = c.task === 'transcription' || c.task === 'speech' ? c.task : null;
+  const voices = Array.isArray(c.voices) ? c.voices.filter((x): x is string => typeof x === 'string').slice(0, 20) : [];
+  return { task, voices };
 }
 
 /** What an image model can do, as an administrator entered it. */

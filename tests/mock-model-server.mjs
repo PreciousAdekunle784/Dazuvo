@@ -191,14 +191,25 @@ const server = createServer(async (req, res) => {
     if (!raw.includes('name="file"')) return json(res, 400, { error: { message: 'No audio file.' } });
     const model = raw.toString('latin1').match(/name="model"\r\n\r\n([^\r]+)/)?.[1];
     if (model !== 'mock-whisper') return json(res, 404, { error: { message: `Model ${model} not found.` } });
-    return json(res, 200, { text: MOCK_TRANSCRIPT });
+    // Control word inside the uploaded bytes: [server-error] makes this server fail, to test failover.
+    if (raw.includes('[server-error]')) return json(res, 500, { error: { message: 'Mock failure.' } });
+    const language = raw.toString('latin1').match(/name="language"\r\n\r\n([^\r]+)/)?.[1];
+    // The transcript stays exactly MOCK_TRANSCRIPT when no language is sent: the dashboard voice tests rely on it.
+    const text = `${MOCK_TRANSCRIPT}${language ? ` (language: ${language})` : ''}${LABEL ? ` (server: ${LABEL})` : ''}`;
+    return json(res, 200, { text, duration: 1.5 });
   }
 
   if (req.method === 'POST' && url.pathname === '/v1/audio/speech') {
     const body = JSON.parse((await read(req)).toString() || '{}');
     if (body.model !== 'mock-tts') return json(res, 404, { error: { message: `Model ${body.model} not found.` } });
     if (!body.input) return json(res, 400, { error: { message: 'No input.' } });
-    const audio = tone();
+    // Control words: [server-error] fails; [not-audio] answers with a web page instead of audio.
+    if (body.input.includes('[server-error]')) return json(res, 500, { error: { message: 'Mock failure.' } });
+    if (body.input.includes('[not-audio]')) {
+      res.writeHead(200, { 'content-type': 'audio/wav' });
+      return res.end('<!doctype html><title>Not audio</title>');
+    }
+    const audio = tone(LABEL ? 500 : 350);
     res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': audio.length });
     return res.end(audio);
   }

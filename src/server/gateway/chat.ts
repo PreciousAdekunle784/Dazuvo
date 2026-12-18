@@ -7,6 +7,7 @@ import {
   deploymentsOf,
   enabledModels,
   imageCapabilitiesOf,
+  audioCapabilitiesOf,
   loadRoutingContext,
   recordAiEvent,
   resolveModel,
@@ -16,7 +17,8 @@ import {
   type ModelRow,
 } from '@/server/ai/provider';
 import { businessContextBlock, runText, systemPrompt } from '@/server/ai/text';
-import { fileBytes, StorageFailure, workspaceFile } from '@/server/ai/images';
+import { useFile } from '@/server/ai/media';
+import { mediaFailure } from './files';
 import { EXTENSION, parseDataUrl, sniffImage, type ImageType } from '@/server/ai/imageFormat';
 import { ApiError, errorBody, errors } from './errors';
 import { json, readJson, withIdempotency, type GatewayContext } from './handler';
@@ -41,6 +43,22 @@ export function publicModel(row: ModelRow, deployments: Deployment[]) {
       context_window: null,
       version: row.version || null,
       images: { generations: img.generate, edits: img.edit, sizes: img.sizes, max_images: img.maxImages },
+    };
+  }
+  if (row.modality === 'audio') {
+    const a = audioCapabilitiesOf(row);
+    return {
+      id: row.slug,
+      object: 'model' as const,
+      created: Math.floor(new Date(row.created_at).getTime() / 1000),
+      owned_by: 'dazuvo',
+      name: row.display_name,
+      description: row.description,
+      category: 'audio',
+      modalities: a.task === 'speech' ? { input: ['text'], output: ['audio'] } : { input: ['audio'], output: ['text'] },
+      context_window: null,
+      version: row.version || null,
+      audio: { task: a.task, voices: a.task === 'speech' ? a.voices : [] },
     };
   }
   const caps = capabilitiesOf(row, deployments);
@@ -211,14 +229,12 @@ async function withImages(ctx: GatewayContext, messages: (AiMessage & { refs: Im
           attachments.push(r.image);
           continue;
         }
-        const file = await workspaceFile(ctx.caller.admin, ctx.caller.workspaceId, r.id);
-        if (!file) throw errors.notFound(`There is no file with that ID in this key’s workspace (${r.param}).`, 'file_not_found');
         try {
-          attachments.push({ name: `${file.id}.${EXTENSION[file.mime_type as ImageType]}`, mimeType: file.mime_type, data: await fileBytes(ctx.caller.admin, file) });
+          const { file, bytes } = await useFile(ctx.caller.admin, ctx.caller.workspaceId, r.id, 'image');
+          attachments.push({ name: `${file.id}.${EXTENSION[file.mime_type as ImageType]}`, mimeType: file.mime_type, data: bytes });
         } catch (e) {
-          if (!(e instanceof StorageFailure)) throw e;
-          console.error(`[api] ${ctx.requestId} image file unavailable:`, e.message);
-          throw new ApiError(503, 'service_unavailable', 'storage_unavailable', 'A referenced file couldn’t be read. Retry shortly.', { retryAfter: 10 });
+          const err = mediaFailure(e, ctx.requestId);
+          throw new ApiError(err.status, err.type, err.code, `${err.message} (${r.param})`, err.extra);
         }
       }
       return { ...m, attachments };
@@ -260,7 +276,7 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
     }
     if (row.modality !== 'text') {
       await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 400, errorCode: 'unsupported_model', error: 'Not a text model' });
-      throw errors.invalid(`${row.display_name} makes images. Use POST /v1/images/generations with it, or name a chat model.`, 'model', 'unsupported_model');
+      throw errors.invalid(`${row.display_name} isn’t a chat model. Use it with the endpoint for ${row.modality === 'image' ? 'images (POST /v1/images/generations)' : 'audio (POST /v1/audio/…)'}, or name a chat model.`, 'model', 'unsupported_model');
     }
     selection = row.id;
   }

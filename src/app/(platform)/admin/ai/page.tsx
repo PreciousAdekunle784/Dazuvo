@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { requireAdmin } from '@/server/auth/session';
-import { deploymentsOf, imageCapabilitiesOf, loadConnections, loadRoutingContext } from '@/server/ai/provider';
+import { audioCapabilitiesOf, deploymentsOf, imageCapabilitiesOf, loadConnections, loadRoutingContext } from '@/server/ai/provider';
 import { connectionInfo } from '@/features/admin/aiInfo';
 import { AiNav } from '@/features/admin/AiNav';
 import { PageHead } from '@/ui/Feedback';
@@ -44,6 +44,7 @@ export default async function AdminAi() {
   const models: ModelInfo[] = (rows ?? []).map((r) => {
     const caps = (r.capabilities ?? {}) as Record<string, unknown>;
     const img = imageCapabilitiesOf(r);
+    const aud = audioCapabilitiesOf(r);
     return {
       id: r.id,
       provider: r.provider,
@@ -60,6 +61,8 @@ export default async function AdminAi() {
       edit: img.edit,
       sizes: img.sizes,
       maxImages: img.maxImages,
+      task: aud.task,
+      voices: aud.voices,
       context_window: r.context_window,
       input_cost_per_mtok: r.input_cost_per_mtok === null ? null : Number(r.input_cost_per_mtok),
       output_cost_per_mtok: r.output_cost_per_mtok === null ? null : Number(r.output_cost_per_mtok),
@@ -141,7 +144,9 @@ export default async function AdminAi() {
                           <span className="cell-strong">{m.display_name}</span>
                           <div className="small faint mono">{m.model_id}</div>
                         </td>
-                        <td className="muted">{m.modality === 'image' ? 'Image' : (CATEGORY_LABEL[m.category] ?? m.category)}</td>
+                        <td className="muted">
+                          {m.modality === 'image' ? 'Image' : m.modality === 'audio' ? (m.task === 'speech' ? 'Text to speech' : 'Speech to text') : (CATEGORY_LABEL[m.category] ?? m.category)}
+                        </td>
                         <td className="small">
                           {label.get(m.provider) ?? m.provider}
                           {extra > 0 && <div className="faint">+{extra} more deployment{extra === 1 ? '' : 's'}</div>}

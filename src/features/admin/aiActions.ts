@@ -53,7 +53,7 @@ const modelSchema = z.object({
     .refine((v) => v === '' || (/^[a-z0-9][a-z0-9.-]{1,62}$/.test(v) && v !== 'dazuvo-auto'), 'Use lowercase letters, numbers, dots and dashes (2–63 characters).'),
   description: z.string().trim().max(300, 'Use 300 characters or fewer.'),
   intended_use: z.string().trim().max(200, 'Use 200 characters or fewer.'),
-  modality: z.enum(['text', 'image'], 'Choose what the model makes.'),
+  modality: z.enum(['text', 'image', 'transcription', 'speech'], 'Choose what the model does.'),
   category: z.enum(['fast', 'reasoning', 'creative'], 'Choose a category.'),
   attachments: z.boolean(),
   webSearch: z.boolean(),
@@ -66,6 +66,12 @@ const modelSchema = z.object({
     .refine((list) => list.length <= 8, 'List up to 8 sizes.')
     .refine((list) => list.every((x) => parseSize(x) !== null), 'Write sizes as WIDTHxHEIGHT, such as 1024x1024 (64–4096 pixels a side).'),
   max_images: z.coerce.number().int('Use a whole number.').min(1, 'Use 1 to 4.').max(4, 'Use 1 to 4.'),
+  voices: z
+    .string()
+    .max(2000)
+    .transform((v) => [...new Set(v.split(/[,\n]/).map((w) => w.trim()).filter(Boolean))])
+    .refine((list) => list.length <= 20, 'List up to 20 voices.')
+    .refine((list) => list.every((w) => /^[A-Za-z0-9_.-]{1,60}$/.test(w)), 'Use the provider’s voice IDs: letters, numbers, dots, dashes or underscores.'),
   context_window: optionalNumber(10_000_000).refine((v) => v === null || Number.isInteger(v), 'Use a whole number.'),
   input_cost_per_mtok: optionalNumber(100_000),
   output_cost_per_mtok: optionalNumber(100_000),
@@ -104,6 +110,7 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
     edit: fd.get('edit') === 'on',
     sizes: fd.get('sizes') ?? '',
     max_images: fd.get('max_images') || 1,
+    voices: fd.get('voices') ?? '',
     context_window: fd.get('context_window') ?? '',
     input_cost_per_mtok: fd.get('input_cost_per_mtok') ?? '',
     output_cost_per_mtok: fd.get('output_cost_per_mtok') ?? '',
@@ -116,22 +123,32 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
     routing_strategy: fd.get('routing_strategy') ?? '',
   });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
-  const { id, attachments, webSearch, generate, edit, sizes, max_images, slug, ...v } = parsed.data;
+  const { id, attachments, webSearch, generate, edit, sizes, max_images, voices, slug, modality: kind, ...v } = parsed.data;
   const registry = await loadConnections({ fresh: true });
   const connection = registry.get(v.provider);
   if (!connection) return { errors: { provider: 'Choose a provider.' } };
-  const image = v.modality === 'image';
-  if (image && !connection.offers.includes('images')) return { errors: { provider: 'This provider can’t serve image models. vLLM serves language models only.' } };
-  if (!image && !connection.offers.includes('chat')) return { errors: { provider: 'This provider can’t serve chat models.' } };
+  const image = kind === 'image';
+  const audio = kind === 'transcription' || kind === 'speech';
+  const needs = { text: 'chat', image: 'images', transcription: 'stt', speech: 'tts' } as const;
+  if (!connection.offers.includes(needs[kind])) {
+    const what = { text: 'chat', image: 'image', transcription: 'speech-to-text', speech: 'text-to-speech' }[kind];
+    return { errors: { provider: `This provider can’t serve ${what} models.${image ? ' vLLM serves language models only.' : ''}` } };
+  }
   if (image && !generate && !edit) return { errors: { generate: 'Tick what the model can do: make images, edit them, or both.' } };
+  if (kind === 'speech' && !voices.length) return { errors: { voices: 'List at least one voice, exactly as the model server names it.' } };
   // Web research is only claimed for connections that can actually do it.
   // The public API ID: given, or derived from the display name.
   const derived = v.display_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
-  const capabilities = image ? { generate, edit, sizes, maxImages: max_images } : { attachments, webSearch: webSearch && !!connection?.supportsWebSearch };
-  // Image models have no chat category, context window or token prices: Auto never routes chat to them.
+  const capabilities = image
+    ? { generate, edit, sizes, maxImages: max_images }
+    : audio
+      ? { task: kind, ...(kind === 'speech' && { voices }) }
+      : { attachments, webSearch: webSearch && !!connection?.supportsWebSearch };
+  // Image and audio models have no chat category, context window or token prices: Auto never routes chat to them.
   const row = {
     ...v,
-    ...(image && { category: 'creative' as const, context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null }),
+    modality: audio ? ('audio' as const) : kind,
+    ...((image || audio) && { category: 'creative' as const, context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null }),
     slug: slug || (derived.length >= 2 ? derived : `model-${Date.now().toString(36)}`),
     capabilities,
   };

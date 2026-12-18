@@ -1,9 +1,9 @@
 import 'server-only';
-import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, Tables } from '@/lib/database.types';
+import type { Database } from '@/lib/database.types';
 import { deploymentsOf, enabledModels, imageCapabilitiesOf, loadRoutingContext, recordAiEvent, type AiEvent, type ImageCapabilities, type ModelRow } from './catalog';
-import { EXTENSION, sniffImage, type ImageType } from './imageFormat';
+import { sniffImage, type ImageType } from './imageFormat';
+import { keepFiles } from './media';
 import { runOnDeployments, type Deployment, type Outcome } from './routing';
 import { AiProviderError, type AiAttachment, type GeneratedImage } from './types';
 
@@ -12,15 +12,12 @@ import { AiProviderError, type AiAttachment, type GeneratedImage } from './types
  * with the same routing, failover, concurrency limits and request log as text.
  *
  * Every image a model returns is checked by its bytes (PNG, JPEG or WebP, at
- * most 20 MB) before it's kept. Kept images are private: objects in the
- * `ai-media` bucket, which only the server can read, each with an ai_files row
- * that ties it to its workspace and the request that made it.
+ * most 20 MB) before it's kept, privately (media.ts), with a record of the
+ * request that made it.
  */
 
 type Client = SupabaseClient<Database>;
-export type AiFile = Tables<'ai_files'>;
 
-export const MEDIA_BUCKET = 'ai-media';
 /** Largest image DAZUVO keeps from a model. */
 export const MAX_OUTPUT_BYTES = 20 * 1024 * 1024;
 const OUTPUT_TYPES: ReadonlySet<ImageType> = new Set(['image/png', 'image/jpeg', 'image/webp']);
@@ -48,9 +45,6 @@ export async function loadImageModel(
 
 export type StoredImage = { id: string; path: string; mimeType: ImageType; width: number | null; height: number | null; sizeBytes: number; data: Uint8Array };
 
-/** Keeping the images failed after the model produced them. */
-export class StorageFailure extends Error {}
-
 export type ImageLog = Pick<AiEvent, 'userId' | 'workspaceId' | 'requestId' | 'source' | 'apiKeyId' | 'endpoint' | 'requestedModel'> & {
   workspaceId: string;
   requestId: string;
@@ -65,39 +59,12 @@ async function store(admin: Client, images: GeneratedImage[], n: number, purpose
     }
     return { ...info, data: img.data };
   });
-  const kept: StoredImage[] = [];
-  try {
-    for (const img of checked) {
-      const id = randomUUID();
-      const path = `${log.workspaceId}/images/${id}.${EXTENSION[img.mimeType]}`;
-      const { error: upError } = await admin.storage.from(MEDIA_BUCKET).upload(path, img.data, { contentType: img.mimeType, upsert: false });
-      if (upError) throw new StorageFailure(upError.message);
-      kept.push({ id, path, mimeType: img.mimeType, width: img.width, height: img.height, sizeBytes: img.data.byteLength, data: img.data });
-    }
-    const { error } = await admin.from('ai_files').insert(
-      kept.map((k) => ({
-        id: k.id,
-        workspace_id: log.workspaceId,
-        purpose,
-        storage_path: k.path,
-        mime_type: k.mimeType,
-        size_bytes: k.sizeBytes,
-        width: k.width,
-        height: k.height,
-        request_id: log.requestId,
-        api_key_id: log.apiKeyId ?? null,
-        user_id: log.userId,
-        model_id: m.model.id,
-        model_slug: m.model.slug,
-      })),
-    );
-    if (error) throw new StorageFailure(error.message);
-    return kept;
-  } catch (e) {
-    // Nothing is left behind without its record.
-    if (kept.length) await admin.storage.from(MEDIA_BUCKET).remove(kept.map((k) => k.path));
-    throw e;
-  }
+  const kept = await keepFiles(
+    admin,
+    { workspaceId: log.workspaceId, requestId: log.requestId, apiKeyId: log.apiKeyId, userId: log.userId, model: { id: m.model.id, slug: m.model.slug } },
+    checked.map((img) => ({ kind: 'image', purpose, mimeType: img.mimeType, data: img.data, width: img.width, height: img.height })),
+  );
+  return kept.map((k, i) => ({ ...k, mimeType: checked[i]!.mimeType, data: checked[i]!.data }));
 }
 
 export type ImageInput = { prompt: string; n: number; size?: string; signal: AbortSignal };
@@ -150,33 +117,4 @@ export function imageRun(admin: Client, m: ImageModel, log: ImageLog) {
       });
     },
   };
-}
-
-// ─────────────────────────── Kept files ───────────────────────────
-
-/** A kept file of this workspace, or null. Files of other workspaces are never returned. */
-export async function workspaceFile(admin: Client, workspaceId: string, id: string): Promise<AiFile | null> {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
-  const { data } = await admin.from('ai_files').select('*').eq('id', id).eq('workspace_id', workspaceId).maybeSingle();
-  return data;
-}
-
-export async function fileBytes(admin: Client, file: AiFile): Promise<Uint8Array> {
-  const { data, error } = await admin.storage.from(file.bucket).download(file.storage_path);
-  if (error || !data) throw new StorageFailure(error?.message ?? 'missing object');
-  return new Uint8Array(await data.arrayBuffer());
-}
-
-/** A link to the file that works for `seconds`, then stops. */
-export async function signedFileUrl(admin: Client, path: string, seconds: number): Promise<{ url: string; expiresAt: string }> {
-  const { data, error } = await admin.storage.from(MEDIA_BUCKET).createSignedUrl(path, seconds);
-  if (error || !data) throw new StorageFailure(error?.message ?? 'no signed URL');
-  return { url: data.signedUrl, expiresAt: new Date(Date.now() + seconds * 1000).toISOString() };
-}
-
-export async function deleteFile(admin: Client, file: AiFile) {
-  const { error: objError } = await admin.storage.from(file.bucket).remove([file.storage_path]);
-  if (objError) throw new StorageFailure(objError.message);
-  const { error } = await admin.from('ai_files').delete().eq('id', file.id).eq('workspace_id', file.workspace_id);
-  if (error) throw new StorageFailure(error.message);
 }

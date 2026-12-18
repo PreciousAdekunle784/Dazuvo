@@ -2,15 +2,14 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AiProviderError, recordAiEvent } from '@/server/ai/provider';
-import { fileBytes, imageRun, loadImageModel, signedFileUrl, StorageFailure, workspaceFile, type ImageLog, type ImageModel, type StoredImage } from '@/server/ai/images';
+import { imageRun, loadImageModel, type ImageLog, type ImageModel, type StoredImage } from '@/server/ai/images';
+import { signedFileUrl, useFile } from '@/server/ai/media';
 import { EXTENSION, parseSize, sniffImage } from '@/server/ai/imageFormat';
 import type { AiAttachment } from '@/server/ai/types';
 import { ApiError, errors } from './errors';
 import { readJson, withIdempotency, type GatewayContext } from './handler';
 import { AUTO_ID, providerFailure } from './chat';
-
-/** How long the links in a response work. GET /v1/files/{id} gives a fresh one. */
-export const URL_SECONDS = 3600;
+import { mediaFailure, URL_SECONDS } from './files';
 /** Largest upload: hosting refuses request bodies much over 4 MB. */
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 /** Largest response with images inline (b64_json), for the same reason. */
@@ -60,7 +59,7 @@ async function pickModel(ctx: GatewayContext, v: Parsed, op: 'generate' | 'edit'
       return refuse(log, kind, errors.notFound(`There is no model “${v.model}” available to this key. GET /v1/models lists the ones you can use.`, 'model_not_found'));
     }
     if (found.reason === 'not_image') {
-      return refuse(log, kind, errors.invalid(`${found.model!.display_name} is a text model. Use POST /v1/chat/completions with it, or name an image model.`, 'model', 'unsupported_model'));
+      return refuse(log, kind, errors.invalid(`${found.model!.display_name} doesn’t make images. Name an image model from GET /v1/models.`, 'model', 'unsupported_model'));
     }
     return refuse(log, kind, new ApiError(503, 'model_unavailable', 'model_unavailable', `${found.model!.display_name} isn’t available right now.`, { retryAfter: 30 }));
   }
@@ -81,11 +80,7 @@ async function pickModel(ctx: GatewayContext, v: Parsed, op: 'generate' | 'edit'
 
 function failure(e: unknown, requestId: string): ApiError {
   if (e instanceof AiProviderError) return providerFailure(e);
-  if (e instanceof StorageFailure) {
-    console.error(`[api] ${requestId} image storage failed:`, e.message);
-    return new ApiError(503, 'service_unavailable', 'storage_unavailable', 'The images couldn’t be stored. Retry shortly.', { retryAfter: 10 });
-  }
-  throw e;
+  return mediaFailure(e, requestId);
 }
 
 async function respond(ctx: GatewayContext, run: ReturnType<typeof imageRun>, m: ImageModel, v: Parsed, files: StoredImage[]) {
@@ -198,10 +193,8 @@ export async function imageEdits(ctx: GatewayContext): Promise<Response> {
   if (uploaded && v.image_file_id) throw errors.invalid('Send either image or image_file_id, not both.', 'image');
   let bytes = uploaded;
   if (!bytes && v.image_file_id) {
-    const file = await workspaceFile(ctx.caller.admin, ctx.caller.workspaceId, v.image_file_id);
-    if (!file) throw errors.notFound('There is no file with that ID in this key’s workspace.', 'file_not_found');
     try {
-      bytes = await fileBytes(ctx.caller.admin, file);
+      bytes = (await useFile(ctx.caller.admin, ctx.caller.workspaceId, v.image_file_id, 'image')).bytes;
     } catch (e) {
       throw failure(e, ctx.requestId);
     }

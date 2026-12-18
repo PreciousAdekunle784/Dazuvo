@@ -237,6 +237,30 @@ test('edits take an uploaded image or a kept file, checked by its bytes', async 
   res = await request.post('/v1/images/edits', { headers: apiAuth(key), data: { model: 'mock-image', prompt: 'x' } });
   expect((await res.json()).error.code).toBe('unsupported_content_type');
 
+  // An image uploaded straight to storage is checked on first use, then edited by ID.
+  const startUpload = async (mime: string, bytes: Buffer) => {
+    const up = await (await request.post('/v1/files', { headers: apiAuth(key), data: { kind: 'image', mime_type: mime, size_bytes: bytes.length } })).json();
+    expect(up).toMatchObject({ kind: 'image', purpose: 'uploaded', status: 'pending' });
+    expect((await request.put(up.upload.url, { headers: up.upload.headers, data: bytes })).status()).toBe(200);
+    return up.id as string;
+  };
+  res = await edit({ image_file_id: await startUpload('image/png', square) });
+  expect(res.status()).toBe(200);
+  // A JPEG that is really a web page is refused and deleted; an audio key can't start image uploads.
+  const fakeId = await startUpload('image/jpeg', Buffer.from('<html>not an image</html>'));
+  res = await edit({ image_file_id: fakeId });
+  expect((await res.json()).error.code).toBe('unsupported_image');
+  expect((await service.from('ai_files').select('id').eq('id', fakeId)).data).toEqual([]);
+  const { key: audioOnly } = await makeApiKey(ws, { scopes: ['audio'] });
+  res = await request.post('/v1/files', { headers: apiAuth(audioOnly), data: { kind: 'image', mime_type: 'image/png', size_bytes: 100 } });
+  expect((await res.json()).error.code).toBe('missing_scope');
+  // Audio isn't an image.
+  const { key: audioKey } = await makeApiKey(ws, { scopes: ['audio', 'images'] });
+  const audioUp = await (await request.post('/v1/files', { headers: apiAuth(audioKey), data: { kind: 'audio', mime_type: 'audio/wav', size_bytes: 100 } })).json();
+  res = await edit({ image_file_id: audioUp.id });
+  expect(res.status()).toBe(400);
+  expect((await res.json()).error.code).toBe('wrong_file_kind');
+
   // A model registered without edits can't be asked for one.
   await imageModel({ capabilities: { generate: true, edit: false, sizes: ['64x64'], maxImages: 1 } });
   res = await edit({ image: file(square) });

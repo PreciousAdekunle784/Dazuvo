@@ -41,6 +41,9 @@ export type ModelInfo = {
   edit: boolean;
   sizes: string[];
   maxImages: number;
+  /** For audio models: which way it goes, and a speech model's voices. */
+  task: 'transcription' | 'speech' | null;
+  voices: string[];
   context_window: number | null;
   input_cost_per_mtok: number | null;
   output_cost_per_mtok: number | null;
@@ -94,13 +97,19 @@ const CATEGORIES = [
   { value: 'creative', label: 'Creative: ideas, campaigns and copy' },
 ];
 
+/** What a model does, as the form offers it. Audio models are stored as modality 'audio' with a task. */
+type Kind = 'text' | 'image' | 'transcription' | 'speech';
+const fits = (c: ConnectionInfo, kind: Kind) => ({ text: c.chat, image: c.images, transcription: c.stt, speech: c.tts })[kind];
+
 /** Adds a model to the registry, or edits one. `model` absent means a new one. */
 export function ModelForm({ model, connections }: { model?: ModelInfo; connections: ConnectionInfo[] }) {
   const [state, action] = useActionState<ActionState, FormData>(saveModelAction, {});
-  const [modality, setModality] = useState(model?.modality === 'image' ? 'image' : 'text');
+  const [modality, setModality] = useState<Kind>(model?.modality === 'image' ? 'image' : model?.modality === 'audio' && model.task ? model.task : 'text');
   const modalitySelect = useRef<HTMLSelectElement>(null);
   const image = modality === 'image';
-  const serves = (c: ConnectionInfo) => (image ? c.images : c.chat);
+  const audio = modality === 'transcription' || modality === 'speech';
+  const chat = modality === 'text';
+  const serves = (c: ConnectionInfo) => fits(c, modality);
   const [provider, setProvider] = useState(model?.provider ?? connections.find((c) => c.ready && c.chat)?.id ?? connections[0]?.id ?? '');
   const e = state.errors ?? {};
   const p = model ? `m-${model.id.slice(0, 8)}` : 'm-new';
@@ -123,14 +132,15 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
           className="select"
           value={modality}
           onChange={(ev) => {
-            const next = ev.target.value;
+            const next = ev.target.value as Kind;
             setModality(next);
-            const fits = (c: ConnectionInfo) => (next === 'image' ? c.images : c.chat);
-            if (!connections.find((c) => c.id === provider && fits(c))) setProvider(connections.find((c) => fits(c) && c.ready)?.id ?? connections.find(fits)?.id ?? '');
+            if (!connections.find((c) => c.id === provider && fits(c, next))) setProvider(connections.find((c) => fits(c, next) && c.ready)?.id ?? connections.find((c) => fits(c, next))?.id ?? '');
           }}
         >
           <option value="text">Text replies (chat, and reading images if it can)</option>
           <option value="image">Images (making or editing them)</option>
+          <option value="transcription">Speech to text (transcription)</option>
+          <option value="speech">Text to speech (spoken audio)</option>
         </select>
       </Field>
       <div className="field-row">
@@ -156,14 +166,19 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
         </Field>
       </div>
       <div className="field-row">
-        <Field label="Display name" htmlFor={`${p}-name`} error={e.display_name} hint={image ? 'Shown in the API’s model list and in usage.' : 'What people see in the model menu.'}>
+        <Field label="Display name" htmlFor={`${p}-name`} error={e.display_name} hint={chat ? 'What people see in the model menu.' : 'Shown in the API’s model list and in usage.'}>
           <input id={`${p}-name`} name="display_name" className="input" defaultValue={model?.display_name} maxLength={60} required />
         </Field>
         <Field label="API model ID" htmlFor={`${p}-slug`} optional error={e.slug} hint="What developers pass as “model” in DAZUVO’s API. Left empty, it’s made from the display name.">
           <input id={`${p}-slug`} name="slug" className="input mono" defaultValue={model?.slug} maxLength={63} placeholder="dazuvo-fast-1" />
         </Field>
       </div>
-      {!image && (
+      {modality === 'speech' && (
+        <Field label="Voices" htmlFor={`${p}-voices`} error={e.voices} hint="The model server’s voice IDs, separated by commas. The first is the default.">
+          <input id={`${p}-voices`} name="voices" className="input mono" defaultValue={model?.voices.join(', ')} maxLength={2000} placeholder="alloy, verse" />
+        </Field>
+      )}
+      {chat && (
         <div className="field-row">
           <Field label="Category" htmlFor={`${p}-cat`} error={e.category}>
             <select id={`${p}-cat`} name="category" className="select" defaultValue={model?.category ?? 'fast'}>
@@ -201,10 +216,10 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
         <input id={`${p}-desc`} name="description" className="input" defaultValue={model?.description} maxLength={300} />
       </Field>
       <Field label="Best for" htmlFor={`${p}-use`} optional error={e.intended_use}>
-        <input id={`${p}-use`} name="intended_use" className="input" defaultValue={model?.intended_use} maxLength={200} placeholder={image ? 'Product shots and banners' : 'Quick questions and edits'} />
+        <input id={`${p}-use`} name="intended_use" className="input" defaultValue={model?.intended_use} maxLength={200} placeholder={image ? 'Product shots and banners' : audio ? 'Call notes and voice-overs' : 'Quick questions and edits'} />
       </Field>
       <div className="field-row">
-        {!image && (
+        {chat && (
           <Field label="Context window (tokens)" htmlFor={`${p}-ctx`} optional error={e.context_window}>
             <input id={`${p}-ctx`} name="context_window" className="input" inputMode="numeric" defaultValue={model?.context_window ?? ''} />
           </Field>
@@ -213,7 +228,7 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
           <input id={`${p}-sort`} name="sort" className="input" inputMode="numeric" defaultValue={model?.sort ?? 0} />
         </Field>
       </div>
-      {!image && (
+      {chat && (
         <div className="field-row">
           <Field label="Input cost per million tokens" htmlFor={`${p}-in`} optional error={e.input_cost_per_mtok} hint="For estimated cost in usage. Same currency for every model.">
             <input id={`${p}-in`} name="input_cost_per_mtok" className="input" inputMode="decimal" defaultValue={model?.input_cost_per_mtok ?? ''} />
@@ -255,13 +270,13 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
           ))}
         </select>
       </Field>
-      {!image && (
+      {chat && (
         <label className="check">
           <input type="checkbox" name="attachments" defaultChecked={model?.attachments} />
           <span>Reads attached files (images, PDFs, text). Only tick this if the model really accepts them.</span>
         </label>
       )}
-      {!image && conn?.supportsWebSearch && (
+      {chat && conn?.supportsWebSearch && (
         <label className="check">
           <input type="checkbox" name="webSearch" defaultChecked={model?.webSearch} />
           <span>Researches the web (Research mode).</span>
@@ -269,7 +284,13 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
       )}
       <label className="check">
         <input type="checkbox" name="enabled" defaultChecked={model?.enabled ?? false} />
-        <span>{image ? 'Switched on: API keys with the Images permission can use it.' : 'Switched on: people can choose it, and DAZUVO Auto can route to it.'}</span>
+        <span>
+          {image
+            ? 'Switched on: API keys with the Images permission can use it.'
+            : audio
+              ? 'Switched on: API keys with the Audio permission can use it.'
+              : 'Switched on: people can choose it, and DAZUVO Auto can route to it.'}
+        </span>
       </label>
       <div>
         <SubmitButton className="btn btn--secondary" pendingLabel="Saving…">

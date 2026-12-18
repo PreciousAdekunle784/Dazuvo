@@ -10,7 +10,9 @@ import 'server-only';
  *   health.ts       active provider checks and model discovery
  *   catalog.ts      the model registry, DAZUVO Auto, model resolution and usage records
  *   text.ts         the text path shared by the dashboard and the API
- *   images.ts       image generation and edits, and the private files they produce
+ *   images.ts       image generation and edits
+ *   audio.ts        speech to text and text to speech for the API
+ *   media.ts        private files: what models made and what callers uploaded
  *
  * Models are rows in `ai_models` that administrators manage, each with one or
  * more deployments. A model is offered only when it is enabled and at least one
@@ -31,7 +33,9 @@ export {
   enabledModels,
   providerReady,
   imageCapabilitiesOf,
+  audioCapabilitiesOf,
   type ImageCapabilities,
+  type AudioCapabilities,
   type ModelRow,
   type Resolved,
   type RoutingContext,
