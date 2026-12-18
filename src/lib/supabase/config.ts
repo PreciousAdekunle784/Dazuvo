@@ -19,16 +19,24 @@ const KEY_NAMES = [
   'SUPABASE_ANON_KEY',
 ];
 
+/** First non-empty value among the names, trimmed of spaces and surrounding quotes. */
 export function readEnv(...names: string[]): string | undefined {
   for (const name of names) {
-    const v = process.env[name];
-    if (v && v.trim() !== '') return v.trim();
+    const v = process.env[name]?.trim().replace(/^["']|["']$/g, '').trim();
+    if (v) return v;
   }
   return undefined;
 }
 
 export function supabasePublicConfig(): { url: string; key: string } | null {
-  const url = readEnv(...URL_NAMES);
+  const raw = readEnv(...URL_NAMES);
   const key = readEnv(...KEY_NAMES);
-  return url && key ? { url: url.replace(/\/$/, ''), key } : null;
+  if (!raw || !key) return null;
+  // Accept the project URL with or without https:// and with a trailing slash or path.
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).origin;
+    return { url, key };
+  } catch {
+    return null;
+  }
 }
