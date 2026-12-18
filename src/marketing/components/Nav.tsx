@@ -97,7 +97,10 @@ export function Nav() {
         </nav>
 
         <div className="nav__end">
-          <a href="#access" className="btn btn--primary btn--sm nav__cta">
+          <a href="/login" className="nav__signin">
+            Sign in
+          </a>
+          <a href="/register" className="btn btn--primary btn--sm nav__cta">
             Get Early Access
           </a>
           <button
@@ -127,8 +130,11 @@ export function Nav() {
             ))}
           </ul>
         </nav>
-        <a href="#access" className="btn btn--primary nav__sheet-cta" onClick={close}>
+        <a href="/register" className="btn btn--primary nav__sheet-cta">
           Get Early Access <ArrowRight />
+        </a>
+        <a href="/login" className="nav__sheet-signin">
+          Sign in
         </a>
       </div>
     </header>

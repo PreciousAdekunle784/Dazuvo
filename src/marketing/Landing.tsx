@@ -1,3 +1,5 @@
+'use client';
+
 import { Nav } from './components/Nav';
 import { Footer } from './components/Footer';
 import { Hero } from './sections/Hero';
@@ -12,7 +14,7 @@ import { setupGsap } from './motion/gsap';
 
 setupGsap();
 
-export default function App() {
+export function Landing() {
   return (
     <>
       <a href="#main" className="skip-link">

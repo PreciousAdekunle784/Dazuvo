@@ -20,9 +20,6 @@ export const brand = {
   },
 };
 
-/** Where early-access sign-ups are POSTed. See .env.example. */
-export const waitlistEndpoint: string = (import.meta.env.VITE_WAITLIST_ENDPOINT as string | undefined) ?? '';
-
 export const nav = [
   { label: 'Platform', href: '#platform' },
   { label: 'Capabilities', href: '#capabilities' },

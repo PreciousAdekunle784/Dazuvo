@@ -1,6 +1,14 @@
 node_modules
 dist
+.next
+next-env.d.ts
+*.tsbuildinfo
 .env
 .env.local
+.env.*.local
 *.log
 .DS_Store
+test-results
+playwright-report
+supabase/.temp
+supabase/.branches

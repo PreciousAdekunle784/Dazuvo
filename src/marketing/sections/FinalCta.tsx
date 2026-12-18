@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { WaitlistForm } from '../components/WaitlistForm';
+import { EarlyAccessForm } from '../components/EarlyAccessForm';
 import { ArrowRight } from '../components/Icons';
 import { gsap } from '../motion/gsap';
 import { panel, rise, onEnter } from '../motion/reveal';
@@ -27,12 +27,12 @@ export function FinalCta() {
             </span>
           </h2>
           <p className="lead" data-follow>
-            Join the early-access list and we’ll email you when DAZUVO is ready for you. Nothing else.
+            Create your account and confirm your email. If early-access places are open, you’re in straight away; if they’re full, you join the waitlist and we email you when a place opens.
           </p>
         </header>
 
         <div className="cta__form">
-          <WaitlistForm />
+          <EarlyAccessForm />
         </div>
 
         <a href="#platform" className="link cta__link">

@@ -3,29 +3,42 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "DAZUVO \u2014 official marketing website",
+  "description": "DAZUVO — marketing site and platform",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server && node scripts/prerender.mjs",
-    "preview": "vite preview --outDir dist/client",
-    "typecheck": "tsc --noEmit"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:test": "supabase test db",
+    "admin:grant": "node --experimental-strip-types scripts/grant-admin.ts",
+    "test:e2e": "playwright test --trace off"
   },
   "dependencies": {
     "@fontsource-variable/funnel-display": "^5.3.1",
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@fontsource/geist-mono": "^5.3.1",
     "@gsap/react": "^2.1.2",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.1",
     "gsap": "^3.15.1",
+    "next": "^16.5.3",
+    "nodemailer": "^10.6.7",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^5.0.0",
-    "typescript": "^5.9.0",
-    "vite": "^8.4.4"
+    "supabase": "^3.7.0",
+    "typescript": "^5.9.0"
   },
   "engines": {
     "node": ">=20.19"

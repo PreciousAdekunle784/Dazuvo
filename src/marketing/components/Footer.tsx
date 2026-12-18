@@ -17,7 +17,7 @@ export function Footer() {
               </li>
             ))}
             <li>
-              <a href="#access">Get Early Access</a>
+              <a href="/register">Get Early Access</a>
             </li>
           </ul>
         </nav>
@@ -25,6 +25,9 @@ export function Footer() {
       <div className="wrap footer__base">
         <p suppressHydrationWarning>© {new Date().getFullYear()} DAZUVO. All rights reserved.</p>
         <p>Capability availability is shown under Capabilities. Nothing marked in development or on the roadmap is available yet.</p>
+        <p className="footer__legal">
+          <a href="/terms">Terms</a> <a href="/privacy">Privacy</a> <a href="/login">Sign in</a>
+        </p>
         <a href="#top">Back to top ↑</a>
       </div>
     </footer>
