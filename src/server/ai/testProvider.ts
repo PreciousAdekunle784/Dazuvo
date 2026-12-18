@@ -33,6 +33,8 @@ function replyFor(input: AiStreamInput): string {
     `Business Brain context sent: ${input.system.includes('# Business context') ? 'yes' : 'no'}.`,
   ];
   if (input.attachments?.length) lines.push(`Attachments received: ${input.attachments.map((a) => a.name).join(', ')}.`);
+  const sent = input.messages.flatMap((m) => m.attachments ?? []);
+  if (sent.length) lines.push(`Images received with messages: ${sent.length}.`);
   if (input.webSearch) lines.push('Research mode: on.');
   if (last.includes('[long]')) {
     lines.push('', '## Findings', '', 'First test finding.', '', '## Recommendations', '', '1. First test recommendation.', '2. Second test recommendation.', '');

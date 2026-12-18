@@ -4,6 +4,9 @@ import {
   type AiAttachment,
   type ConnectionBase,
   type AiStreamEvent,
+  type GeneratedImage,
+  type ImageAdapter,
+  type ImageRequest,
   type AiStreamInput,
   type ChatAdapter,
   type SpeechToTextAdapter,
@@ -16,6 +19,8 @@ import { vllmProbe } from './vllm';
  *   POST {base}/chat/completions      (streamed as server-sent events)
  *   POST {base}/audio/transcriptions  (multipart upload, returns {"text": …})
  *   POST {base}/audio/speech          (returns encoded audio)
+ *   POST {base}/images/generations    (JSON; images returned as base64)
+ *   POST {base}/images/edits          (multipart upload; images returned as base64)
  *   GET  {base}/models
  * Most self-hosted model servers (vLLM, llama.cpp, Ollama, LocalAI, TGI and
  * others) offer this API, which is how DAZUVO's own models connect. The key,
@@ -122,8 +127,9 @@ export function compatibleChat(config: Config): ChatAdapter {
       const messages: unknown[] = [{ role: 'system', content: input.system }];
       input.messages.forEach((m, i) => {
         const isLast = i === input.messages.length - 1;
-        if (isLast && m.role === 'user' && input.attachments?.length) {
-          messages.push({ role: 'user', content: [{ type: 'text', text: m.content }, ...attachmentParts(input.attachments)] });
+        const files = [...(m.attachments ?? []), ...(isLast && m.role === 'user' ? (input.attachments ?? []) : [])];
+        if (files.length && m.role === 'user') {
+          messages.push({ role: 'user', content: [{ type: 'text', text: m.content }, ...attachmentParts(files)] });
         } else messages.push({ role: m.role, content: m.content });
       });
       // Until the first text arrives, a stalled server can be abandoned for another deployment.
@@ -226,8 +232,61 @@ export function compatibleSpeech(config: Config): TextToSpeechAdapter {
   };
 }
 
+/**
+ * Images are asked for as base64 (`response_format: "b64_json"`). A server that
+ * answers with links instead is treated as failing: DAZUVO doesn't fetch
+ * addresses a model server hands back, so a server can't make it request
+ * internal URLs.
+ */
+async function imagesFrom(res: Response): Promise<GeneratedImage[]> {
+  if (!res.ok) throw await failure(res, 'images');
+  const body = (await res.json().catch(() => ({}))) as { data?: { b64_json?: unknown }[] };
+  const images = (body.data ?? []).map((d) => d.b64_json).filter((x): x is string => typeof x === 'string' && x.length > 0);
+  if (!images.length) throw new AiProviderError('The model server returned no image data.', 'failed');
+  return images.map((b64) => ({ data: new Uint8Array(Buffer.from(b64, 'base64')) }));
+}
+
+export function compatibleImages(config: Config): ImageAdapter {
+  const timeout = config.timeoutMs ?? 120_000;
+  const call = async (path: string, init: RequestInit, signal: AbortSignal) => {
+    let res: Response;
+    try {
+      res = await fetch(`${config.baseUrl}${path}`, { ...init, signal: withTimeout(signal, timeout) });
+    } catch (e) {
+      network(e, signal);
+      throw new AiProviderError('The image request was cancelled.', 'failed');
+    }
+    return imagesFrom(res);
+  };
+  return {
+    generate(input: ImageRequest) {
+      return call(
+        '/images/generations',
+        {
+          method: 'POST',
+          headers: headers(config),
+          body: JSON.stringify({ model: input.model, prompt: input.prompt, n: input.n, ...(input.size && { size: input.size }), response_format: 'b64_json' }),
+        },
+        input.signal,
+      );
+    },
+    edit(input) {
+      const form = new FormData();
+      form.append('model', input.model);
+      form.append('prompt', input.prompt);
+      form.append('n', String(input.n));
+      if (input.size) form.append('size', input.size);
+      form.append('response_format', 'b64_json');
+      form.append('image', new Blob([input.image.data as BlobPart], { type: input.image.mimeType }), input.image.name);
+      if (input.mask) form.append('mask', new Blob([input.mask.data as BlobPart], { type: input.mask.mimeType }), input.mask.name);
+      return call('/images/edits', { method: 'POST', headers: headers(config, false), body: form }, input.signal);
+    },
+  };
+}
+
 export function compatibleConnection(id: string, label: string, config: Config | null, opts: { vllm?: boolean } = {}): ConnectionBase {
-  const offers: ConnectionBase['offers'] = ['chat', 'stt', 'tts'];
+  // vLLM serves language and vision-language models, not image generation.
+  const offers: ConnectionBase['offers'] = opts.vllm ? ['chat', 'stt', 'tts'] : ['chat', 'stt', 'tts', 'images'];
   if (!config) return { id, label, configured: false, supportsWebSearch: false, isTest: false, offers };
   return {
     id,
@@ -239,6 +298,7 @@ export function compatibleConnection(id: string, label: string, config: Config |
     chat: compatibleChat(config),
     stt: compatibleTranscription(config),
     tts: compatibleSpeech(config),
+    ...(!opts.vllm && { images: compatibleImages(config) }),
     ...(opts.vllm && { probe: vllmProbe(config) }),
     async listModels(signal) {
       let res: Response;

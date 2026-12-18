@@ -9,6 +9,8 @@ import 'server-only';
  *   routing.ts      hybrid routing: deployment order by strategy and health, failover, passive health
  *   health.ts       active provider checks and model discovery
  *   catalog.ts      the model registry, DAZUVO Auto, model resolution and usage records
+ *   text.ts         the text path shared by the dashboard and the API
+ *   images.ts       image generation and edits, and the private files they produce
  *
  * Models are rows in `ai_models` that administrators manage, each with one or
  * more deployments. A model is offered only when it is enabled and at least one
@@ -28,9 +30,11 @@ export {
   capabilitiesOf,
   enabledModels,
   providerReady,
+  imageCapabilitiesOf,
+  type ImageCapabilities,
   type ModelRow,
   type Resolved,
   type RoutingContext,
 } from './catalog';
-export { streamChat, isUsable, STRATEGIES, STRATEGY_LABEL, asStrategy, MAX_ATTEMPTS, type Deployment, type Outcome, type Strategy } from './routing';
+export { streamChat, runOnDeployments, isUsable, STRATEGIES, STRATEGY_LABEL, asStrategy, MAX_ATTEMPTS, type Deployment, type Outcome, type Service, type Strategy } from './routing';
 export { checkProvider, pollProviders, type HealthCheck } from './health';

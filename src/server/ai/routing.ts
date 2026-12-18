@@ -59,9 +59,12 @@ export type Deployment = {
   kind: ProviderKind;
 };
 
-/** Configured, switched on, approved if external, and able to chat. */
-export function isUsable(connection: AiConnection | null | undefined): connection is AiConnection {
-  return !!connection?.configured && connection.enabled && connection.authorised && !!connection.chat;
+/** What a deployment is used for: text replies, or image generation and edits. */
+export type Service = 'chat' | 'images';
+
+/** Configured, switched on, approved if external, and able to provide the service (chat by default). */
+export function isUsable(connection: AiConnection | null | undefined, service: Service = 'chat'): connection is AiConnection {
+  return !!connection?.configured && connection.enabled && connection.authorised && !!connection[service];
 }
 
 function coolingDown(c: AiConnection) {
@@ -89,6 +92,7 @@ export function deploymentsFor(
   routes: RouteRow[],
   registry: Registry,
   platformStrategy: Strategy,
+  service: Service = 'chat',
 ): Deployment[] {
   const strategy = asStrategy(model.routing_strategy) ?? platformStrategy;
   const all = [
@@ -100,7 +104,7 @@ export function deploymentsFor(
   const seen = new Set<string>();
   return all
     .map((d) => ({ ...d, connection: registry.get(d.provider) }))
-    .filter((d): d is typeof d & { connection: AiConnection } => isUsable(d.connection))
+    .filter((d): d is typeof d & { connection: AiConnection } => isUsable(d.connection, service))
     .filter((d) => {
       const key = `${d.provider}\u0000${d.providerModelId}`;
       if (seen.has(key)) return false;
@@ -260,6 +264,51 @@ export async function* streamChat(
       if (!(e instanceof AiProviderError)) throw e;
       if (e.code !== 'bad_request') reportHealth(d.connection, false, `${e.code}: ${e.message}`);
       if (sent || input.signal.aborted || !RETRYABLE.has(e.code)) throw e;
+      lastError = e;
+      console.warn(`[ai] ${d.connection.id} failed (${e.code}); trying the next deployment.`);
+    } finally {
+      await releaseSlot(slot);
+    }
+  }
+  if (lastError) throw lastError;
+  throw new AiProviderError('Every server for this model is busy. Try again in a moment.', 'rate_limited');
+}
+
+/**
+ * Runs a one-shot request (such as an image generation) on the first deployment
+ * that works, with the same rules as streamChat: full servers are passed over,
+ * and a failed deployment hands over to the next one when failover is on, up to
+ * MAX_ATTEMPTS calls. A request the server rejected as invalid isn't retried.
+ */
+export async function runOnDeployments<T>(
+  deployments: Deployment[],
+  signal: AbortSignal,
+  opts: { failover: boolean; outcome: Outcome },
+  call: (d: Deployment) => Promise<T>,
+): Promise<T> {
+  refreshLoad(deployments);
+  let attempts = 0;
+  let lastError: AiProviderError | null = null;
+  for (let i = 0; i < deployments.length && attempts < MAX_ATTEMPTS; i++) {
+    if (lastError && !opts.failover) break;
+    const d = deployments[i]!;
+    const slot = await takeSlot(d.connection);
+    if (slot === null) {
+      console.warn(`[ai] ${d.connection.id} is at its concurrency limit; trying the next deployment.`);
+      continue;
+    }
+    attempts++;
+    opts.outcome.deployment = d;
+    opts.outcome.attempts = attempts;
+    opts.outcome.fallback = i > 0;
+    try {
+      const result = await call(d);
+      reportHealth(d.connection, true);
+      return result;
+    } catch (e) {
+      if (!(e instanceof AiProviderError)) throw e;
+      if (e.code !== 'bad_request') reportHealth(d.connection, false, `${e.code}: ${e.message}`);
+      if (signal.aborted || !RETRYABLE.has(e.code)) throw e;
       lastError = e;
       console.warn(`[ai] ${d.connection.id} failed (${e.code}); trying the next deployment.`);
     } finally {

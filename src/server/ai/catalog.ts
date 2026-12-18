@@ -48,10 +48,21 @@ export async function loadRoutingContext(): Promise<RoutingContext> {
   return { registry, settings, routes, strategy: asStrategy(settings?.routing_strategy) ?? 'self_hosted_first', failover: settings?.deployment_failover ?? true };
 }
 
-/** A model's usable deployments, in the order the routing strategy tries them. Text models only, for now. */
+/** A model's usable deployments, in the order the routing strategy tries them. Text and image models; audio and video come later. */
 export function deploymentsOf(row: ModelRow, ctx: RoutingContext): Deployment[] {
-  if (row.modality !== 'text') return [];
-  return deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy);
+  if (row.modality === 'text') return deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy, 'chat');
+  if (row.modality === 'image') return deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy, 'images');
+  return [];
+}
+
+/** What an image model can do, as an administrator entered it. */
+export type ImageCapabilities = { generate: boolean; edit: boolean; sizes: string[]; maxImages: number };
+
+export function imageCapabilitiesOf(row: Pick<ModelRow, 'capabilities'>): ImageCapabilities {
+  const c = (row.capabilities ?? {}) as Record<string, unknown>;
+  const sizes = Array.isArray(c.sizes) ? c.sizes.filter((x): x is string => typeof x === 'string').slice(0, 8) : [];
+  const max = typeof c.maxImages === 'number' && Number.isInteger(c.maxImages) ? Math.min(Math.max(c.maxImages, 1), 4) : 1;
+  return { generate: c.generate === true, edit: c.edit === true, sizes, maxImages: max };
 }
 
 function toOption(row: ModelRow, ctx: RoutingContext): ModelOption {
@@ -70,9 +81,11 @@ function toOption(row: ModelRow, ctx: RoutingContext): ModelOption {
   };
 }
 
-/** Enabled models, visible under the caller's own access rules. */
-export async function enabledModels(supabase: Client): Promise<ModelRow[]> {
-  const { data } = await supabase.from('ai_models').select(MODEL_COLUMNS).eq('enabled', true).order('sort').order('display_name');
+/** Enabled models, visible under the caller's own access rules. `modality` narrows them to text or image models. */
+export async function enabledModels(supabase: Client, modality?: 'text' | 'image'): Promise<ModelRow[]> {
+  let q = supabase.from('ai_models').select(MODEL_COLUMNS).eq('enabled', true);
+  if (modality) q = q.eq('modality', modality);
+  const { data } = await q.order('sort').order('display_name');
   return (data ?? []) as ModelRow[];
 }
 
@@ -90,7 +103,7 @@ function voiceAvailability(settings: AiSettings | null, connected: boolean, regi
 
 /** Everything the interface needs about AI for this person. */
 export async function loadCatalog(supabase: Client, profile: Profile): Promise<AiCatalog> {
-  const [rows, ctx] = await Promise.all([enabledModels(supabase), loadRoutingContext()]);
+  const [rows, ctx] = await Promise.all([enabledModels(supabase, 'text'), loadRoutingContext()]);
   const settings = ctx.settings;
   const models = rows.map((r) => toOption(r, ctx));
   const connected = models.some((m) => m.available);
@@ -157,7 +170,7 @@ export async function resolveModel(
     allowed?: ReadonlySet<string> | null;
   },
 ): Promise<Resolved> {
-  const [all, ctx] = await Promise.all([enabledModels(supabase), loadRoutingContext()]);
+  const [all, ctx] = await Promise.all([enabledModels(supabase, 'text'), loadRoutingContext()]);
   const settings = ctx.settings;
   const rows = input.allowed ? all.filter((r) => input.allowed!.has(r.id)) : all;
   type Candidate = { row: ModelRow; deployments: Deployment[] };
@@ -215,7 +228,7 @@ export type AiEvent = {
   userId: string | null;
   workspaceId?: string | null;
   conversationId?: string | null;
-  kind: 'chat' | 'transcription' | 'speech';
+  kind: 'chat' | 'transcription' | 'speech' | 'image_generation' | 'image_edit';
   provider: string;
   model: string;
   modelRef?: string | null;
@@ -243,6 +256,8 @@ export type AiEvent = {
   attempts?: number;
   /** The prompt included the workspace's Business Brain. */
   businessContext?: boolean;
+  /** Images the request produced. */
+  images?: number;
 };
 
 /** Records one AI request in the request log (ai_requests), for usage and failure monitoring. Never stores content. */
@@ -281,6 +296,7 @@ export async function recordAiEvent(e: AiEvent) {
     provider_kind: e.providerKind ?? null,
     deployment_fallback: e.deploymentFallback ?? false,
     business_context: e.businessContext ?? false,
+    image_count: e.images ?? null,
     attempts: Math.min(Math.max(e.attempts ?? 1, 1), 10),
   });
   if (error) console.error('[ai] usage record failed:', error.message);

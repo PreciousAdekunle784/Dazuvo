@@ -22,6 +22,7 @@ export type ConnectionInfo = {
   chat: boolean;
   stt: boolean;
   tts: boolean;
+  images: boolean;
   canList: boolean;
 };
 export type ModelInfo = {
@@ -32,9 +33,14 @@ export type ModelInfo = {
   display_name: string;
   description: string;
   intended_use: string;
+  modality: string;
   category: string;
   attachments: boolean;
   webSearch: boolean;
+  generate: boolean;
+  edit: boolean;
+  sizes: string[];
+  maxImages: number;
   context_window: number | null;
   input_cost_per_mtok: number | null;
   output_cost_per_mtok: number | null;
@@ -91,14 +97,42 @@ const CATEGORIES = [
 /** Adds a model to the registry, or edits one. `model` absent means a new one. */
 export function ModelForm({ model, connections }: { model?: ModelInfo; connections: ConnectionInfo[] }) {
   const [state, action] = useActionState<ActionState, FormData>(saveModelAction, {});
+  const [modality, setModality] = useState(model?.modality === 'image' ? 'image' : 'text');
+  const modalitySelect = useRef<HTMLSelectElement>(null);
+  const image = modality === 'image';
+  const serves = (c: ConnectionInfo) => (image ? c.images : c.chat);
   const [provider, setProvider] = useState(model?.provider ?? connections.find((c) => c.ready && c.chat)?.id ?? connections[0]?.id ?? '');
   const e = state.errors ?? {};
   const p = model ? `m-${model.id.slice(0, 8)}` : 'm-new';
   const conn = connections.find((c) => c.id === provider);
   return (
-    <form action={action} className="form" noValidate>
+    <form
+      action={action}
+      className="form"
+      noValidate
+      // React resets the form after each submission. The fields below follow `modality`, so the select is put back to match it.
+      onReset={() => requestAnimationFrame(() => modalitySelect.current && (modalitySelect.current.value = modality))}
+    >
       <Result state={state} />
       {model && <input type="hidden" name="id" value={model.id} />}
+      <input type="hidden" name="modality" value={modality} />
+      <Field label="What it makes" htmlFor={`${p}-modality`} error={e.modality}>
+        <select
+          ref={modalitySelect}
+          id={`${p}-modality`}
+          className="select"
+          value={modality}
+          onChange={(ev) => {
+            const next = ev.target.value;
+            setModality(next);
+            const fits = (c: ConnectionInfo) => (next === 'image' ? c.images : c.chat);
+            if (!connections.find((c) => c.id === provider && fits(c))) setProvider(connections.find((c) => fits(c) && c.ready)?.id ?? connections.find(fits)?.id ?? '');
+          }}
+        >
+          <option value="text">Text replies (chat, and reading images if it can)</option>
+          <option value="image">Images (making or editing them)</option>
+        </select>
+      </Field>
       <div className="field-row">
         <Field
           label="Primary provider"
@@ -108,7 +142,7 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
         >
           <select id={`${p}-provider`} name="provider" className="select" value={provider} onChange={(ev) => setProvider(ev.target.value)}>
             {connections
-              .filter((c) => c.chat)
+              .filter(serves)
               .map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
@@ -122,46 +156,73 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
         </Field>
       </div>
       <div className="field-row">
-        <Field label="Display name" htmlFor={`${p}-name`} error={e.display_name} hint="What people see in the model menu.">
+        <Field label="Display name" htmlFor={`${p}-name`} error={e.display_name} hint={image ? 'Shown in the API’s model list and in usage.' : 'What people see in the model menu.'}>
           <input id={`${p}-name`} name="display_name" className="input" defaultValue={model?.display_name} maxLength={60} required />
         </Field>
         <Field label="API model ID" htmlFor={`${p}-slug`} optional error={e.slug} hint="What developers pass as “model” in DAZUVO’s API. Left empty, it’s made from the display name.">
           <input id={`${p}-slug`} name="slug" className="input mono" defaultValue={model?.slug} maxLength={63} placeholder="dazuvo-fast-1" />
         </Field>
       </div>
-      <div className="field-row">
-        <Field label="Category" htmlFor={`${p}-cat`} error={e.category}>
-          <select id={`${p}-cat`} name="category" className="select" defaultValue={model?.category ?? 'fast'}>
-            {CATEGORIES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
+      {!image && (
+        <div className="field-row">
+          <Field label="Category" htmlFor={`${p}-cat`} error={e.category}>
+            <select id={`${p}-cat`} name="category" className="select" defaultValue={model?.category ?? 'fast'}>
+              {CATEGORIES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      )}
+      {image && (
+        <>
+          <div className="field-row">
+            <Field label="Sizes it makes" htmlFor={`${p}-sizes`} optional error={e.sizes} hint="WIDTHxHEIGHT, separated by commas. The first is the default. Left empty, any size is passed to the server.">
+              <input id={`${p}-sizes`} name="sizes" className="input mono" defaultValue={model?.sizes.join(', ')} maxLength={200} placeholder="1024x1024, 768x1344" />
+            </Field>
+            <Field label="Most images per request" htmlFor={`${p}-maximg`} error={e.max_images} hint="1 to 4.">
+              <input id={`${p}-maximg`} name="max_images" className="input" inputMode="numeric" defaultValue={model?.maxImages ?? 1} />
+            </Field>
+          </div>
+          <label className="check">
+            <input type="checkbox" name="generate" defaultChecked={model ? model.generate : true} />
+            <span>Makes images from a prompt (POST /v1/images/generations).</span>
+          </label>
+          <label className="check">
+            <input type="checkbox" name="edit" defaultChecked={model?.edit} />
+            <span>Edits images, with an optional mask (POST /v1/images/edits). Only tick this if the server really accepts edits.</span>
+          </label>
+          {e.generate && <p className="field__error">{e.generate}</p>}
+        </>
+      )}
       <Field label="Description" htmlFor={`${p}-desc`} optional error={e.description}>
         <input id={`${p}-desc`} name="description" className="input" defaultValue={model?.description} maxLength={300} />
       </Field>
       <Field label="Best for" htmlFor={`${p}-use`} optional error={e.intended_use}>
-        <input id={`${p}-use`} name="intended_use" className="input" defaultValue={model?.intended_use} maxLength={200} placeholder="Quick questions and edits" />
+        <input id={`${p}-use`} name="intended_use" className="input" defaultValue={model?.intended_use} maxLength={200} placeholder={image ? 'Product shots and banners' : 'Quick questions and edits'} />
       </Field>
       <div className="field-row">
-        <Field label="Context window (tokens)" htmlFor={`${p}-ctx`} optional error={e.context_window}>
-          <input id={`${p}-ctx`} name="context_window" className="input" inputMode="numeric" defaultValue={model?.context_window ?? ''} />
-        </Field>
+        {!image && (
+          <Field label="Context window (tokens)" htmlFor={`${p}-ctx`} optional error={e.context_window}>
+            <input id={`${p}-ctx`} name="context_window" className="input" inputMode="numeric" defaultValue={model?.context_window ?? ''} />
+          </Field>
+        )}
         <Field label="Display order" htmlFor={`${p}-sort`} error={e.sort}>
           <input id={`${p}-sort`} name="sort" className="input" inputMode="numeric" defaultValue={model?.sort ?? 0} />
         </Field>
       </div>
-      <div className="field-row">
-        <Field label="Input cost per million tokens" htmlFor={`${p}-in`} optional error={e.input_cost_per_mtok} hint="For estimated cost in usage. Same currency for every model.">
-          <input id={`${p}-in`} name="input_cost_per_mtok" className="input" inputMode="decimal" defaultValue={model?.input_cost_per_mtok ?? ''} />
-        </Field>
-        <Field label="Output cost per million tokens" htmlFor={`${p}-out`} optional error={e.output_cost_per_mtok}>
-          <input id={`${p}-out`} name="output_cost_per_mtok" className="input" inputMode="decimal" defaultValue={model?.output_cost_per_mtok ?? ''} />
-        </Field>
-      </div>
+      {!image && (
+        <div className="field-row">
+          <Field label="Input cost per million tokens" htmlFor={`${p}-in`} optional error={e.input_cost_per_mtok} hint="For estimated cost in usage. Same currency for every model.">
+            <input id={`${p}-in`} name="input_cost_per_mtok" className="input" inputMode="decimal" defaultValue={model?.input_cost_per_mtok ?? ''} />
+          </Field>
+          <Field label="Output cost per million tokens" htmlFor={`${p}-out`} optional error={e.output_cost_per_mtok}>
+            <input id={`${p}-out`} name="output_cost_per_mtok" className="input" inputMode="decimal" defaultValue={model?.output_cost_per_mtok ?? ''} />
+          </Field>
+        </div>
+      )}
       <div className="field-row">
         <Field label="Licence" htmlFor={`${p}-lic`} optional error={e.licence_name} hint="As published by the model’s authors.">
           <input id={`${p}-lic`} name="licence_name" className="input" defaultValue={model?.licence_name} maxLength={120} placeholder="Apache-2.0" />
@@ -194,11 +255,13 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
           ))}
         </select>
       </Field>
-      <label className="check">
-        <input type="checkbox" name="attachments" defaultChecked={model?.attachments} />
-        <span>Reads attached files (images, PDFs, text). Only tick this if the model really accepts them.</span>
-      </label>
-      {conn?.supportsWebSearch && (
+      {!image && (
+        <label className="check">
+          <input type="checkbox" name="attachments" defaultChecked={model?.attachments} />
+          <span>Reads attached files (images, PDFs, text). Only tick this if the model really accepts them.</span>
+        </label>
+      )}
+      {!image && conn?.supportsWebSearch && (
         <label className="check">
           <input type="checkbox" name="webSearch" defaultChecked={model?.webSearch} />
           <span>Researches the web (Research mode).</span>
@@ -206,7 +269,7 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
       )}
       <label className="check">
         <input type="checkbox" name="enabled" defaultChecked={model?.enabled ?? false} />
-        <span>Switched on: people can choose it, and DAZUVO Auto can route to it.</span>
+        <span>{image ? 'Switched on: API keys with the Images permission can use it.' : 'Switched on: people can choose it, and DAZUVO Auto can route to it.'}</span>
       </label>
       <div>
         <SubmitButton className="btn btn--secondary" pendingLabel="Saving…">

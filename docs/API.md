@@ -17,9 +17,12 @@ change their base URL and key.
 | Method and path | Permission | Status |
 | --- | --- | --- |
 | `GET /v1/models` | `models:read` | Available |
-| `POST /v1/chat/completions` | `chat` | Available (text content only) |
-| `POST /v1/images/generations` | `images` | Not yet available |
-| `POST /v1/images/edits` | `images` | Not yet available |
+| `POST /v1/chat/completions` | `chat` | Available (text, and images for models that read them) |
+| `POST /v1/images/generations` | `images` | Available |
+| `POST /v1/images/edits` | `images` | Available |
+| `GET /v1/files/{file_id}` | `images` | Available |
+| `GET /v1/files/{file_id}/content` | `images` | Available |
+| `DELETE /v1/files/{file_id}` | `images` | Available |
 | `POST /v1/audio/transcriptions` | `audio` | Not yet available |
 | `POST /v1/audio/speech` | `audio` | Not yet available |
 | `POST /v1/videos/generations` | `video` | Not yet available |
@@ -34,8 +37,8 @@ Workspace owners and admins create keys in **Settings → API keys**. A key:
 - is shown once, when it is created. DAZUVO stores only an HMAC-SHA256
   fingerprint of it, so a lost key can't be recovered. Create a new one or
   rotate it;
-- has permissions (`models:read`, `chat`, `business_context`), an optional
-  list of allowed models,
+- has permissions (`models:read`, `chat`, `business_context`, `images`), an
+  optional list of allowed models,
   an optional expiry, a per-minute request limit and an optional monthly
   request limit;
 - can be **revoked**, which stops it straight away, or **rotated**, which
@@ -71,18 +74,18 @@ reporting a problem.
 
 | HTTP | `type` | `code` values | Retry? |
 | --- | --- | --- | --- |
-| 400 | `invalid_request_error` | `invalid_request`, `invalid_json`, `unsupported_content_type`, `unsupported_content`, `context_too_large`, `idempotency_not_supported` | No; fix the request |
+| 400 | `invalid_request_error` | `invalid_request`, `invalid_json`, `unsupported_content_type`, `unsupported_content`, `context_too_large`, `idempotency_not_supported`, `unsupported_model`, `unsupported_operation`, `unsupported_size`, `unsupported_image`, `remote_url_not_allowed`, `too_many_images` | No; fix the request |
 | 401 | `authentication_error` | `missing_api_key`, `invalid_api_key`, `api_key_revoked`, `api_key_expired` | No |
 | 403 | `permission_error` | `missing_scope`, `owner_suspended`, `business_context_not_allowed` | No |
-| 404 | `not_found_error` | `not_found` (endpoint), `model_not_found` | No |
+| 404 | `not_found_error` | `not_found` (endpoint), `model_not_found`, `file_not_found` | No |
 | 405 | `invalid_request_error` | `method_not_allowed` (the `Allow` header lists the accepted method) | No |
 | 409 | `idempotency_error` | `idempotency_in_progress`, `idempotency_conflict` | Yes, shortly |
-| 413 | `invalid_request_error` | `body_too_large` (over 2 MB) | No |
+| 413 | `invalid_request_error` | `body_too_large` (over 2 MB; 4 MB for chat completions and image edits), `response_too_large` | No |
 | 422 | `idempotency_error` | `idempotency_key_reused` | No; use a new key |
 | 429 | `rate_limit_error` | `rate_limited`, `quota_exceeded`, `auth_rate_limited` | After `Retry-After` seconds |
 | 500 | `api_error` | `internal_error` | Yes, with backoff |
 | 502 | `upstream_error` | `upstream_<reason>` | Yes, with backoff |
-| 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured`, `business_context_unavailable` | After `Retry-After` when sent |
+| 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured`, `business_context_unavailable`, `storage_unavailable` | After `Retry-After` when sent |
 
 **Limits.** Each key has a per-minute request limit (60 by default, set when
 it is created) and may have a monthly request limit, counted per calendar
@@ -97,9 +100,11 @@ different body is refused (`422`). Results of server errors aren't kept, so a
 retry after a `5xx` or `429` runs normally. Streamed requests don't accept the
 header.
 
-**Recording.** Every chat request that reaches a model is recorded with its
-request ID, key, workspace, requested and actual model, route, tokens, latency
-and status. Message content is never stored.
+**Recording.** Every request that reaches a model is recorded with its
+request ID, key, workspace, requested and actual model, route, tokens or image
+count, latency and status. Message content, and images sent to chat models,
+are never stored. Images that image models make are kept, privately, so you
+can fetch them (see Files).
 
 ## `GET /v1/models`
 
@@ -147,7 +152,7 @@ Don't hard-code a list: read it from this endpoint.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `model` | string, required | An `id` from `/v1/models`, or `dazuvo-auto` |
-| `messages` | array, required | 1–500 messages, `role` one of `system`, `developer`, `user`, `assistant`; `content` a string or an array of `{ "type": "text", "text": "…" }` parts. At least one `user` message. At most 400,000 characters in total. Image, audio and file parts are refused with `unsupported_content` for now. |
+| `messages` | array, required | 1–500 messages, `role` one of `system`, `developer`, `user`, `assistant`; `content` a string or an array of parts: `{ "type": "text", "text": "…" }`, and in `user` messages images (below). At least one `user` message. At most 400,000 characters in total. Audio and file parts are refused with `unsupported_content`. |
 | `stream` | boolean | Server-sent events when `true` |
 | `max_tokens` / `max_completion_tokens` | integer 1–65,536 | Upper bound on the reply |
 | `temperature` | number 0–2 | |
@@ -183,6 +188,22 @@ aren't known until the reply has started.
 DAZUVO limits how many requests each of its own servers handles at once. When
 every deployment of the model is at its limit, the request is refused with
 `503 upstream_busy` and a `Retry-After` header; nothing was sent to a model.
+
+**Images.** Models whose `modalities.input` in `/v1/models` includes `"image"`
+can read images in `user` messages, as either part:
+
+- `{ "type": "image_url", "image_url": { "url": "data:image/png;base64,…" } }`:
+  a PNG, JPEG, WebP or GIF as a base64 `data:` URL;
+- `{ "type": "image_file", "image_file": { "file_id": "…" } }`: an image your
+  workspace already has, such as one made by `/v1/images/generations`.
+
+DAZUVO never fetches images from web addresses: an `http(s)` URL is refused
+with `remote_url_not_allowed`. Each image is checked by its bytes, whatever
+its declared type (`unsupported_image`). A request can carry at most 8 images
+(`too_many_images`) and its body at most 4 MB. Sending images to a model that
+can't read them is refused with `unsupported_content`; with `dazuvo-auto`,
+only models that read images are considered. Images sent to chat models aren't
+stored.
 
 **Business Brain context.** Send `"dazuvo": { "business_context": true }` to
 have the workspace's stored business details (business profile, products and
@@ -244,6 +265,94 @@ curl https://dazuvo.vercel.app/v1/chat/completions \
   -d '{"model":"dazuvo-auto","messages":[{"role":"user","content":"Summarise our refund policy in two lines."}]}'
 ```
 
+## `POST /v1/images/generations`
+
+Makes images from a prompt with an image model (`category: "image"` in
+`/v1/models`, with `images.generations: true`). `dazuvo-auto` chooses chat
+models only, so name the image model.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `model` | string, required | An image model's `id` |
+| `prompt` | string, required | 1–4,000 characters |
+| `n` | integer | 1–4, and at most the model's `images.max_images`. Default 1. |
+| `size` | string | `WIDTHxHEIGHT`, one of the model's `images.sizes` when it lists any. Default: the first listed size, or the server's own default. |
+| `response_format` | `"url"` or `"b64_json"` | Default `url` |
+| `user` | string ≤ 128 | Accepted; not stored yet. |
+
+```json
+{
+  "created": 1797607713,
+  "model": "<the image model>",
+  "data": [
+    {
+      "id": "3c0f…",
+      "mime_type": "image/png",
+      "width": 1024,
+      "height": 1024,
+      "url": "https://…",
+      "expires_at": "2026-12-18T19:00:00.000Z"
+    }
+  ],
+  "dazuvo": { "request_id": "8f0c…", "requested_model": "<the image model>", "served_by": "dazuvo", "deployment_fallback": false }
+}
+```
+
+- **Where images go.** Every image is kept privately for the key's workspace
+  and has an `id` (see Files). `url` is a signed link that works for an hour;
+  `GET /v1/files/{id}` gives a fresh one. With `"b64_json"`, each item has
+  `b64_json` (the image, base64-encoded) instead of `url` and `expires_at`.
+  Inline images are limited to about 4 MB in total. Above that, the request
+  fails with `413 response_too_large`, which names the kept images' IDs.
+- **What's checked.** A model server must return image data. DAZUVO doesn't
+  follow links a server sends back, so it never fetches addresses it was handed.
+  Every image is checked by its bytes (PNG, JPEG or WebP, at most 20 MB).
+  Anything else fails the request with `502 upstream_failed`, and nothing is
+  kept.
+- **Routing and limits.** Image models are routed like chat models: the same
+  deployments, strategies, failover, concurrency limits and request log. A
+  named model is never swapped for another.
+- **Idempotency.** `Idempotency-Key` works with `"url"`. A replay returns the
+  first response, whose links may have expired by then: fetch fresh ones by
+  ID. It isn't accepted with `"b64_json"`.
+
+## `POST /v1/images/edits`
+
+Changes an image as a prompt says, with an image model that has
+`images.edits: true`. Send `multipart/form-data`, at most 4 MB in all:
+
+| Field | Notes |
+| --- | --- |
+| `model`, `prompt`, `n`, `size`, `response_format`, `user` | As for generations |
+| `image` | The image to edit: a PNG, JPEG or WebP file. Or, instead: |
+| `image_file_id` | An image your workspace already has |
+| `mask` | Optional PNG, the same size as the image, transparent where the image should change |
+
+The response is the same as for generations.
+
+```bash
+curl https://dazuvo.vercel.app/v1/images/edits \
+  -H "Authorization: Bearer $DAZUVO_API_KEY" \
+  -F model=<image model> -F prompt="Make the background white" -F image=@product.png
+```
+
+## Files
+
+Images made by `/v1/images/*` are kept privately for the workspace whose key
+made them. They need a key with the `images` permission, and only keys of the
+same workspace can reach them. Any other ID answers `404 file_not_found`,
+whether or not it exists elsewhere. They aren't public: the storage bucket is
+private, and links are signed and expire.
+
+- `GET /v1/files/{file_id}`: `{ id, object: "file", kind: "image", purpose
+  ("generated" or "edited"), mime_type, size_bytes, width, height, model,
+  request_id, created, url, expires_at }`, with a fresh hour-long link.
+- `GET /v1/files/{file_id}/content`: the image itself.
+- `DELETE /v1/files/{file_id}`: removes it for good, and links already handed
+  out stop working. Answers `{ id, object: "file", deleted: true }`.
+
+Files are kept until you delete them. Automatic expiry isn't in place yet.
+
 ## Planned contracts (not yet available)
 
 These describe the intended shape so integrations can plan. They aren't
@@ -256,8 +365,6 @@ be private files served through short-lived signed URLs.
 
 | Endpoint | Request | Response |
 | --- | --- | --- |
-| `POST /v1/images/generations` | JSON: `model`, `prompt`, `size`, `n` (1–4) | `{ data: [{ url, expires_at }], dazuvo }`, or a job for slow models |
-| `POST /v1/images/edits` | multipart: `model`, `image` (PNG/JPEG/WebP ≤ 10 MB), optional `mask`, `prompt` | As above |
 | `POST /v1/audio/transcriptions` | multipart: `model`, `file` (≤ 25 MB, common audio types), optional `language`, `response_format` (`json`, `text`) | `{ text, duration_ms, dazuvo }` |
 | `POST /v1/audio/speech` | JSON: `model`, `input` (≤ 4,096 chars), `voice`, `format` (`mp3`, `wav`) | Audio bytes |
 | `POST /v1/videos/generations` | JSON: `model`, `prompt`, optional `image` file ID, `duration_s`, `resolution` | `202` with `{ id, object: "job", status: "queued" }` |

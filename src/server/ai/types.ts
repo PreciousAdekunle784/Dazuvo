@@ -1,7 +1,8 @@
 /** Shared AI types (no server-only import, so tests and adapters can use them). */
 export type AiRole = 'user' | 'assistant';
-export type AiMessage = { role: AiRole; content: string };
 export type AiAttachment = { name: string; mimeType: string; data: Uint8Array };
+/** A turn of the conversation. `attachments` (images, from API callers) are only sent to models that accept them. */
+export type AiMessage = { role: AiRole; content: string; attachments?: AiAttachment[] };
 
 export type AiStreamEvent =
   | { type: 'text'; text: string }
@@ -36,6 +37,27 @@ export interface SpeechToTextAdapter {
 /** Text to speech. Returns encoded audio (for example MP3) as a stream. */
 export interface TextToSpeechAdapter {
   speak(input: { text: string; voice: string; model: string; signal: AbortSignal }): Promise<{ audio: ReadableStream<Uint8Array>; mimeType: string }>;
+}
+
+/** An image a model produced, as bytes. Core checks the bytes before keeping it. */
+export type GeneratedImage = { data: Uint8Array };
+
+export type ImageRequest = {
+  /** The provider's own identifier for the model. */
+  model: string;
+  prompt: string;
+  /** How many images, 1–4. */
+  n: number;
+  /** "1024x1024"; omitted to use the server's default. */
+  size?: string;
+  signal: AbortSignal;
+};
+
+/** Image generation and editing. Images come back as bytes: an adapter never fetches a URL a server returns. */
+export interface ImageAdapter {
+  generate(input: ImageRequest): Promise<GeneratedImage[]>;
+  /** Changes `image` as the prompt says; with a mask, only where the mask is transparent. */
+  edit(input: ImageRequest & { image: AiAttachment; mask?: AiAttachment }): Promise<GeneratedImage[]>;
 }
 
 /**
@@ -135,10 +157,11 @@ export type AiConnection = {
   /** Development-only connections that are not AI and say so. */
   isTest: boolean;
   /** What this kind of connection can provide once configured (for administrators' choices). */
-  offers: ('chat' | 'stt' | 'tts')[];
+  offers: ('chat' | 'stt' | 'tts' | 'images')[];
   chat?: ChatAdapter;
   stt?: SpeechToTextAdapter;
   tts?: TextToSpeechAdapter;
+  images?: ImageAdapter;
   realtime?: RealtimeVoiceAdapter;
   /** Lists model identifiers the server offers, for the administrator's connection check. */
   listModels?: (signal: AbortSignal) => Promise<string[]>;

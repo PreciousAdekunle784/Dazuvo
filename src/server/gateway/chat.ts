@@ -6,14 +6,18 @@ import {
   capabilitiesOf,
   deploymentsOf,
   enabledModels,
+  imageCapabilitiesOf,
   loadRoutingContext,
   recordAiEvent,
   resolveModel,
+  type AiAttachment,
   type AiMessage,
   type Deployment,
   type ModelRow,
 } from '@/server/ai/provider';
 import { businessContextBlock, runText, systemPrompt } from '@/server/ai/text';
+import { fileBytes, StorageFailure, workspaceFile } from '@/server/ai/images';
+import { EXTENSION, parseDataUrl, sniffImage, type ImageType } from '@/server/ai/imageFormat';
 import { ApiError, errorBody, errors } from './errors';
 import { json, readJson, withIdempotency, type GatewayContext } from './handler';
 
@@ -23,6 +27,22 @@ export const AUTO_ID = 'dazuvo-auto';
 // ─────────────────────────── /v1/models ───────────────────────────
 
 export function publicModel(row: ModelRow, deployments: Deployment[]) {
+  if (row.modality === 'image') {
+    const img = imageCapabilitiesOf(row);
+    return {
+      id: row.slug,
+      object: 'model' as const,
+      created: Math.floor(new Date(row.created_at).getTime() / 1000),
+      owned_by: 'dazuvo',
+      name: row.display_name,
+      description: row.description,
+      category: 'image',
+      modalities: { input: img.edit ? ['text', 'image'] : ['text'], output: ['image'] },
+      context_window: null,
+      version: row.version || null,
+      images: { generations: img.generate, edits: img.edit, sizes: img.sizes, max_images: img.maxImages },
+    };
+  }
   const caps = capabilitiesOf(row, deployments);
   return {
     id: row.slug,
@@ -32,7 +52,7 @@ export function publicModel(row: ModelRow, deployments: Deployment[]) {
     name: row.display_name,
     description: row.description,
     category: row.category,
-    modalities: { input: caps.attachments ? ['text', 'image', 'file'] : ['text'], output: ['text'] },
+    modalities: { input: caps.attachments ? ['text', 'image'] : ['text'], output: ['text'] },
     context_window: row.context_window,
     version: row.version || null,
   };
@@ -47,7 +67,7 @@ export async function modelsFor(ctx: GatewayContext) {
     .map((r) => ({ row: r, deployments: deploymentsOf(r, routing) }))
     .filter((x) => x.deployments.length > 0);
   const auto =
-    rows.length > 0 && (settings?.auto_enabled ?? true)
+    rows.some((x) => x.row.modality === 'text') && (settings?.auto_enabled ?? true)
       ? [
           {
             id: AUTO_ID,
@@ -69,6 +89,8 @@ export async function modelsFor(ctx: GatewayContext) {
 
 const textPart = z.object({ type: z.literal('text'), text: z.string() });
 const content = z.union([z.string(), z.array(z.union([textPart, z.object({ type: z.string() }).loose()])).min(1)]);
+const imageUrlPart = z.object({ type: z.literal('image_url'), image_url: z.object({ url: z.string().max(6_000_000), detail: z.string().optional() }).loose() });
+const imageFilePart = z.object({ type: z.literal('image_file'), image_file: z.object({ file_id: z.string().max(64) }).loose() });
 
 const chatSchema = z
   .object({
@@ -94,20 +116,50 @@ const chatSchema = z
   .loose();
 
 const MAX_CHARS = 400_000;
+/** Images a request can carry, across all its messages. */
+export const MAX_IMAGES = 8;
+/** Chat request bodies can be larger than other JSON bodies, to carry images; hosting caps them a little above 4 MB. */
+const MAX_CHAT_BYTES = 4 * 1024 * 1024;
+const INPUT_IMAGES: ReadonlySet<ImageType> = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
-function asText(c: z.infer<typeof content> | null, i: number): string {
-  if (c === null) return '';
-  if (typeof c === 'string') return c;
-  return c
-    .map((p, j) => {
-      if (p.type === 'text' && typeof (p as { text?: unknown }).text === 'string') return (p as { text: string }).text;
-      throw errors.invalid(
-        `Content of type “${p.type}” isn’t supported on this endpoint yet. Send text parts only.`,
-        `messages[${i}].content[${j}]`,
-        'unsupported_content',
-      );
-    })
-    .join('\n');
+/** An image in a message: sent inline, or a file this workspace already has. */
+type ImageRef = { kind: 'inline'; image: AiAttachment } | { kind: 'file'; id: string; param: string };
+
+/**
+ * A message's text and images. Images come as base64 `data:` URLs or as DAZUVO
+ * file IDs. Web addresses are refused: DAZUVO doesn't fetch URLs it's sent.
+ */
+function parseContent(c: z.infer<typeof content> | null, i: number, role: string): { text: string; images: ImageRef[] } {
+  if (c === null) return { text: '', images: [] };
+  if (typeof c === 'string') return { text: c, images: [] };
+  const texts: string[] = [];
+  const images: ImageRef[] = [];
+  c.forEach((p, j) => {
+    const param = `messages[${i}].content[${j}]`;
+    if (p.type === 'text' && typeof (p as { text?: unknown }).text === 'string') return void texts.push((p as { text: string }).text);
+    if (p.type === 'image_url' || p.type === 'image_file') {
+      if (role !== 'user') throw errors.invalid('Images can only be sent in user messages.', param, 'unsupported_content');
+      if (p.type === 'image_file') {
+        const f = imageFilePart.safeParse(p);
+        if (!f.success) throw errors.invalid('Give image_file as { "file_id": "…" }.', param);
+        return void images.push({ kind: 'file', id: f.data.image_file.file_id, param });
+      }
+      const u = imageUrlPart.safeParse(p);
+      if (!u.success) throw errors.invalid('Give image_url as { "url": "data:image/png;base64,…" }.', param);
+      const url = u.data.image_url.url;
+      if (/^https?:/i.test(url)) {
+        throw errors.invalid('DAZUVO doesn’t fetch images from web addresses. Send the image as a base64 data: URL, or as a DAZUVO file ID.', param, 'remote_url_not_allowed');
+      }
+      const parsed = parseDataUrl(url);
+      const info = parsed && sniffImage(parsed.data);
+      if (!parsed || !info || !INPUT_IMAGES.has(info.mimeType)) {
+        throw errors.invalid('Images must be base64 data: URLs of PNG, JPEG, WebP or GIF files.', param, 'unsupported_image');
+      }
+      return void images.push({ kind: 'inline', image: { name: `image-${i + 1}-${j + 1}.${EXTENSION[info.mimeType]}`, mimeType: info.mimeType, data: parsed.data } });
+    }
+    throw errors.invalid(`Content of type “${p.type}” isn’t supported on this endpoint. Send text and image parts.`, param, 'unsupported_content');
+  });
+  return { text: texts.join('\n'), images };
 }
 
 function parseChat(body: unknown) {
@@ -118,20 +170,24 @@ function parseChat(body: unknown) {
   }
   const v = parsed.data;
   const system: string[] = [];
-  const messages: AiMessage[] = [];
+  const messages: (AiMessage & { refs: ImageRef[] })[] = [];
   let chars = 0;
+  let imageCount = 0;
   v.messages.forEach((m, i) => {
-    const text = asText(m.content as z.infer<typeof content> | null, i);
+    const { text, images } = parseContent(m.content as z.infer<typeof content> | null, i, m.role);
     chars += text.length;
+    imageCount += images.length;
     if (m.role === 'system' || m.role === 'developer') system.push(text);
-    else messages.push({ role: m.role, content: text });
+    else messages.push({ role: m.role, content: text, refs: images });
   });
+  if (imageCount > MAX_IMAGES) throw errors.invalid(`Send at most ${MAX_IMAGES} images per request.`, 'messages', 'too_many_images');
   if (chars > MAX_CHARS) throw errors.invalid(`Messages can total at most ${MAX_CHARS.toLocaleString('en-US')} characters.`, 'messages', 'context_too_large');
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
   if (!lastUser) throw errors.invalid('Include at least one user message.', 'messages');
   return {
     v,
     businessContext: v.dazuvo?.business_context === true,
+    imageCount,
     system: system.join('\n\n'),
     messages,
     prompt: lastUser.content,
@@ -144,14 +200,40 @@ function parseChat(body: unknown) {
   };
 }
 
-function providerFailure(e: AiProviderError): ApiError {
+/** Turns image references into images: inline ones as sent, file IDs only from the key's own workspace. */
+async function withImages(ctx: GatewayContext, messages: (AiMessage & { refs: ImageRef[] })[]): Promise<AiMessage[]> {
+  return Promise.all(
+    messages.map(async ({ refs, ...m }) => {
+      if (!refs.length) return m;
+      const attachments: AiAttachment[] = [];
+      for (const r of refs) {
+        if (r.kind === 'inline') {
+          attachments.push(r.image);
+          continue;
+        }
+        const file = await workspaceFile(ctx.caller.admin, ctx.caller.workspaceId, r.id);
+        if (!file) throw errors.notFound(`There is no file with that ID in this key’s workspace (${r.param}).`, 'file_not_found');
+        try {
+          attachments.push({ name: `${file.id}.${EXTENSION[file.mime_type as ImageType]}`, mimeType: file.mime_type, data: await fileBytes(ctx.caller.admin, file) });
+        } catch (e) {
+          if (!(e instanceof StorageFailure)) throw e;
+          console.error(`[api] ${ctx.requestId} image file unavailable:`, e.message);
+          throw new ApiError(503, 'service_unavailable', 'storage_unavailable', 'A referenced file couldn’t be read. Retry shortly.', { retryAfter: 10 });
+        }
+      }
+      return { ...m, attachments };
+    }),
+  );
+}
+
+export function providerFailure(e: AiProviderError): ApiError {
   if (e.code === 'rate_limited') return new ApiError(503, 'upstream_error', 'upstream_busy', 'The model is busy. Retry shortly.', { retryAfter: 5 });
   if (e.code === 'unavailable') return new ApiError(503, 'model_unavailable', 'upstream_unavailable', 'The model couldn’t be reached. Retry shortly.', { retryAfter: 5 });
   return new ApiError(502, 'upstream_error', `upstream_${e.code}`, 'The model couldn’t complete this request.');
 }
 
 export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
-  const { raw, body } = await readJson(ctx.req);
+  const { raw, body } = await readJson(ctx.req, MAX_CHAT_BYTES);
   const chat = parseChat(body);
   const { caller, requestId } = ctx;
   const started = Date.now();
@@ -171,18 +253,29 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
   let selection: string;
   if (chat.v.model === AUTO_ID) selection = AUTO;
   else {
-    const { data: row } = await caller.admin.from('ai_models').select('id, enabled').eq('slug', chat.v.model).maybeSingle();
+    const { data: row } = await caller.admin.from('ai_models').select('id, enabled, modality, display_name').eq('slug', chat.v.model).maybeSingle();
     if (!row || !row.enabled || (caller.models && !caller.models.has(row.id))) {
       await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 404, errorCode: 'model_not_found', error: 'Unknown or unavailable model' });
       throw errors.notFound(`There is no model “${chat.v.model}” available to this key. GET /v1/models lists the ones you can use.`, 'model_not_found');
     }
+    if (row.modality !== 'text') {
+      await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 400, errorCode: 'unsupported_model', error: 'Not a text model' });
+      throw errors.invalid(`${row.display_name} makes images. Use POST /v1/images/generations with it, or name a chat model.`, 'model', 'unsupported_model');
+    }
     selection = row.id;
   }
-  const resolved = await resolveModel(caller.admin, { selection, prompt: chat.prompt, needs: { attachments: false, webSearch: false }, allowed: caller.models });
+  const resolved = await resolveModel(caller.admin, { selection, prompt: chat.prompt, needs: { attachments: chat.imageCount > 0, webSearch: false }, allowed: caller.models });
   if (!resolved.ok) {
+    // A model that can't read images is the request's problem, not an outage.
+    if (resolved.code === 'needs_capability') {
+      const message = selection === AUTO ? 'None of the models available to this key can read images.' : resolved.message.replace('attached files', 'images').replace('remove the files', 'remove the images');
+      await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 400, errorCode: 'unsupported_content', error: message });
+      throw errors.invalid(message, 'messages', 'unsupported_content');
+    }
     await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 503, errorCode: resolved.code, error: resolved.message });
     throw new ApiError(503, 'model_unavailable', resolved.code, resolved.message, { retryAfter: 30 });
   }
+  const messages = await withImages(ctx, chat.messages);
   const { model, routing } = resolved;
 
   // The workspace is the key's own, verified at authentication.
@@ -205,7 +298,7 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
   };
   // Core text generation: the same routing, failover and request log as the dashboard.
   const run = (signal: AbortSignal) =>
-    runText(resolved, { system: systemPrompt(chat.system, brain), messages: chat.messages, options: chat.options, signal }, { ...base, businessContext: brain !== null });
+    runText(resolved, { system: systemPrompt(chat.system, brain), messages, options: chat.options, signal }, { ...base, businessContext: brain !== null });
   const served = (outcome: ReturnType<typeof run>['outcome']) => ({
     served_by: outcome.deployment.kind === 'external' ? 'external_provider' : 'dazuvo',
     deployment_fallback: outcome.fallback,

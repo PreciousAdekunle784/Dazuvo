@@ -248,7 +248,7 @@ server extended per modality) and committed before the next.
 | 5 | Core routing | Strategies (self-hosted-first, provider-first, self-hosted-only), capability, availability, latency, cost and capacity scoring, recorded fallbacks, workspace and key permissions. | Done for strategy, availability, health, latency, priority and failover. Capacity (load and concurrency) added in stage 6; cost scoring waits for stage 11 prices |
 | 6 | Self-hosted adapter | `inference_servers`, vLLM health and metrics polling, capacity reporting, timeouts, concurrency limits; deployment runbook for rented GPUs. | Done in code and tested against a stand-in server; no GPU server deployed yet |
 | 7 | Text integration | Dashboard and API both on Core routing; Business Brain context available to API callers who opt in. | Done (the API still takes text only; attachments and web research stay dashboard-only) |
-| 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. | Not started |
+| 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. | Done, synchronous only (long-running image jobs wait for stage 10's job queue); tested against the stand-in server, no image model deployed yet |
 | 9 | Audio | `/v1/audio/transcriptions` and `/v1/audio/speech` on the gateway; audio types in storage. | Not started |
 | 10 | Video | `ai_jobs`, worker and sweeper, `/v1/videos/generations`, `GET /v1/jobs/{id}`; provider-job polling. | Not started |
 | 11 | Usage accounting | `ai_usage` alongside `ai_requests` (which replaced `ai_events` in stage 2); configurable prices; self-hosted cost from entered GPU hourly rates; quota enforcement hooks. | Not started |
@@ -335,6 +335,78 @@ server extended per modality) and committed before the next.
 - Routing doesn't weigh cost or GPU capacity yet.
 - Workspace-level provider restrictions are not built. The key's model
   allow-list still applies.
+
+### What stage 8 delivered
+
+- Contracts (`src/server/ai/types.ts`):
+  - `ImageAdapter`, with `generate` and `edit`. Images travel as bytes, and an
+    adapter never fetches a URL a server returns.
+  - Messages can carry images (`AiMessage.attachments`) for models that read
+    them.
+- OpenAI-style adapter (`adapters/compatible.ts`): `POST /images/generations`
+  and `/images/edits`, asking for base64 data. A server that sends links is
+  treated as failing. vLLM providers don't offer image generation.
+- Core (`src/server/ai/images.ts`):
+  - image models are `ai_models` rows with `modality = 'image'`, routed with
+    the same strategies, failover, concurrency slots and request log as text
+    (`runOnDeployments` in `routing.ts`);
+  - every returned image is checked by its bytes (PNG, JPEG or WebP, at most
+    20 MB) before it's kept (`imageFormat.ts`);
+  - kept images go to the private `ai-media` bucket, each with an `ai_files`
+    row.
+- Migration `20261225000100_images.sql`:
+  - `ai_files`. Owners and admins of the workspace can read it; only the server
+    writes it;
+  - the `ai-media` bucket, which is private and has no storage policies for
+    signed-in people, so only the server reads and writes it;
+  - `ai_requests` accepts `image_generation` and `image_edit` requests, and
+    records `image_count`.
+- API:
+  - `POST /v1/images/generations` and `/v1/images/edits` (multipart, or an
+    existing file's ID);
+  - `GET` and `DELETE /v1/files/{id}`, and `GET /v1/files/{id}/content`, for
+    the key's own workspace only;
+  - results are returned as hour-long signed links, or inline as base64;
+  - image understanding in `/v1/chat/completions`: base64 `data:` URLs or file
+    IDs, for models that read images. Web addresses are refused, so nothing
+    can point DAZUVO at internal URLs;
+  - `/v1/models` lists image models with their sizes, image limit and whether
+    they edit.
+  - New key permission: "Images" in Settings → API keys.
+- Admin → AI models:
+  - "What it makes" (text or images);
+  - for image models: sizes, most images per request, and whether the model
+    makes or edits images;
+  - image models never appear among chat models, in Auto's routes or the
+    default model;
+  - usage counts images.
+- Fix found while testing: after a refused save, the model form showed "Text"
+  in the type menu while still showing the image fields, so saving again would
+  have registered an image model as a text model. The form now keeps the two in
+  step.
+- Tests:
+  - `supabase/tests/database/10_images.test.sql`;
+  - `tests/e2e/images.spec.ts`: generation, edits, masks, files and isolation
+    between workspaces, refusal of links and non-images from servers, image
+    understanding, failover, and the admin form;
+  - `tests/unit/imageFormat.test.ts`.
+  The mock server makes single-colour PNGs, which are not generated images.
+
+**Not done yet, honestly:**
+- No image model is deployed. Diffusion models don't run on vLLM. Serving one
+  needs an OpenAI-style image server on a rented GPU, which isn't chosen yet.
+  Everything is tested against the stand-in server only.
+- Requests are synchronous, within the 300-second function limit. Slow models
+  will need the job queue (stage 10).
+- Hosting limits request and inline response bodies to about 4 MB, so uploads
+  and `b64_json` results are capped there. Links have no such cap.
+- Kept images have no automatic expiry. Retention jobs come in stage 13. They
+  stay until a key deletes them, or their workspace is deleted, which removes
+  the records; the stored objects then need a cleanup job, also stage 13.
+- No per-image prices: image requests have no cost estimate until stage 11.
+- The dashboard has no image generation screen. Image models are API-only for
+  now. The dashboard already reads attached images with models that accept
+  attachments.
 
 ### What stage 7 delivered
 

@@ -23,7 +23,45 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "ai_models": {
+            "ai_files": {
+                  Row: {
+                    "api_key_id": string | null,"bucket": string,"created_at": string,"height": number | null,"id": string,"kind": string,"mime_type": string,"model_id": string | null,"model_slug": string,"purpose": string,"request_id": string,"size_bytes": number,"storage_path": string,"user_id": string | null,"width": number | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "api_key_id"?: string | null,"bucket"?: string,"created_at"?: string,"height"?: number | null,"id"?: string,"kind"?: string,"mime_type": string,"model_id"?: string | null,"model_slug": string,"purpose": string,"request_id": string,"size_bytes": number,"storage_path": string,"user_id"?: string | null,"width"?: number | null,"workspace_id": string
+                  }
+                  Update: {
+                    "api_key_id"?: string | null,"bucket"?: string,"created_at"?: string,"height"?: number | null,"id"?: string,"kind"?: string,"mime_type"?: string,"model_id"?: string | null,"model_slug"?: string,"purpose"?: string,"request_id"?: string,"size_bytes"?: number,"storage_path"?: string,"user_id"?: string | null,"width"?: number | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_files_api_key_id_fkey"
+      columns: ["api_key_id"]
+isOneToOne: false
+      referencedRelation: "api_keys"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_files_model_id_fkey"
+      columns: ["model_id"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_files_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_files_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ai_models": {
                   Row: {
                     "capabilities": NonNullable<Json>,"category": string,"commercial_use": string,"context_window": number | null,"created_at": string,"description": string,"display_name": string,"enabled": boolean,"id": string,"input_cost_per_mtok": number | null,"intended_use": string,"licence_name": string,"licence_url": string | null,"modality": string,"model_id": string,"output_cost_per_mtok": number | null,"provider": string,"routing_strategy": string | null,"slug": string,"sort": number,"updated_at": string,"version": string
                   }
@@ -59,14 +97,14 @@ isOneToOne: false
                   ]
                 },"ai_requests": {
                   Row: {
-                    "api_key_id": string | null,"attempts": number,"audio_ms": number | null,"business_context": boolean,"characters": number | null,"conversation_id": string | null,"cost_estimate": number | null,"created_at": string,"deployment_fallback": boolean,"endpoint": string | null,"error": string | null,"error_code": string | null,"http_status": number | null,"id": number,"input_tokens": number | null,"kind": string,"latency_ms": number | null,"model": string,"model_ref": string | null,"output_tokens": number | null,"provider": string,"provider_kind": string | null,"request_id": string,"requested_model": string | null,"route_id": string | null,"selection": string | null,"source": string,"status": string,"user_id": string | null,"workspace_id": string | null
+                    "api_key_id": string | null,"attempts": number,"audio_ms": number | null,"business_context": boolean,"characters": number | null,"conversation_id": string | null,"cost_estimate": number | null,"created_at": string,"deployment_fallback": boolean,"endpoint": string | null,"error": string | null,"error_code": string | null,"http_status": number | null,"id": number,"image_count": number | null,"input_tokens": number | null,"kind": string,"latency_ms": number | null,"model": string,"model_ref": string | null,"output_tokens": number | null,"provider": string,"provider_kind": string | null,"request_id": string,"requested_model": string | null,"route_id": string | null,"selection": string | null,"source": string,"status": string,"user_id": string | null,"workspace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"business_context"?: boolean,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"input_tokens"?: number | null,"kind": string,"latency_ms"?: number | null,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider": string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status": string,"user_id"?: string | null,"workspace_id"?: string | null
+                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"business_context"?: boolean,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"image_count"?: number | null,"input_tokens"?: number | null,"kind": string,"latency_ms"?: number | null,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider": string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status": string,"user_id"?: string | null,"workspace_id"?: string | null
                   }
                   Update: {
-                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"business_context"?: boolean,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"input_tokens"?: number | null,"kind"?: string,"latency_ms"?: number | null,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider"?: string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status"?: string,"user_id"?: string | null,"workspace_id"?: string | null
+                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"business_context"?: boolean,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"image_count"?: number | null,"input_tokens"?: number | null,"kind"?: string,"latency_ms"?: number | null,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider"?: string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status"?: string,"user_id"?: string | null,"workspace_id"?: string | null
                   }
                   Relationships: [
                     {

@@ -185,11 +185,13 @@ test('the API refuses bad keys, missing permissions, unknown models and bad requ
   // Malformed requests say what's wrong.
   const bad = await expectError(await chat(request, key, { model: 'mock-fast', messages: [] }), 400, 'invalid_request');
   expect(bad.param).toBe('messages');
-  await expectError(await chat(request, key, { model: 'mock-fast', messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'http://169.254.169.254/' } }] }] }), 400, 'unsupported_content');
+  // DAZUVO never fetches a URL it's sent (images.spec.ts covers images in depth).
+  await expectError(await chat(request, key, { model: 'mock-fast', messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'http://169.254.169.254/' } }] }] }), 400, 'remote_url_not_allowed');
+  await expectError(await chat(request, key, { model: 'mock-fast', messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: { data: 'AAAA', format: 'wav' } }] }] }), 400, 'unsupported_content');
   await expectError(await chat(request, key, { model: 'mock-fast', messages: [{ role: 'system', content: 'x' }] }), 400, 'invalid_request');
   await expectError(await request.post('/v1/chat/completions', { headers: { ...auth(key), 'Content-Type': 'application/json' }, data: Buffer.from('{not json') }), 400, 'invalid_json');
   await expectError(await request.post('/v1/chat/completions', { headers: { ...auth(key), 'Content-Type': 'text/plain' }, data: 'hi' }), 400, 'unsupported_content_type');
-  await expectError(await request.get('/v1/images/generations', { headers: auth(key) }), 404, 'not_found');
+  await expectError(await request.post('/v1/audio/speech', { headers: auth(key) }), 404, 'not_found');
   await expectError(await request.get('/v1', { headers: auth(key) }), 404, 'not_found');
   const wrongMethod = await expectError(await request.delete('/v1/models', { headers: auth(key) }), 405, 'method_not_allowed');
   expect(wrongMethod.message).toContain('GET');

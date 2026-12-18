@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { requireAdmin } from '@/server/auth/session';
-import { deploymentsOf, loadConnections, loadRoutingContext } from '@/server/ai/provider';
+import { deploymentsOf, imageCapabilitiesOf, loadConnections, loadRoutingContext } from '@/server/ai/provider';
 import { connectionInfo } from '@/features/admin/aiInfo';
 import { AiNav } from '@/features/admin/AiNav';
 import { PageHead } from '@/ui/Feedback';
@@ -12,7 +12,7 @@ import { relativeTime } from '@/lib/format';
 export const metadata: Metadata = { title: 'AI models' };
 
 const CATEGORY_LABEL: Record<string, string> = { fast: 'Fast', reasoning: 'Reasoning', creative: 'Creative' };
-const KIND_LABEL: Record<string, string> = { chat: 'Replies', transcription: 'Transcriptions', speech: 'Spoken replies' };
+const KIND_LABEL: Record<string, string> = { chat: 'Replies', transcription: 'Transcriptions', speech: 'Spoken replies', image_generation: 'Images made', image_edit: 'Image edits' };
 const DAYS = 7;
 
 const num = (n: number) => n.toLocaleString('en-US');
@@ -28,7 +28,7 @@ export default async function AdminAi() {
     supabase.from('ai_settings').select('*, editor:profiles!ai_settings_updated_by_fkey(full_name, email)').eq('id', true).single(),
     supabase
       .from('ai_requests')
-      .select('kind, provider, model, status, input_tokens, output_tokens, audio_ms, characters, cost_estimate, latency_ms, error, created_at')
+      .select('kind, provider, model, status, input_tokens, output_tokens, audio_ms, characters, image_count, cost_estimate, latency_ms, error, created_at')
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .limit(5000),
@@ -43,6 +43,7 @@ export default async function AdminAi() {
   for (const r of routing.routes) extraRoutes.set(r.model_id, (extraRoutes.get(r.model_id) ?? 0) + 1);
   const models: ModelInfo[] = (rows ?? []).map((r) => {
     const caps = (r.capabilities ?? {}) as Record<string, unknown>;
+    const img = imageCapabilitiesOf(r);
     return {
       id: r.id,
       provider: r.provider,
@@ -51,9 +52,14 @@ export default async function AdminAi() {
       display_name: r.display_name,
       description: r.description,
       intended_use: r.intended_use,
+      modality: r.modality,
       category: r.category,
       attachments: caps.attachments === true,
       webSearch: caps.webSearch === true,
+      generate: img.generate,
+      edit: img.edit,
+      sizes: img.sizes,
+      maxImages: img.maxImages,
       context_window: r.context_window,
       input_cost_per_mtok: r.input_cost_per_mtok === null ? null : Number(r.input_cost_per_mtok),
       output_cost_per_mtok: r.output_cost_per_mtok === null ? null : Number(r.output_cost_per_mtok),
@@ -69,17 +75,18 @@ export default async function AdminAi() {
   const live = models.filter((m) => m.enabled && (servable.get(m.id)?.length ?? 0) > 0);
 
   // Usage over the last week, grouped by service and model.
-  type Row = { key: string; kind: string; model: string; refused: boolean; requests: number; errors: number; input: number; output: number; audioMs: number; chars: number; cost: number; latency: number[] };
+  type Row = { key: string; kind: string; model: string; refused: boolean; requests: number; errors: number; input: number; output: number; audioMs: number; chars: number; images: number; cost: number; latency: number[] };
   const usage = new Map<string, Row>();
   for (const e of events ?? []) {
     const key = `${e.kind}:${e.provider}:${e.model}`;
-    const u = usage.get(key) ?? { key, kind: e.kind, model: e.model, refused: e.provider === 'none', requests: 0, errors: 0, input: 0, output: 0, audioMs: 0, chars: 0, cost: 0, latency: [] };
+    const u = usage.get(key) ?? { key, kind: e.kind, model: e.model, refused: e.provider === 'none', requests: 0, errors: 0, input: 0, output: 0, audioMs: 0, chars: 0, images: 0, cost: 0, latency: [] };
     u.requests++;
     if (e.status === 'error') u.errors++;
     u.input += e.input_tokens ?? 0;
     u.output += e.output_tokens ?? 0;
     u.audioMs += e.audio_ms ?? 0;
     u.chars += e.characters ?? 0;
+    u.images += e.image_count ?? 0;
     u.cost += Number(e.cost_estimate ?? 0);
     if (e.latency_ms) u.latency.push(e.latency_ms);
     usage.set(key, u);
@@ -134,7 +141,7 @@ export default async function AdminAi() {
                           <span className="cell-strong">{m.display_name}</span>
                           <div className="small faint mono">{m.model_id}</div>
                         </td>
-                        <td className="muted">{CATEGORY_LABEL[m.category] ?? m.category}</td>
+                        <td className="muted">{m.modality === 'image' ? 'Image' : (CATEGORY_LABEL[m.category] ?? m.category)}</td>
                         <td className="small">
                           {label.get(m.provider) ?? m.provider}
                           {extra > 0 && <div className="faint">+{extra} more deployment{extra === 1 ? '' : 's'}</div>}
@@ -199,7 +206,7 @@ export default async function AdminAi() {
                 </span>
               )}
             </div>
-            {settings && <RoutingForm routing={settings} models={models} />}
+            {settings && <RoutingForm routing={settings} models={models.filter((m) => m.modality === 'text')} />}
           </section>
           <section className="section" aria-labelledby="voice">
             <div className="section__head">
@@ -259,7 +266,9 @@ export default async function AdminAi() {
                             ? `${num(u.input)} in · ${num(u.output)} out tokens`
                             : u.kind === 'transcription'
                               ? `${Math.round(u.audioMs / 1000)} s of audio`
-                              : `${num(u.chars)} characters`}
+                              : u.kind.startsWith('image_')
+                                ? `${num(u.images)} image${u.images === 1 ? '' : 's'}`
+                                : `${num(u.chars)} characters`}
                         </td>
                         <td className="mono small">{m === null ? '—' : `${(m / 1000).toFixed(1)} s`}</td>
                         <td className="mono small">{u.cost > 0 ? money(u.cost) : '—'}</td>

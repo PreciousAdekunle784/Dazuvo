@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { requireAdmin } from '@/server/auth/session';
 import { checkProvider, invalidateConnections, loadConnections, STRATEGIES, type HealthCheck } from '@/server/ai/provider';
 import { normaliseProviderUrl, providerUrlProblem } from '@/server/ai/providerUrl';
+import { parseSize } from '@/server/ai/imageFormat';
 import { fieldErrors, type ActionState } from '@/lib/validation';
 
 /*
@@ -52,9 +53,19 @@ const modelSchema = z.object({
     .refine((v) => v === '' || (/^[a-z0-9][a-z0-9.-]{1,62}$/.test(v) && v !== 'dazuvo-auto'), 'Use lowercase letters, numbers, dots and dashes (2–63 characters).'),
   description: z.string().trim().max(300, 'Use 300 characters or fewer.'),
   intended_use: z.string().trim().max(200, 'Use 200 characters or fewer.'),
+  modality: z.enum(['text', 'image'], 'Choose what the model makes.'),
   category: z.enum(['fast', 'reasoning', 'creative'], 'Choose a category.'),
   attachments: z.boolean(),
   webSearch: z.boolean(),
+  generate: z.boolean(),
+  edit: z.boolean(),
+  sizes: z
+    .string()
+    .max(200)
+    .transform((v) => [...new Set(v.toLowerCase().split(/[\s,]+/).filter(Boolean))])
+    .refine((list) => list.length <= 8, 'List up to 8 sizes.')
+    .refine((list) => list.every((x) => parseSize(x) !== null), 'Write sizes as WIDTHxHEIGHT, such as 1024x1024 (64–4096 pixels a side).'),
+  max_images: z.coerce.number().int('Use a whole number.').min(1, 'Use 1 to 4.').max(4, 'Use 1 to 4.'),
   context_window: optionalNumber(10_000_000).refine((v) => v === null || Number.isInteger(v), 'Use a whole number.'),
   input_cost_per_mtok: optionalNumber(100_000),
   output_cost_per_mtok: optionalNumber(100_000),
@@ -85,9 +96,14 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
     slug: fd.get('slug') ?? '',
     description: fd.get('description') ?? '',
     intended_use: fd.get('intended_use') ?? '',
-    category: fd.get('category') ?? '',
+    modality: fd.get('modality') || 'text',
+    category: fd.get('category') || 'creative',
     attachments: fd.get('attachments') === 'on',
     webSearch: fd.get('webSearch') === 'on',
+    generate: fd.get('generate') === 'on',
+    edit: fd.get('edit') === 'on',
+    sizes: fd.get('sizes') ?? '',
+    max_images: fd.get('max_images') || 1,
     context_window: fd.get('context_window') ?? '',
     input_cost_per_mtok: fd.get('input_cost_per_mtok') ?? '',
     output_cost_per_mtok: fd.get('output_cost_per_mtok') ?? '',
@@ -100,14 +116,25 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
     routing_strategy: fd.get('routing_strategy') ?? '',
   });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
-  const { id, attachments, webSearch, slug, ...v } = parsed.data;
+  const { id, attachments, webSearch, generate, edit, sizes, max_images, slug, ...v } = parsed.data;
   const registry = await loadConnections({ fresh: true });
   const connection = registry.get(v.provider);
   if (!connection) return { errors: { provider: 'Choose a provider.' } };
+  const image = v.modality === 'image';
+  if (image && !connection.offers.includes('images')) return { errors: { provider: 'This provider can’t serve image models. vLLM serves language models only.' } };
+  if (!image && !connection.offers.includes('chat')) return { errors: { provider: 'This provider can’t serve chat models.' } };
+  if (image && !generate && !edit) return { errors: { generate: 'Tick what the model can do: make images, edit them, or both.' } };
   // Web research is only claimed for connections that can actually do it.
   // The public API ID: given, or derived from the display name.
   const derived = v.display_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
-  const row = { ...v, slug: slug || (derived.length >= 2 ? derived : `model-${Date.now().toString(36)}`), capabilities: { attachments, webSearch: webSearch && !!connection?.supportsWebSearch } };
+  const capabilities = image ? { generate, edit, sizes, maxImages: max_images } : { attachments, webSearch: webSearch && !!connection?.supportsWebSearch };
+  // Image models have no chat category, context window or token prices: Auto never routes chat to them.
+  const row = {
+    ...v,
+    ...(image && { category: 'creative' as const, context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null }),
+    slug: slug || (derived.length >= 2 ? derived : `model-${Date.now().toString(36)}`),
+    capabilities,
+  };
   const { error } = id ? await supabase.from('ai_models').update(row).eq('id', id) : await supabase.from('ai_models').insert(row);
   if (error) {
     if (error.code === '23505') {
@@ -180,6 +207,14 @@ export async function saveRoutingAction(_: ActionState, fd: FormData): Promise<A
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   if (!parsed.data.auto_enabled && !parsed.data.default_model) {
     return { errors: { default_model: 'With DAZUVO Auto off, choose the model new conversations start with.' } };
+  }
+  // Conversations and Auto use chat models only.
+  const chosen = (['default_model', 'route_fast', 'route_reasoning', 'route_creative'] as const).filter((k) => parsed.data[k]);
+  if (chosen.length) {
+    const { data: picked } = await supabase.from('ai_models').select('id, modality').in('id', chosen.map((k) => parsed.data[k]!));
+    const notText = new Set((picked ?? []).filter((m) => m.modality !== 'text').map((m) => m.id));
+    const wrong = chosen.filter((k) => notText.has(parsed.data[k]!));
+    if (wrong.length) return { errors: Object.fromEntries(wrong.map((k) => [k, 'Choose a chat model. Image models can’t answer conversations.'])) };
   }
   const { error } = await supabase.from('ai_settings').update({ ...parsed.data, updated_by: profile.id }).eq('id', true);
   if (error) return { message: 'Routing couldn’t be saved. Try again.' };

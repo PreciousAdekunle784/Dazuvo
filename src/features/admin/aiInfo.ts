@@ -18,6 +18,7 @@ export function connectionInfo(c: AiConnection): ConnectionInfo {
     chat: c.offers.includes('chat'),
     stt: c.offers.includes('stt'),
     tts: c.offers.includes('tts'),
+    images: c.offers.includes('images'),
     canList: !!c.listModels,
   };
 }
