@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Overview' };
 
 type Step = { title: string; detail: string; href: string; cta: string };
 
-export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ welcome?: string; joined?: string; created?: string }> }) {
   const sp = await searchParams;
   const { supabase, profile, workspace, role } = await requireWorkspace();
   const ws = workspace.id;
@@ -61,11 +61,23 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </p>
       </header>
 
-      {sp.welcome && (
+      {(sp.welcome || sp.joined || sp.created) && (
         <div style={{ marginBottom: 32 }}>
-          <Notice tone="success" title="Setup complete.">
-            Your Business Brain now holds what you shared. You can refine any of it from the Business Brain page.
-          </Notice>
+          {sp.welcome && (
+            <Notice tone="success" title="Setup complete.">
+              Your Business Brain now holds what you shared. You can refine any of it from the Business Brain page.
+            </Notice>
+          )}
+          {sp.joined && (
+            <Notice tone="success" title={`You’ve joined ${workspace.name}.`}>
+              You share its Business Brain, projects and files with the rest of the team.
+            </Notice>
+          )}
+          {sp.created && (
+            <Notice tone="success" title={`${workspace.name} is ready.`}>
+              It starts with an empty Business Brain. Fill it in to give future work its context.
+            </Notice>
+          )}
         </div>
       )}
 

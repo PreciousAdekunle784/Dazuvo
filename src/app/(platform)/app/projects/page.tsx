@@ -38,7 +38,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       </PageHead>
       <div className="stack-lg">
         {sp.deleted && <Notice>Project deleted.</Notice>}
-        <NewProjectPanel open={sp.new === '1'} defaultName={sp.name} />
+        <NewProjectPanel open={sp.new === '1'} defaultName={sp.name} defaultModule={sp.module} />
         <nav className="tabs" aria-label="Project filters">
           {FILTERS.map((f) => (
             <a key={f.key} href={`/app/projects?view=${f.key}`} aria-current={f.key === filter.key ? 'page' : undefined}>

@@ -1,0 +1,106 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { requireActiveUser, canManageWorkspace } from '@/server/auth/session';
+import { currentWorkspace } from '@/server/workspace';
+import { consume } from '@/server/security/rateLimit';
+import { siteUrl } from '@/lib/site';
+import { emailOnlySchema, fieldErrors, password, text, workspaceNameSchema, type ActionState } from '@/lib/validation';
+
+const profileSchema = z.object({
+  fullName: z.string().trim().min(1, 'Enter your name.').max(120, 'Use 120 characters or fewer.'),
+  role: text(120),
+});
+
+export async function saveProfileAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireActiveUser('/app/settings');
+  const parsed = profileSchema.safeParse({ fullName: fd.get('fullName') ?? '', role: fd.get('role') ?? '' });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { error } = await supabase
+    .from('profiles')
+    .update({ full_name: parsed.data.fullName, professional_role: parsed.data.role ?? null })
+    .eq('id', profile.id);
+  if (error) return { message: 'Your profile couldn’t be saved. Try again.' };
+  revalidatePath('/app', 'layout');
+  return { ok: true, message: 'Profile saved.' };
+}
+
+const passwordSchema = z
+  .object({ current: z.string().min(1, 'Enter your current password.').max(128), password, confirmPassword: z.string() })
+  .refine((v) => v.password === v.confirmPassword, { path: ['confirmPassword'], message: 'The passwords don’t match.' })
+  .refine((v) => v.password !== v.current, { path: ['password'], message: 'Choose a password you haven’t used here.' });
+
+export async function changePasswordAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireActiveUser('/app/settings');
+  const parsed = passwordSchema.safeParse({ current: fd.get('current') ?? '', password: fd.get('password') ?? '', confirmPassword: fd.get('confirmPassword') ?? '' });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  if (!(await consume('login', 'pw-change', profile.id))) return { message: 'Too many attempts. Wait a few minutes and try again.' };
+
+  // Re-authenticate before changing the password, so an unattended session can't lock the owner out.
+  const check = await supabase.auth.signInWithPassword({ email: profile.email, password: parsed.data.current });
+  if (check.error) return { errors: { current: 'That password isn’t right.' } };
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) {
+    if (error.code === 'weak_password') return { errors: { password: 'Choose a stronger password.' } };
+    if (error.code === 'same_password') return { errors: { password: 'Choose a password you haven’t used here.' } };
+    return { message: 'Your password couldn’t be changed. Try again.' };
+  }
+  await supabase.auth.signOut({ scope: 'others' });
+  return { ok: true, message: 'Password changed. Other devices have been signed out.' };
+}
+
+export async function changeEmailAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireActiveUser('/app/settings');
+  const parsed = emailOnlySchema.safeParse({ email: fd.get('email') ?? '' });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error), values: { email: String(fd.get('email') ?? '') } };
+  if (parsed.data.email === profile.email) return { errors: { email: 'That’s already your email address.' } };
+  if (!(await consume('resend', 'email-change', profile.id))) return { message: 'Too many requests. Wait a few minutes and try again.' };
+
+  const { error } = await supabase.auth.updateUser(
+    { email: parsed.data.email },
+    { emailRedirectTo: `${siteUrl()}/auth/callback?next=${encodeURIComponent('/app/settings?email=updated')}` },
+  );
+  if (error) {
+    if (error.code === 'email_exists') return { errors: { email: 'That address can’t be used. Try another.' } };
+    if (error.code === 'over_email_send_rate_limit') return { message: 'Too many emails sent. Wait a few minutes and try again.' };
+    return { message: 'The change couldn’t be started. Try again.' };
+  }
+  return {
+    ok: true,
+    message: `We’ve sent confirmation links to ${profile.email} and ${parsed.data.email}. Your address changes once both are opened.`,
+  };
+}
+
+export async function signOutEverywhereAction() {
+  const { supabase } = await requireActiveUser('/app/settings');
+  await supabase.auth.signOut({ scope: 'global' });
+  redirect('/login?signedout=1');
+}
+
+export async function renameWorkspaceAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const session = await requireActiveUser('/app/settings');
+  const current = await currentWorkspace(session);
+  if (!current || !canManageWorkspace(current.role)) return { message: 'Only owners and admins can rename the workspace.' };
+  const parsed = workspaceNameSchema.safeParse(fd.get('name') ?? '');
+  if (!parsed.success) return { errors: { name: parsed.error.issues[0]?.message ?? 'Check the name.' } };
+  const { error } = await session.supabase.from('workspaces').update({ name: parsed.data }).eq('id', current.workspace.id);
+  if (error) return { message: 'The workspace couldn’t be renamed. Try again.' };
+  revalidatePath('/app', 'layout');
+  return { ok: true, message: 'Workspace renamed.' };
+}
+
+export async function createWorkspaceAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireActiveUser('/app/settings');
+  const parsed = workspaceNameSchema.safeParse(fd.get('name') ?? '');
+  if (!parsed.success) return { errors: { name: parsed.error.issues[0]?.message ?? 'Check the name.' } };
+  const { data, error } = await supabase.rpc('create_workspace', { p_name: parsed.data });
+  if (error || !data) {
+    if (error?.message.includes('workspace_limit')) return { message: 'You can own up to 5 workspaces during early access.' };
+    return { message: 'The workspace couldn’t be created. Try again.' };
+  }
+  await supabase.from('profiles').update({ current_workspace_id: data }).eq('id', profile.id);
+  redirect('/app?created=1');
+}

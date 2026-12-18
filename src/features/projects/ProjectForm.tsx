@@ -26,7 +26,7 @@ export const MODULE_OPTIONS = [
 
 type P = { id?: string; name?: string; description?: string | null; status?: string; module?: string | null; due_on?: string | null };
 
-export function ProjectForm({ project, onCancel, defaultName }: { project?: P; onCancel?: () => void; defaultName?: string }) {
+export function ProjectForm({ project, onCancel, defaultName, defaultModule }: { project?: P; onCancel?: () => void; defaultName?: string; defaultModule?: string }) {
   const [state, action] = useActionState<ActionState, FormData>(project?.id ? updateProjectAction : createProjectAction, {});
   const e = state.errors ?? {};
   return (
@@ -51,7 +51,7 @@ export function ProjectForm({ project, onCancel, defaultName }: { project?: P; o
           </select>
         </Field>
         <Field label="Area" htmlFor="p-module">
-          <select id="p-module" name="module" className="select" defaultValue={project?.module ?? 'general'}>
+          <select id="p-module" name="module" className="select" defaultValue={project?.module ?? (MODULE_OPTIONS.some((o) => o.value === defaultModule) ? defaultModule : 'general')}>
             {MODULE_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -75,7 +75,7 @@ export function ProjectForm({ project, onCancel, defaultName }: { project?: P; o
   );
 }
 
-export function NewProjectPanel({ open: initial, defaultName }: { open: boolean; defaultName?: string }) {
+export function NewProjectPanel({ open: initial, defaultName, defaultModule }: { open: boolean; defaultName?: string; defaultModule?: string }) {
   return initial ? (
     <div className="panel">
       <div className="panel__head">
@@ -85,7 +85,7 @@ export function NewProjectPanel({ open: initial, defaultName }: { open: boolean;
         </a>
       </div>
       <div className="panel__body">
-        <ProjectForm defaultName={defaultName} />
+        <ProjectForm defaultName={defaultName} defaultModule={defaultModule} />
       </div>
     </div>
   ) : null;

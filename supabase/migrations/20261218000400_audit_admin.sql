@@ -162,11 +162,16 @@ declare
 begin
   if not public.is_platform_admin() then raise exception 'not_allowed' using errcode = '42501'; end if;
   if p_user = auth.uid() then raise exception 'cannot_change_own_status' using errcode = 'P0001'; end if;
-  if p_status = 'pending_verification' then raise exception 'invalid_status' using errcode = '22023'; end if;
-  select account_status into v_old from public.profiles where id = p_user for update;
+  select * into p from public.profiles where id = p_user for update;
   if not found then raise exception 'not_found' using errcode = 'P0002'; end if;
-  if v_old = 'pending_verification' and p_status = 'active' then
+  v_old := p.account_status;
+  -- Verification is never skipped: an unverified account can't be activated or waitlisted.
+  if p_status in ('active', 'waitlisted') and p.verified_at is null then
     raise exception 'not_verified' using errcode = 'P0001';
+  end if;
+  -- Lifting a suspension on an unverified account returns it to verification.
+  if p_status = 'pending_verification' and p.verified_at is not null then
+    raise exception 'invalid_status' using errcode = '22023';
   end if;
 
   update public.profiles set
@@ -181,7 +186,8 @@ begin
   perform public.write_audit('platform', null,
     case p_status when 'suspended' then 'user.suspended'
                   when 'active' then case when v_old = 'suspended' then 'user.reactivated' else 'user.activated' end
-                  else 'user.waitlisted' end,
+                  when 'waitlisted' then 'user.waitlisted'
+                  else 'user.unsuspended' end,
     'user', p_user::text, jsonb_build_object('from', v_old, 'to', p_status, 'reason', left(p_reason, 500)));
   return p;
 end $$;
@@ -265,3 +271,28 @@ revoke execute on function public.grant_platform_admin(text) from public, anon, 
 revoke execute on function public.revoke_platform_admin(text) from public, anon, authenticated;
 grant execute on function public.grant_platform_admin(text) to service_role;
 grant execute on function public.revoke_platform_admin(text) to service_role;
+
+-- ─────────────── Account lifecycle events (platform audit) ───────────────
+-- Registration and automatic status changes (verification, waitlist) happen
+-- without an admin; they are recorded here. Admin status changes are logged by
+-- admin_set_account_status, so changes made with an admin session are skipped.
+create or replace function public.audit_profile_lifecycle()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.audit_logs (actor_id, scope, action, target_type, target_id, metadata)
+    values (new.id, 'platform', 'user.registered', 'user', new.id::text,
+            jsonb_build_object('via_invitation', new.invitation_id is not null, 'cohort', new.cohort));
+  elsif new.account_status is distinct from old.account_status and not public.is_platform_admin() then
+    insert into public.audit_logs (actor_id, scope, action, target_type, target_id, metadata)
+    values (auth.uid(), 'platform', 'user.status_resolved', 'user', new.id::text,
+            jsonb_build_object('from', old.account_status, 'to', new.account_status));
+  end if;
+  return null;
+end $$;
+revoke execute on function public.audit_profile_lifecycle() from public, anon, authenticated;
+
+create trigger profiles_audit_insert after insert on public.profiles
+  for each row execute function public.audit_profile_lifecycle();
+create trigger profiles_audit_status after update of account_status on public.profiles
+  for each row execute function public.audit_profile_lifecycle();

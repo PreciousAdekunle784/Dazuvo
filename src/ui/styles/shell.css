@@ -493,3 +493,33 @@
     display: none;
   }
 }
+
+/* ───────────── Platform admin ───────────── */
+.admin-badge {
+  margin: 0 var(--s-2) var(--s-4);
+  padding: 4px 8px;
+  justify-self: start;
+  width: fit-content;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--lime);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.admin-tabs,
+.admin-back {
+  display: none;
+}
+@media (max-width: 959px) {
+  .admin-tabs {
+    display: flex;
+    padding: 0 var(--s-4);
+    background: var(--surface, #fff);
+  }
+  .admin-back {
+    display: inline-flex;
+    margin-left: auto;
+  }
+}
