@@ -60,7 +60,7 @@ export type Deployment = {
 };
 
 /** What a deployment is used for: text replies, image generation and edits, speech to text, or text to speech. */
-export type Service = 'chat' | 'images' | 'stt' | 'tts';
+export type Service = 'chat' | 'images' | 'stt' | 'tts' | 'video';
 
 /** Configured, switched on, approved if external, and able to provide the service (chat by default). */
 export function isUsable(connection: AiConnection | null | undefined, service: Service = 'chat'): connection is AiConnection {

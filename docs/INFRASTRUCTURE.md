@@ -250,7 +250,7 @@ server extended per modality) and committed before the next.
 | 7 | Text integration | Dashboard and API both on Core routing; Business Brain context available to API callers who opt in. | Done (the API still takes text only; attachments and web research stay dashboard-only) |
 | 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. | Done, synchronous only (long-running image jobs wait for stage 10's job queue); tested against the stand-in server, no image model deployed yet |
 | 9 | Audio | `/v1/audio/transcriptions` and `/v1/audio/speech` on the gateway; audio types in storage. | Done; tested against the stand-in server, no speech model deployed yet. The dashboard's voice features keep their own settings until stage 12 |
-| 10 | Video | `ai_jobs`, worker and sweeper, `/v1/videos/generations`, `GET /v1/jobs/{id}`; provider-job polling. | Not started |
+| 10 | Video | `ai_jobs`, worker and sweeper, `/v1/videos/generations`, `GET /v1/jobs/{id}`; provider-job polling. | Done; tested against the stand-in server, no video model deployed yet. Video understanding added (`/v1/videos/understandings`) |
 | 11 | Usage accounting | `ai_usage` alongside `ai_requests` (which replaced `ai_events` in stage 2); configurable prices; self-hosted cost from entered GPU hourly rates; quota enforcement hooks. | Not started |
 | 12 | Admin infrastructure | The admin sections listed in section 2 D. | Not started |
 | 13 | Hardening | Abuse controls, retention jobs, error monitoring, load and failure tests. | Not started |
@@ -335,6 +335,81 @@ server extended per modality) and committed before the next.
 - Routing doesn't weigh cost or GPU capacity yet.
 - Workspace-level provider restrictions are not built. The key's model
   allow-list still applies.
+
+### What stage 10 delivered
+
+- Jobs (`src/server/ai/jobs.ts`): work too long for one request.
+  - The API checks the request, stores an `ai_jobs` row and answers `202` at
+    once. The job then moves forward in steps: send it to the model server,
+    check on it, collect the result.
+  - Each step is taken under a lease (`claim_ai_job`, `claim_due_ai_jobs`:
+    `for update skip locked`), so two workers never run the same step. A
+    worker that dies mid-step loses its lease after 330 seconds; the next
+    claim counts that as a failed try and carries on.
+  - Steps run in the background after the response that created the job
+    (`after()`), when a client reads a job whose step is due, and from the
+    sweeper.
+  - Busy or unreachable servers are retried with doubling waits (15 s, 30 s,
+    60 s), up to 4 tries. Refusals fail at once. A job stops after two hours.
+  - A cancelled job is never overwritten: every update is conditional on the
+    job still being queued or running.
+  - Each finished job writes one `ai_requests` row under the request ID that
+    created it, with `video_ms` (the length made or watched).
+  - Idempotency: creating a job goes through the gateway's
+    `Idempotency-Key` handling, so a retry returns the same job.
+- Sweeper: `GET`/`POST /api/internal/jobs/run`, with the same scheduler
+  secret as the inference poll (`src/server/security/cron.ts`). It moves
+  along up to 10 due jobs each run, picks up jobs whose worker died, and
+  deletes jobs that finished more than 30 days ago (their files stay).
+  `docs/SELF_HOSTING.md` section 6 schedules it every minute.
+- Video generation: models with `modality = 'video'` and
+  `capabilities { task: 'generation', durations, sizes, fromImage }`, routed
+  like other models on providers that offer `video`. The OpenAI-compatible
+  adapter speaks the `/videos` job API (create, status, content, delete).
+  Provider job IDs are validated before they're used in a path. The result
+  is downloaded (at most 50 MB), recognised by its bytes (MP4, WebM,
+  QuickTime; `videoFormat.ts`, which also reads the length from MP4 and
+  QuickTime headers), and kept as a private file.
+- Video understanding: chat models marked "Watches video"
+  (`capabilities.video`) answer a prompt about an uploaded video, sent to the
+  model as a `video_url` data part. Runs as a job too.
+- Migration `20261227000100_video_jobs.sql`:
+  - `ai_files` takes video (MP4, WebM, QuickTime) up to 50 MB; other kinds
+    stay at 25 MB. The `ai-media` bucket takes the video types, up to 50 MB;
+  - `ai_requests` gains the `video_generation` and `video_understanding`
+    kinds and `video_ms`;
+  - `ai_jobs`, readable by a workspace's owners and admins and by platform
+    admins, written only by the server; the two claim functions, executable
+    by the service role only.
+- API: `POST /v1/videos/generations`, `POST /v1/videos/understandings`,
+  `GET /v1/jobs/{id}`, `POST /v1/jobs/{id}/cancel`; video uploads through
+  `POST /v1/files`; `/v1/models` lists video models and the chat models that
+  watch video. Jobs of other workspaces answer `404`. New key permissions in
+  Settings → API keys: "Video", and "Jobs" (follow and cancel jobs only).
+- Admin → AI models: "What it makes" offers video, with clip lengths, sizes
+  and "Can start from an image"; chat models have a "Watches video" box.
+  Usage shows seconds of video.
+- Tests:
+  - `supabase/tests/database/12_video_jobs.test.sql`: file limits, job
+    constraints, who can read and write jobs, claiming and lease expiry;
+  - `tests/e2e/video.spec.ts`: the generation lifecycle with polling,
+    idempotent replay, private storage and the request log; refusals;
+    starting from an image; retries and failures; cancelling; the sweeper
+    taking over a job whose worker died; video understanding; the admin form
+    and key permissions;
+  - `tests/unit/videoFormat.test.ts`.
+  The mock server's videos are empty MP4 containers, not generated video.
+
+**Not done yet, honestly:**
+- No video model is deployed. Open video models need a large rented GPU and
+  a server that offers the `/videos` job API; none is chosen. Everything is
+  tested against the stand-in server only.
+- Whether a hosted provider's video API matches the `/videos` contract has
+  to be checked per provider before it is registered.
+- No video prices: video jobs have no cost estimate until stage 11.
+- Without the scheduled sweeper, a job nobody reads waits until someone does.
+  Set up the schedule in `docs/SELF_HOSTING.md` section 6.
+- The dashboard has no video features; video is API-only for now.
 
 ### What stage 9 delivered
 

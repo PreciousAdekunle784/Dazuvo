@@ -148,7 +148,7 @@ test('larger audio is uploaded straight to private storage, and checked by its b
   for (const [data, status, code] of [
     [{ kind: 'audio', mime_type: 'image/png', size_bytes: 100 }, 400, 'unsupported_audio'],
     [{ kind: 'audio', mime_type: 'audio/wav', size_bytes: 26 * 1024 * 1024 }, 400, 'invalid_request'],
-    [{ kind: 'video', mime_type: 'video/mp4', size_bytes: 100 }, 400, 'invalid_request'],
+    [{ kind: 'video', mime_type: 'video/mp4', size_bytes: 100 }, 403, 'missing_scope'],
     [{ kind: 'image', mime_type: 'image/png', size_bytes: 100 }, 403, 'missing_scope'],
   ] as const) {
     const res = await start(key, data);

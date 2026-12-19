@@ -52,6 +52,7 @@ export async function loadRoutingContext(): Promise<RoutingContext> {
 export function deploymentsOf(row: ModelRow, ctx: RoutingContext): Deployment[] {
   if (row.modality === 'text') return deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy, 'chat');
   if (row.modality === 'image') return deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy, 'images');
+  if (row.modality === 'video') return videoCapabilitiesOf(row).task ? deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy, 'video') : [];
   if (row.modality === 'audio') {
     const task = audioCapabilitiesOf(row).task;
     return task ? deploymentsFor(row, ctx.routes, ctx.registry, ctx.strategy, task === 'transcription' ? 'stt' : 'tts') : [];
@@ -68,6 +69,23 @@ export function audioCapabilitiesOf(row: Pick<ModelRow, 'capabilities'>): AudioC
   const voices = Array.isArray(c.voices) ? c.voices.filter((x): x is string => typeof x === 'string').slice(0, 20) : [];
   return { task, voices };
 }
+
+/**
+ * What a video model does, as an administrator entered it: the lengths (seconds)
+ * and sizes it makes, the first of each being the default, and whether it can
+ * start from a still image. Empty lists mean the server's own default is used.
+ */
+export type VideoCapabilities = { task: 'generation' | null; durations: number[]; sizes: string[]; fromImage: boolean };
+
+export function videoCapabilitiesOf(row: Pick<ModelRow, 'capabilities'>): VideoCapabilities {
+  const c = (row.capabilities ?? {}) as Record<string, unknown>;
+  const durations = Array.isArray(c.durations) ? c.durations.filter((x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 120).slice(0, 8) : [];
+  const sizes = Array.isArray(c.sizes) ? c.sizes.filter((x): x is string => typeof x === 'string').slice(0, 8) : [];
+  return { task: c.task === 'generation' ? 'generation' : null, durations, sizes, fromImage: c.fromImage === true };
+}
+
+/** A chat model an administrator marked as able to watch video. */
+export const readsVideo = (row: Pick<ModelRow, 'capabilities' | 'modality'>) => row.modality === 'text' && (row.capabilities as Record<string, unknown> | null)?.video === true;
 
 /** What an image model can do, as an administrator entered it. */
 export type ImageCapabilities = { generate: boolean; edit: boolean; sizes: string[]; maxImages: number };
@@ -242,7 +260,7 @@ export type AiEvent = {
   userId: string | null;
   workspaceId?: string | null;
   conversationId?: string | null;
-  kind: 'chat' | 'transcription' | 'speech' | 'image_generation' | 'image_edit';
+  kind: 'chat' | 'transcription' | 'speech' | 'image_generation' | 'image_edit' | 'video_generation' | 'video_understanding';
   provider: string;
   model: string;
   modelRef?: string | null;
@@ -272,6 +290,8 @@ export type AiEvent = {
   businessContext?: boolean;
   /** Images the request produced. */
   images?: number;
+  /** Length of video made or watched. */
+  videoMs?: number;
 };
 
 /** Records one AI request in the request log (ai_requests), for usage and failure monitoring. Never stores content. */
@@ -311,6 +331,7 @@ export async function recordAiEvent(e: AiEvent) {
     deployment_fallback: e.deploymentFallback ?? false,
     business_context: e.businessContext ?? false,
     image_count: e.images ?? null,
+    video_ms: e.videoMs ?? null,
     attempts: Math.min(Math.max(e.attempts ?? 1, 1), 10),
   });
   if (error) console.error('[ai] usage record failed:', error.message);

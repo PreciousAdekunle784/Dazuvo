@@ -11,6 +11,8 @@ import {
   type ChatAdapter,
   type SpeechToTextAdapter,
   type TextToSpeechAdapter,
+  type VideoAdapter,
+  type VideoJobStatus,
 } from '../types';
 import { vllmProbe } from './vllm';
 
@@ -21,6 +23,9 @@ import { vllmProbe } from './vllm';
  *   POST {base}/audio/speech          (returns encoded audio)
  *   POST {base}/images/generations    (JSON; images returned as base64)
  *   POST {base}/images/edits          (multipart upload; images returned as base64)
+ *   POST {base}/videos                (multipart; starts a video job)
+ *   GET  {base}/videos/{id}           (the job's status)
+ *   GET  {base}/videos/{id}/content   (the finished video)
  *   GET  {base}/models
  * Most self-hosted model servers (vLLM, llama.cpp, Ollama, LocalAI, TGI and
  * others) offer this API, which is how DAZUVO's own models connect. The key,
@@ -77,6 +82,8 @@ function attachmentParts(files: AiAttachment[]) {
   return files.map((f) => {
     const b64 = Buffer.from(f.data).toString('base64');
     if (f.mimeType.startsWith('image/')) return { type: 'image_url', image_url: { url: `data:${f.mimeType};base64,${b64}` } };
+    // vLLM's form for video input to vision-language models.
+    if (f.mimeType.startsWith('video/')) return { type: 'video_url', video_url: { url: `data:${f.mimeType};base64,${b64}` } };
     if (TEXT_TYPES.test(f.mimeType)) return { type: 'text', text: `Attached file “${f.name}”:\n\n${new TextDecoder().decode(f.data).slice(0, 200_000)}` };
     return { type: 'file', file: { filename: f.name, file_data: `data:${f.mimeType};base64,${b64}` } };
   });
@@ -284,9 +291,81 @@ export function compatibleImages(config: Config): ImageAdapter {
   };
 }
 
+/** A server's job ID goes into a URL path, so only plain IDs are accepted. */
+const JOB_ID = /^[A-Za-z0-9_.:-]{1,200}$/;
+
+const VIDEO_STATUS: Record<string, VideoJobStatus['status']> = {
+  queued: 'queued',
+  pending: 'queued',
+  in_progress: 'running',
+  processing: 'running',
+  running: 'running',
+  completed: 'succeeded',
+  succeeded: 'succeeded',
+  failed: 'failed',
+  cancelled: 'failed',
+  canceled: 'failed',
+  expired: 'failed',
+};
+
+/**
+ * Video jobs on the OpenAI-style video API. The finished video is read from
+ * the server's own content endpoint; a link a server puts in its answer is
+ * never followed.
+ */
+export function compatibleVideo(config: Config): VideoAdapter {
+  const call = async (path: string, init: RequestInit, signal: AbortSignal, ms = 30_000) => {
+    try {
+      return await fetch(`${config.baseUrl}${path}`, { ...init, signal: withTimeout(signal, ms) });
+    } catch (e) {
+      network(e, signal);
+      throw new AiProviderError('The video request was cancelled.', 'failed');
+    }
+  };
+  const idPath = (id: string) => {
+    if (!JOB_ID.test(id)) throw new AiProviderError('The model server returned an unusable job ID.', 'failed');
+    return `/videos/${encodeURIComponent(id)}`;
+  };
+  return {
+    async submit(input) {
+      const form = new FormData();
+      form.append('model', input.model);
+      form.append('prompt', input.prompt);
+      if (input.seconds !== undefined) form.append('seconds', String(input.seconds));
+      if (input.size) form.append('size', input.size);
+      if (input.image) form.append('input_reference', new Blob([input.image.data as BlobPart], { type: input.image.mimeType }), input.image.name);
+      const res = await call('/videos', { method: 'POST', headers: headers(config, false), body: form }, input.signal, 60_000);
+      if (!res.ok) throw await failure(res, 'videos');
+      const body = (await res.json().catch(() => ({}))) as { id?: unknown };
+      if (typeof body.id !== 'string' || !JOB_ID.test(body.id)) throw new AiProviderError('The model server didn’t return a job ID.', 'failed');
+      return { id: body.id };
+    },
+    async status(id, signal) {
+      const res = await call(idPath(id), { headers: headers(config, false) }, signal);
+      if (!res.ok) throw await failure(res, 'videos');
+      const body = (await res.json().catch(() => ({}))) as { status?: unknown; progress?: unknown; error?: { message?: unknown } | null };
+      const status = typeof body.status === 'string' ? VIDEO_STATUS[body.status] : undefined;
+      if (!status) throw new AiProviderError('The model server reported a job status DAZUVO doesn’t know.', 'failed');
+      const progress = typeof body.progress === 'number' && Number.isFinite(body.progress) ? Math.min(Math.max(Math.round(body.progress), 0), 100) : undefined;
+      const detail = typeof body.error?.message === 'string' ? body.error.message.slice(0, 300) : undefined;
+      if (status === 'failed' && detail) console.error(`[ai] video job ${id} failed on the model server: ${detail}`);
+      return { status, ...(progress !== undefined && { progress }), ...(detail && { error: detail }) };
+    },
+    async content(id, signal) {
+      const res = await call(`${idPath(id)}/content`, { headers: headers(config, false) }, signal, 120_000);
+      if (!res.ok || !res.body) throw await failure(res, 'videos');
+      return { data: res.body, mimeType: res.headers.get('content-type')?.split(';')[0]?.trim() || 'application/octet-stream' };
+    },
+    async cancel(id, signal) {
+      const res = await call(idPath(id), { method: 'DELETE', headers: headers(config, false) }, signal, 10_000);
+      await res.body?.cancel().catch(() => {});
+    },
+  };
+}
+
 export function compatibleConnection(id: string, label: string, config: Config | null, opts: { vllm?: boolean } = {}): ConnectionBase {
-  // vLLM serves language and vision-language models, not image generation.
-  const offers: ConnectionBase['offers'] = opts.vllm ? ['chat', 'stt', 'tts'] : ['chat', 'stt', 'tts', 'images'];
+  // vLLM serves language and vision-language models, not image or video generation.
+  const offers: ConnectionBase['offers'] = opts.vllm ? ['chat', 'stt', 'tts'] : ['chat', 'stt', 'tts', 'images', 'video'];
   if (!config) return { id, label, configured: false, supportsWebSearch: false, isTest: false, offers };
   return {
     id,
@@ -298,7 +377,7 @@ export function compatibleConnection(id: string, label: string, config: Config |
     chat: compatibleChat(config),
     stt: compatibleTranscription(config),
     tts: compatibleSpeech(config),
-    ...(!opts.vllm && { images: compatibleImages(config) }),
+    ...(!opts.vllm && { images: compatibleImages(config), video: compatibleVideo(config) }),
     ...(opts.vllm && { probe: vllmProbe(config) }),
     async listModels(signal) {
       let res: Response;

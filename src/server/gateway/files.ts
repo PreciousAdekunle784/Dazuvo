@@ -6,10 +6,11 @@ import {
   deleteFile,
   FileError,
   IMAGE_FILE_TYPES,
-  MAX_FILE_BYTES,
+  maxBytesFor,
   readyFile,
   signedFileUrl,
   StorageFailure,
+  VIDEO_FILE_TYPES,
   workspaceFile,
   type AiFile,
   type FileKind,
@@ -18,10 +19,10 @@ import { ApiError, errors } from './errors';
 import { json, readJson, type GatewayContext } from './handler';
 
 /**
- * Files DAZUVO keeps for a workspace: images and audio that models made, and
- * inputs callers uploaded. A key reaches its own workspace's files only: any
+ * Files DAZUVO keeps for a workspace: images, audio and video that models made,
+ * and inputs callers uploaded. A key reaches its own workspace's files only: any
  * other ID is "not found", whether or not it exists elsewhere. Image files need
- * the `images` permission, audio files `audio`.
+ * the `images` permission, audio files `audio`, video files `video`.
  */
 
 /** How long the links in a response work. GET /v1/files/{id} gives a fresh one. */
@@ -41,9 +42,9 @@ export function mediaFailure(e: unknown, requestId: string): ApiError {
   throw e;
 }
 
-const scopeFor = (kind: string) => (kind === 'image' ? 'images' : 'audio');
+const scopeFor = (kind: string) => (kind === 'image' ? 'images' : kind === 'video' ? 'video' : 'audio');
 
-/** Image files need the `images` permission and audio files `audio`. */
+/** Image files need the `images` permission, audio files `audio` and video files `video`. */
 export function requireFileScope(ctx: GatewayContext, kind: string) {
   const scope = scopeFor(kind);
   if (!ctx.caller.scopes.has(scope)) throw errors.forbidden(`This API key doesn’t have the “${scope}” permission, which ${kind} files need.`, 'missing_scope');
@@ -131,11 +132,14 @@ export async function removeFile(ctx: GatewayContext): Promise<Response> {
 
 const uploadSchema = z
   .object({
-    kind: z.enum(['image', 'audio'], 'kind is “image” or “audio”.'),
+    kind: z.enum(['image', 'audio', 'video'], 'kind is “image”, “audio” or “video”.'),
     mime_type: z.string().max(40),
-    size_bytes: z.int('size_bytes is a whole number of bytes.').min(1).max(MAX_FILE_BYTES, 'Files can be at most 25 MB.'),
+    size_bytes: z.int('size_bytes is a whole number of bytes.').min(1),
   })
-  .loose();
+  .loose()
+  .refine((v) => v.size_bytes <= maxBytesFor(v.kind), { path: ['size_bytes'], message: 'Images and audio can be at most 25 MB, videos 50 MB.' });
+
+const TYPES: Record<FileKind, readonly string[]> = { image: IMAGE_FILE_TYPES, audio: AUDIO_FILE_TYPES, video: VIDEO_FILE_TYPES };
 
 /**
  * POST /v1/files: registers an upload and returns a link to send the bytes to,
@@ -151,8 +155,8 @@ export async function createFile(ctx: GatewayContext): Promise<Response> {
   }
   const v = parsed.data;
   requireFileScope(ctx, v.kind);
-  const allowed: readonly string[] = v.kind === 'image' ? IMAGE_FILE_TYPES : AUDIO_FILE_TYPES;
-  if (!allowed.includes(v.mime_type)) throw errors.invalid(`mime_type for ${v.kind} files is one of: ${allowed.join(', ')}.`, 'mime_type', v.kind === 'image' ? 'unsupported_image' : 'unsupported_audio');
+  const allowed = TYPES[v.kind];
+  if (!allowed.includes(v.mime_type)) throw errors.invalid(`mime_type for ${v.kind} files is one of: ${allowed.join(', ')}.`, 'mime_type', `unsupported_${v.kind}`);
   try {
     const { caller, requestId } = ctx;
     const up = await createUpload(caller.admin, { workspaceId: caller.workspaceId, requestId, apiKeyId: caller.keyId, userId: caller.userId }, { kind: v.kind as FileKind, mimeType: v.mime_type, sizeBytes: v.size_bytes });

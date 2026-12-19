@@ -61,6 +61,50 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ai_jobs": {
+                  Row: {
+                    "api_key_id": string | null,"attempts": number,"created_at": string,"deployment_fallback": boolean,"error": string | null,"error_code": string | null,"finished_at": string | null,"id": string,"input": NonNullable<Json>,"kind": string,"locked_until": string | null,"max_attempts": number,"model_id": string | null,"model_slug": string,"progress": number | null,"provider": string | null,"provider_job_id": string | null,"provider_kind": string | null,"provider_model": string | null,"request_id": string,"requested_model": string,"result": Json | null,"route_id": string | null,"run_after": string,"started_at": string | null,"status": string,"updated_at": string,"user_id": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "api_key_id"?: string | null,"attempts"?: number,"created_at"?: string,"deployment_fallback"?: boolean,"error"?: string | null,"error_code"?: string | null,"finished_at"?: string | null,"id"?: string,"input": NonNullable<Json>,"kind": string,"locked_until"?: string | null,"max_attempts"?: number,"model_id"?: string | null,"model_slug": string,"progress"?: number | null,"provider"?: string | null,"provider_job_id"?: string | null,"provider_kind"?: string | null,"provider_model"?: string | null,"request_id": string,"requested_model": string,"result"?: Json | null,"route_id"?: string | null,"run_after"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string,"user_id"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "api_key_id"?: string | null,"attempts"?: number,"created_at"?: string,"deployment_fallback"?: boolean,"error"?: string | null,"error_code"?: string | null,"finished_at"?: string | null,"id"?: string,"input"?: NonNullable<Json>,"kind"?: string,"locked_until"?: string | null,"max_attempts"?: number,"model_id"?: string | null,"model_slug"?: string,"progress"?: number | null,"provider"?: string | null,"provider_job_id"?: string | null,"provider_kind"?: string | null,"provider_model"?: string | null,"request_id"?: string,"requested_model"?: string,"result"?: Json | null,"route_id"?: string | null,"run_after"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string,"user_id"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_jobs_api_key_id_fkey"
+      columns: ["api_key_id"]
+isOneToOne: false
+      referencedRelation: "api_keys"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_jobs_model_id_fkey"
+      columns: ["model_id"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_jobs_route_id_fkey"
+      columns: ["route_id"]
+isOneToOne: false
+      referencedRelation: "model_routes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_jobs_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_jobs_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"ai_models": {
                   Row: {
                     "capabilities": NonNullable<Json>,"category": string,"commercial_use": string,"context_window": number | null,"created_at": string,"description": string,"display_name": string,"enabled": boolean,"id": string,"input_cost_per_mtok": number | null,"intended_use": string,"licence_name": string,"licence_url": string | null,"modality": string,"model_id": string,"output_cost_per_mtok": number | null,"provider": string,"routing_strategy": string | null,"slug": string,"sort": number,"updated_at": string,"version": string
@@ -97,14 +141,14 @@ isOneToOne: false
                   ]
                 },"ai_requests": {
                   Row: {
-                    "api_key_id": string | null,"attempts": number,"audio_ms": number | null,"business_context": boolean,"characters": number | null,"conversation_id": string | null,"cost_estimate": number | null,"created_at": string,"deployment_fallback": boolean,"endpoint": string | null,"error": string | null,"error_code": string | null,"http_status": number | null,"id": number,"image_count": number | null,"input_tokens": number | null,"kind": string,"latency_ms": number | null,"model": string,"model_ref": string | null,"output_tokens": number | null,"provider": string,"provider_kind": string | null,"request_id": string,"requested_model": string | null,"route_id": string | null,"selection": string | null,"source": string,"status": string,"user_id": string | null,"workspace_id": string | null
+                    "api_key_id": string | null,"attempts": number,"audio_ms": number | null,"business_context": boolean,"characters": number | null,"conversation_id": string | null,"cost_estimate": number | null,"created_at": string,"deployment_fallback": boolean,"endpoint": string | null,"error": string | null,"error_code": string | null,"http_status": number | null,"id": number,"image_count": number | null,"input_tokens": number | null,"kind": string,"latency_ms": number | null,"model": string,"model_ref": string | null,"output_tokens": number | null,"provider": string,"provider_kind": string | null,"request_id": string,"requested_model": string | null,"route_id": string | null,"selection": string | null,"source": string,"status": string,"user_id": string | null,"video_ms": number | null,"workspace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"business_context"?: boolean,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"image_count"?: number | null,"input_tokens"?: number | null,"kind": string,"latency_ms"?: number | null,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider": string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status": string,"user_id"?: string | null,"workspace_id"?: string | null
+                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"business_context"?: boolean,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"image_count"?: number | null,"input_tokens"?: number | null,"kind": string,"latency_ms"?: number | null,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider": string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status": string,"user_id"?: string | null,"video_ms"?: number | null,"workspace_id"?: string | null
                   }
                   Update: {
-                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"business_context"?: boolean,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"image_count"?: number | null,"input_tokens"?: number | null,"kind"?: string,"latency_ms"?: number | null,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider"?: string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status"?: string,"user_id"?: string | null,"workspace_id"?: string | null
+                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"business_context"?: boolean,"characters"?: number | null,"conversation_id"?: string | null,"cost_estimate"?: number | null,"created_at"?: string,"deployment_fallback"?: boolean,"endpoint"?: string | null,"error"?: string | null,"error_code"?: string | null,"http_status"?: number | null,"id"?: never,"image_count"?: number | null,"input_tokens"?: number | null,"kind"?: string,"latency_ms"?: number | null,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"provider"?: string,"provider_kind"?: string | null,"request_id"?: string,"requested_model"?: string | null,"route_id"?: string | null,"selection"?: string | null,"source"?: string,"status"?: string,"user_id"?: string | null,"video_ms"?: number | null,"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1007,6 +1051,82 @@ isOneToOne: false
 "check_invitation":
 { Args: { "p_token": string }; Returns: string
                            },
+"claim_ai_job":
+{ Args: { "p_job": string,"p_lease_seconds": number }; Returns: {
+              "api_key_id": string | null,
+"attempts": number,
+"created_at": string,
+"deployment_fallback": boolean,
+"error": string | null,
+"error_code": string | null,
+"finished_at": string | null,
+"id": string,
+"input": NonNullable<Json>,
+"kind": string,
+"locked_until": string | null,
+"max_attempts": number,
+"model_id": string | null,
+"model_slug": string,
+"progress": number | null,
+"provider": string | null,
+"provider_job_id": string | null,
+"provider_kind": string | null,
+"provider_model": string | null,
+"request_id": string,
+"requested_model": string,
+"result": Json | null,
+"route_id": string | null,
+"run_after": string,
+"started_at": string | null,
+"status": string,
+"updated_at": string,
+"user_id": string | null,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "ai_jobs"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"claim_due_ai_jobs":
+{ Args: { "p_lease_seconds": number,"p_limit": number }; Returns: {
+              "api_key_id": string | null,
+"attempts": number,
+"created_at": string,
+"deployment_fallback": boolean,
+"error": string | null,
+"error_code": string | null,
+"finished_at": string | null,
+"id": string,
+"input": NonNullable<Json>,
+"kind": string,
+"locked_until": string | null,
+"max_attempts": number,
+"model_id": string | null,
+"model_slug": string,
+"progress": number | null,
+"provider": string | null,
+"provider_job_id": string | null,
+"provider_kind": string | null,
+"provider_model": string | null,
+"request_id": string,
+"requested_model": string,
+"result": Json | null,
+"route_id": string | null,
+"run_after": string,
+"started_at": string | null,
+"status": string,
+"updated_at": string,
+"user_id": string | null,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "ai_jobs"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "confirm_asset_upload":
 { Args: { "p_asset": string }; Returns: {
               "bucket": string,

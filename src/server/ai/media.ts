@@ -4,9 +4,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Tables } from '@/lib/database.types';
 import { AUDIO_EXTENSION, AUDIO_TYPES, sniffAudio, type AudioType } from './audioFormat';
 import { EXTENSION, sniffImage, type ImageType } from './imageFormat';
+import { sniffVideo, VIDEO_EXTENSION, VIDEO_TYPES, type VideoType } from './videoFormat';
 
 /**
- * Private files for the API: images and audio that models made, and inputs
+ * Private files for the API: images, audio and video that models made, and inputs
  * that callers uploaded. Objects live in the `ai-media` bucket, which only the
  * server can read or write; each has an ai_files row tying it to its
  * workspace. Callers reach them only through the API, for their own
@@ -15,11 +16,15 @@ import { EXTENSION, sniffImage, type ImageType } from './imageFormat';
 
 type Client = SupabaseClient<Database>;
 export type AiFile = Tables<'ai_files'>;
-export type FileKind = 'image' | 'audio';
+export type FileKind = 'image' | 'audio' | 'video';
 
 export const MEDIA_BUCKET = 'ai-media';
-/** Largest file kept (the bucket enforces the same limit). */
+/** Largest image or audio file kept. */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/** Largest video kept (the bucket's own limit). */
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+export const maxBytesFor = (kind: FileKind) => (kind === 'video' ? MAX_VIDEO_BYTES : MAX_FILE_BYTES);
+export const VIDEO_FILE_TYPES: readonly VideoType[] = VIDEO_TYPES;
 export const IMAGE_FILE_TYPES: readonly ImageType[] = ['image/png', 'image/jpeg', 'image/webp'];
 export const AUDIO_FILE_TYPES: readonly AudioType[] = AUDIO_TYPES;
 
@@ -29,12 +34,17 @@ export class StorageFailure extends Error {}
 /** A file can't be used as asked. `code` is the API error code. */
 export class FileError extends Error {
   constructor(
-    readonly code: 'file_not_found' | 'wrong_file_kind' | 'upload_incomplete' | 'unsupported_image' | 'unsupported_audio',
+    readonly code: 'file_not_found' | 'wrong_file_kind' | 'upload_incomplete' | 'unsupported_image' | 'unsupported_audio' | 'unsupported_video',
     message: string,
   ) {
     super(message);
   }
 }
+
+const extensionFor = (kind: FileKind, mimeType: string) =>
+  kind === 'image' ? EXTENSION[mimeType as ImageType] : kind === 'audio' ? AUDIO_EXTENSION[mimeType as AudioType] : VIDEO_EXTENSION[mimeType as VideoType];
+const FOLDER: Record<FileKind, string> = { image: 'images', audio: 'audio', video: 'videos' };
+const KIND_NAME: Record<FileKind, string> = { image: 'an image', audio: 'audio', video: 'a video' };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -85,8 +95,7 @@ export async function keepFiles(
   try {
     for (const f of files) {
       const id = randomUUID();
-      const ext = f.kind === 'image' ? EXTENSION[f.mimeType as ImageType] : AUDIO_EXTENSION[f.mimeType as AudioType];
-      const path = `${origin.workspaceId}/${f.kind === 'image' ? 'images' : 'audio'}/${id}.${ext}`;
+      const path = `${origin.workspaceId}/${FOLDER[f.kind]}/${id}.${extensionFor(f.kind, f.mimeType)}`;
       const { error } = await admin.storage.from(MEDIA_BUCKET).upload(path, f.data, { contentType: f.mimeType, upsert: false });
       if (error) throw new StorageFailure(error.message);
       kept.push({ id, path, kind: f.kind, purpose: f.purpose, mimeType: f.mimeType, sizeBytes: f.data.byteLength, width: f.width ?? null, height: f.height ?? null });
@@ -128,8 +137,7 @@ export const UPLOAD_SECONDS = 2 * 60 * 60;
  */
 export async function createUpload(admin: Client, origin: FileOrigin, input: { kind: FileKind; mimeType: string; sizeBytes: number }) {
   const id = randomUUID();
-  const ext = input.kind === 'image' ? EXTENSION[input.mimeType as ImageType] : AUDIO_EXTENSION[input.mimeType as AudioType];
-  const path = `${origin.workspaceId}/uploads/${id}.${ext}`;
+  const path = `${origin.workspaceId}/uploads/${id}.${extensionFor(input.kind, input.mimeType)}`;
   const { error } = await admin.from('ai_files').insert({
     id,
     workspace_id: origin.workspaceId,
@@ -162,18 +170,23 @@ export async function readyFile(admin: Client, file: AiFile): Promise<{ file: Ai
   const { data, error } = await admin.storage.from(file.bucket).download(file.storage_path);
   if (error || !data) throw new FileError('upload_incomplete', 'This file’s upload hasn’t finished. Send the bytes to its upload link first.');
   const bytes = new Uint8Array(await data.arrayBuffer());
-  const reject = async (code: 'unsupported_image' | 'unsupported_audio', message: string): Promise<never> => {
+  const kind = file.kind as FileKind;
+  const reject = async (code: 'unsupported_image' | 'unsupported_audio' | 'unsupported_video', message: string): Promise<never> => {
     await deleteFile(admin, file).catch(() => {});
     throw new FileError(code, message);
   };
   let patch: Partial<AiFile> = { status: 'ready', size_bytes: bytes.byteLength };
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) {
-    return reject(file.kind === 'image' ? 'unsupported_image' : 'unsupported_audio', 'The uploaded file is empty or larger than 25 MB, so it was deleted.');
+  if (bytes.byteLength === 0 || bytes.byteLength > maxBytesFor(kind)) {
+    return reject(`unsupported_${kind}`, `The uploaded file is empty or larger than ${kind === 'video' ? 50 : 25} MB, so it was deleted.`);
   }
-  if (file.kind === 'image') {
+  if (kind === 'image') {
     const info = sniffImage(bytes);
     if (!info || !(IMAGE_FILE_TYPES as readonly string[]).includes(info.mimeType)) return reject('unsupported_image', 'The uploaded file isn’t a PNG, JPEG or WebP image, so it was deleted.');
     patch = { ...patch, mime_type: info.mimeType, width: info.width, height: info.height };
+  } else if (kind === 'video') {
+    const info = sniffVideo(bytes);
+    if (!info) return reject('unsupported_video', 'The uploaded file isn’t an MP4, WebM or MOV video, so it was deleted.');
+    patch = { ...patch, mime_type: info.mimeType };
   } else {
     const info = sniffAudio(bytes);
     if (!info) return reject('unsupported_audio', 'The uploaded file isn’t a supported audio file (MP3, WAV, OGG, WebM, FLAC or M4A), so it was deleted.');
@@ -188,6 +201,6 @@ export async function readyFile(admin: Client, file: AiFile): Promise<{ file: Ai
 export async function useFile(admin: Client, workspaceId: string, id: string, kind: FileKind) {
   const file = await workspaceFile(admin, workspaceId, id);
   if (!file) throw new FileError('file_not_found', 'There is no file with that ID in this key’s workspace.');
-  if (file.kind !== kind) throw new FileError('wrong_file_kind', `That file is ${file.kind === 'image' ? 'an image' : 'audio'}, not ${kind === 'image' ? 'an image' : 'audio'}.`);
+  if (file.kind !== kind) throw new FileError('wrong_file_kind', `That file is ${KIND_NAME[file.kind as FileKind]}, not ${KIND_NAME[kind]}.`);
   return readyFile(admin, file);
 }

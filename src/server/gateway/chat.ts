@@ -16,6 +16,7 @@ import {
   type Deployment,
   type ModelRow,
 } from '@/server/ai/provider';
+import { readsVideo, videoCapabilitiesOf } from '@/server/ai/catalog';
 import { businessContextBlock, runText, systemPrompt } from '@/server/ai/text';
 import { useFile } from '@/server/ai/media';
 import { mediaFailure } from './files';
@@ -61,7 +62,24 @@ export function publicModel(row: ModelRow, deployments: Deployment[]) {
       audio: { task: a.task, voices: a.task === 'speech' ? a.voices : [] },
     };
   }
+  if (row.modality === 'video') {
+    const v = videoCapabilitiesOf(row);
+    return {
+      id: row.slug,
+      object: 'model' as const,
+      created: Math.floor(new Date(row.created_at).getTime() / 1000),
+      owned_by: 'dazuvo',
+      name: row.display_name,
+      description: row.description,
+      category: 'video',
+      modalities: { input: v.fromImage ? ['text', 'image'] : ['text'], output: ['video'] },
+      context_window: null,
+      version: row.version || null,
+      video: { task: v.task, durations: v.durations, sizes: v.sizes, from_image: v.fromImage },
+    };
+  }
   const caps = capabilitiesOf(row, deployments);
+  const watches = readsVideo(row);
   return {
     id: row.slug,
     object: 'model' as const,
@@ -70,9 +88,10 @@ export function publicModel(row: ModelRow, deployments: Deployment[]) {
     name: row.display_name,
     description: row.description,
     category: row.category,
-    modalities: { input: caps.attachments ? ['text', 'image'] : ['text'], output: ['text'] },
+    modalities: { input: [...(caps.attachments ? ['text', 'image'] : ['text']), ...(watches ? ['video'] : [])], output: ['text'] },
     context_window: row.context_window,
     version: row.version || null,
+    ...(watches ? { video: { understanding: true } } : {}),
   };
 }
 
@@ -276,7 +295,7 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
     }
     if (row.modality !== 'text') {
       await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 400, errorCode: 'unsupported_model', error: 'Not a text model' });
-      throw errors.invalid(`${row.display_name} isn’t a chat model. Use it with the endpoint for ${row.modality === 'image' ? 'images (POST /v1/images/generations)' : 'audio (POST /v1/audio/…)'}, or name a chat model.`, 'model', 'unsupported_model');
+      throw errors.invalid(`${row.display_name} isn’t a chat model. Use it with the endpoint for ${row.modality === 'image' ? 'images (POST /v1/images/generations)' : row.modality === 'video' ? 'video (POST /v1/videos/generations)' : 'audio (POST /v1/audio/…)'}, or name a chat model.`, 'model', 'unsupported_model');
     }
     selection = row.id;
   }

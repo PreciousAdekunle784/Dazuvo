@@ -203,6 +203,23 @@ $$);
 The provider list then says "at the last scheduled reading". To stop it:
 `select cron.unschedule('dazuvo-inference-poll');`.
 
+Video and other background jobs use the same secret. This schedule moves
+along jobs nobody is reading and picks up ones whose worker stopped; without
+it, a job waits until a client reads it:
+
+```sql
+select cron.schedule('dazuvo-jobs', '* * * * *', $$
+  select net.http_post(
+    url := 'https://<your-app>.vercel.app/api/internal/jobs/run',
+    headers := jsonb_build_object(
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'dazuvo_cron_secret')
+    )
+  );
+$$);
+```
+
+To stop it: `select cron.unschedule('dazuvo-jobs');`.
+
 ## 7. Evaluate before switching it on
 
 - First send the model the kinds of request DAZUVO's people will send,

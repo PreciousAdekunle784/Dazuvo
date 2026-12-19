@@ -63,6 +63,9 @@ export default defineConfig({
         DAZUVO_PROVIDER_CACHE_MS: '0',
         // Test-only secret for the scheduled health poll. Never use this value anywhere else.
         DAZUVO_CRON_SECRET: 'e2e-only-cron-secret-0123456789abcdef0123',
+        // Background jobs retry and check on model servers quickly, so the video tests don't wait.
+        DAZUVO_JOB_BACKOFF_MS: '200',
+        DAZUVO_JOB_POLL_MS: '200',
       },
     },
   ],

@@ -23,6 +23,7 @@ export type ConnectionInfo = {
   stt: boolean;
   tts: boolean;
   images: boolean;
+  video: boolean;
   canList: boolean;
 };
 export type ModelInfo = {
@@ -44,6 +45,10 @@ export type ModelInfo = {
   /** For audio models: which way it goes, and a speech model's voices. */
   task: 'transcription' | 'speech' | null;
   voices: string[];
+  /** For video models: the clip lengths it makes and whether it starts from an image. For chat models: whether it watches video. */
+  durations: number[];
+  fromImage: boolean;
+  watchesVideo: boolean;
   context_window: number | null;
   input_cost_per_mtok: number | null;
   output_cost_per_mtok: number | null;
@@ -98,15 +103,16 @@ const CATEGORIES = [
 ];
 
 /** What a model does, as the form offers it. Audio models are stored as modality 'audio' with a task. */
-type Kind = 'text' | 'image' | 'transcription' | 'speech';
-const fits = (c: ConnectionInfo, kind: Kind) => ({ text: c.chat, image: c.images, transcription: c.stt, speech: c.tts })[kind];
+type Kind = 'text' | 'image' | 'transcription' | 'speech' | 'video';
+const fits = (c: ConnectionInfo, kind: Kind) => ({ text: c.chat, image: c.images, transcription: c.stt, speech: c.tts, video: c.video })[kind];
 
 /** Adds a model to the registry, or edits one. `model` absent means a new one. */
 export function ModelForm({ model, connections }: { model?: ModelInfo; connections: ConnectionInfo[] }) {
   const [state, action] = useActionState<ActionState, FormData>(saveModelAction, {});
-  const [modality, setModality] = useState<Kind>(model?.modality === 'image' ? 'image' : model?.modality === 'audio' && model.task ? model.task : 'text');
+  const [modality, setModality] = useState<Kind>(model?.modality === 'image' || model?.modality === 'video' ? model.modality : model?.modality === 'audio' && model.task ? model.task : 'text');
   const modalitySelect = useRef<HTMLSelectElement>(null);
   const image = modality === 'image';
+  const video = modality === 'video';
   const audio = modality === 'transcription' || modality === 'speech';
   const chat = modality === 'text';
   const serves = (c: ConnectionInfo) => fits(c, modality);
@@ -141,6 +147,7 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
           <option value="image">Images (making or editing them)</option>
           <option value="transcription">Speech to text (transcription)</option>
           <option value="speech">Text to speech (spoken audio)</option>
+          <option value="video">Video (making short clips)</option>
         </select>
       </Field>
       <div className="field-row">
@@ -212,11 +219,28 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
           {e.generate && <p className="field__error">{e.generate}</p>}
         </>
       )}
+      {video && (
+        <>
+          <div className="field-row">
+            <Field label="Clip lengths (seconds)" htmlFor={`${p}-durations`} optional error={e.durations} hint="Whole seconds, separated by commas. The first is the default. Left empty, the length is left to the server.">
+              <input id={`${p}-durations`} name="durations" className="input mono" defaultValue={model?.durations.join(', ')} maxLength={100} placeholder="4, 8" />
+            </Field>
+            <Field label="Sizes it makes" htmlFor={`${p}-vsizes`} optional error={e.sizes} hint="WIDTHxHEIGHT, separated by commas. The first is the default. Left empty, any size is passed to the server.">
+              <input id={`${p}-vsizes`} name="sizes" className="input mono" defaultValue={model?.sizes.join(', ')} maxLength={200} placeholder="1280x720, 720x1280" />
+            </Field>
+          </div>
+          <label className="check">
+            <input type="checkbox" name="fromImage" defaultChecked={model?.fromImage} />
+            <span>Can start from an image as the first frame. Only tick this if the server really accepts one.</span>
+          </label>
+          <p className="small muted">Clips are made in the background: POST /v1/videos/generations returns a job to check with GET /v1/jobs/{'{id}'}.</p>
+        </>
+      )}
       <Field label="Description" htmlFor={`${p}-desc`} optional error={e.description}>
         <input id={`${p}-desc`} name="description" className="input" defaultValue={model?.description} maxLength={300} />
       </Field>
       <Field label="Best for" htmlFor={`${p}-use`} optional error={e.intended_use}>
-        <input id={`${p}-use`} name="intended_use" className="input" defaultValue={model?.intended_use} maxLength={200} placeholder={image ? 'Product shots and banners' : audio ? 'Call notes and voice-overs' : 'Quick questions and edits'} />
+        <input id={`${p}-use`} name="intended_use" className="input" defaultValue={model?.intended_use} maxLength={200} placeholder={image ? 'Product shots and banners' : video ? 'Short product clips' : audio ? 'Call notes and voice-overs' : 'Quick questions and edits'} />
       </Field>
       <div className="field-row">
         {chat && (
@@ -276,6 +300,12 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
           <span>Reads attached files (images, PDFs, text). Only tick this if the model really accepts them.</span>
         </label>
       )}
+      {chat && (
+        <label className="check">
+          <input type="checkbox" name="watchesVideo" defaultChecked={model?.watchesVideo} />
+          <span>Watches video (POST /v1/videos/understandings, with the Video permission). Only tick this if the model really accepts video.</span>
+        </label>
+      )}
       {chat && conn?.supportsWebSearch && (
         <label className="check">
           <input type="checkbox" name="webSearch" defaultChecked={model?.webSearch} />
@@ -287,7 +317,9 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
         <span>
           {image
             ? 'Switched on: API keys with the Images permission can use it.'
-            : audio
+            : video
+              ? 'Switched on: API keys with the Video permission can use it.'
+              : audio
               ? 'Switched on: API keys with the Audio permission can use it.'
               : 'Switched on: people can choose it, and DAZUVO Auto can route to it.'}
         </span>

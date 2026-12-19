@@ -1,7 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
-import { NextResponse } from 'next/server';
-import { cronSecret } from '@/server/env';
-import { consume } from '@/server/security/rateLimit';
+import { cronJson as json, refuseUnlessScheduler } from '@/server/security/cron';
 import { loadConnections, pollProviders } from '@/server/ai/provider';
 
 /**
@@ -13,24 +10,9 @@ import { loadConnections, pollProviders } from '@/server/ai/provider';
  */
 export const dynamic = 'force-dynamic';
 
-const json = (status: number, body: unknown) => NextResponse.json(body, { status, headers: { 'cache-control': 'no-store' } });
-
-function authorised(req: Request, secret: string) {
-  const given = req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? '';
-  // Compare digests so the comparison takes the same time whatever the length.
-  const a = createHash('sha256').update(given).digest();
-  const b = createHash('sha256').update(secret).digest();
-  return given.length > 0 && timingSafeEqual(a, b);
-}
-
 async function poll(req: Request) {
-  const secret = cronSecret();
-  if (!secret) return json(503, { error: { code: 'not_configured', message: 'DAZUVO_CRON_SECRET isn’t set on this server.' } });
-  if (!authorised(req, secret)) {
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    if (!(await consume('apiAuth', ip))) return json(429, { error: { code: 'rate_limited', message: 'Too many failed attempts. Wait a minute.' } });
-    return json(401, { error: { code: 'unauthorised', message: 'A valid Bearer secret is required.' } });
-  }
+  const refused = await refuseUnlessScheduler(req);
+  if (refused) return refused;
   const registry = await loadConnections({ fresh: true });
   const results = await pollProviders(registry.list());
   return json(200, {

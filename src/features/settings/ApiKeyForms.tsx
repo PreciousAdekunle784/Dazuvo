@@ -29,6 +29,8 @@ const SCOPE_LABEL: Record<string, string> = {
   business_context: 'Business Brain',
   images: 'Images',
   audio: 'Audio',
+  video: 'Video',
+  jobs: 'Jobs',
 };
 
 /** Shows a just-made key once, with a copy button. */
@@ -95,6 +97,16 @@ export function CreateApiKeyForm({ models }: { models: KeyModel[] }) {
         <label className="check">
           <input type="checkbox" name="scopes" value="audio" />
           <span>Audio: turn speech into text and text into speech (POST /v1/audio/transcriptions and /v1/audio/speech), and upload, fetch or delete this workspace’s audio files.</span>
+        </label>
+        <label className="check">
+          <input type="checkbox" name="scopes" value="video" />
+          <span>
+            Video: make short clips and ask questions about videos (POST /v1/videos/generations and /v1/videos/understandings), follow or cancel those jobs, and upload, fetch or delete this workspace’s video files.
+          </span>
+        </label>
+        <label className="check">
+          <input type="checkbox" name="scopes" value="jobs" />
+          <span>Jobs: check on or cancel this workspace’s background jobs (GET /v1/jobs/{'{id}'}) without being able to start new ones.</span>
         </label>
         {e.scopes && (
           <p className="field__error" id="k-scopes-error">

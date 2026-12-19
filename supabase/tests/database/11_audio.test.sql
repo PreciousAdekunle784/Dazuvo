@@ -52,7 +52,7 @@ select throws_ok(
   '23514', null, 'nor an image file an audio type');
 select throws_ok(
   $$ insert into ai_files (workspace_id, kind, purpose, storage_path, mime_type, size_bytes, request_id, model_slug)
-     values ((select v from ids where k = 'ws'), 'video', 'generated', (select v from ids where k = 'ws')::text || '/v/x.mp4', 'video/mp4', 10, gen_random_uuid(), 'm') $$,
+     values ((select v from ids where k = 'ws'), 'document', 'generated', (select v from ids where k = 'ws')::text || '/d/x.pdf', 'application/pdf', 10, gen_random_uuid(), 'm') $$,
   '23514', null, 'other kinds of file are refused');
 select throws_ok(
   $$ insert into ai_files (workspace_id, kind, purpose, storage_path, mime_type, size_bytes, request_id, model_slug)
@@ -62,7 +62,7 @@ select throws_ok(
 -- ── Direct uploads ────────────────────────────────────────────────────
 insert into ai_files (workspace_id, kind, purpose, status, storage_path, mime_type, size_bytes, request_id)
 values ((select v from ids where k = 'ws'), 'audio', 'uploaded', 'pending', (select v from ids where k = 'ws')::text || '/uploads/u.wav', 'audio/wav', 5000000, gen_random_uuid());
-select is((select count(*)::int from ai_files where status = 'pending' and model_slug is null), 1, 'an upload waits as pending, made by no model');
+select is((select count(*)::int from ai_files where status = 'pending' and model_slug is null and workspace_id = (select v from ids where k = 'ws')), 1, 'an upload waits as pending, made by no model');
 select throws_ok(
   $$ insert into ai_files (workspace_id, kind, purpose, status, storage_path, mime_type, size_bytes, request_id, model_slug)
      values ((select v from ids where k = 'ws'), 'audio', 'speech', 'pending', (select v from ids where k = 'ws')::text || '/audio/p.wav', 'audio/wav', 10, gen_random_uuid(), 'm') $$,
@@ -78,7 +78,7 @@ select is((select count(*)::int from ai_files where workspace_id = (select v fro
 select pg_temp.reset_role();
 
 -- ── Storage ───────────────────────────────────────────────────────────
-select is((select file_size_limit from storage.buckets where id = 'ai-media'), 26214400::bigint, 'the bucket takes files up to 25 MB');
+select ok((select file_size_limit >= 26214400 from storage.buckets where id = 'ai-media'), 'the bucket takes audio files up to 25 MB');
 select ok(
   (select allowed_mime_types @> array['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/mp4', 'image/png'] and not public from storage.buckets where id = 'ai-media'),
   'the private bucket takes the supported audio and image types');

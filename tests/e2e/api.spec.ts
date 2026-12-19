@@ -191,7 +191,8 @@ test('the API refuses bad keys, missing permissions, unknown models and bad requ
   await expectError(await chat(request, key, { model: 'mock-fast', messages: [{ role: 'system', content: 'x' }] }), 400, 'invalid_request');
   await expectError(await request.post('/v1/chat/completions', { headers: { ...auth(key), 'Content-Type': 'application/json' }, data: Buffer.from('{not json') }), 400, 'invalid_json');
   await expectError(await request.post('/v1/chat/completions', { headers: { ...auth(key), 'Content-Type': 'text/plain' }, data: 'hi' }), 400, 'unsupported_content_type');
-  await expectError(await request.post('/v1/videos/generations', { headers: auth(key) }), 404, 'not_found');
+  await expectError(await request.post('/v1/videos/generations', { headers: auth(key) }), 403, 'missing_scope');
+  await expectError(await request.post('/v1/realtime/sessions', { headers: auth(key) }), 404, 'not_found');
   await expectError(await request.get('/v1', { headers: auth(key) }), 404, 'not_found');
   const wrongMethod = await expectError(await request.delete('/v1/models', { headers: auth(key) }), 405, 'method_not_allowed');
   expect(wrongMethod.message).toContain('GET');

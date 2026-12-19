@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireAdmin } from '@/server/auth/session';
 import { audioCapabilitiesOf, deploymentsOf, imageCapabilitiesOf, loadConnections, loadRoutingContext } from '@/server/ai/provider';
+import { videoCapabilitiesOf } from '@/server/ai/catalog';
 import { connectionInfo } from '@/features/admin/aiInfo';
 import { AiNav } from '@/features/admin/AiNav';
 import { PageHead } from '@/ui/Feedback';
@@ -28,7 +29,7 @@ export default async function AdminAi() {
     supabase.from('ai_settings').select('*, editor:profiles!ai_settings_updated_by_fkey(full_name, email)').eq('id', true).single(),
     supabase
       .from('ai_requests')
-      .select('kind, provider, model, status, input_tokens, output_tokens, audio_ms, characters, image_count, cost_estimate, latency_ms, error, created_at')
+      .select('kind, provider, model, status, input_tokens, output_tokens, audio_ms, video_ms, characters, image_count, cost_estimate, latency_ms, error, created_at')
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .limit(5000),
@@ -45,6 +46,7 @@ export default async function AdminAi() {
     const caps = (r.capabilities ?? {}) as Record<string, unknown>;
     const img = imageCapabilitiesOf(r);
     const aud = audioCapabilitiesOf(r);
+    const vid = videoCapabilitiesOf(r);
     return {
       id: r.id,
       provider: r.provider,
@@ -63,6 +65,9 @@ export default async function AdminAi() {
       maxImages: img.maxImages,
       task: aud.task,
       voices: aud.voices,
+      durations: vid.durations,
+      fromImage: vid.fromImage,
+      watchesVideo: r.modality === 'text' && caps.video === true,
       context_window: r.context_window,
       input_cost_per_mtok: r.input_cost_per_mtok === null ? null : Number(r.input_cost_per_mtok),
       output_cost_per_mtok: r.output_cost_per_mtok === null ? null : Number(r.output_cost_per_mtok),
@@ -78,16 +83,17 @@ export default async function AdminAi() {
   const live = models.filter((m) => m.enabled && (servable.get(m.id)?.length ?? 0) > 0);
 
   // Usage over the last week, grouped by service and model.
-  type Row = { key: string; kind: string; model: string; refused: boolean; requests: number; errors: number; input: number; output: number; audioMs: number; chars: number; images: number; cost: number; latency: number[] };
+  type Row = { key: string; kind: string; model: string; refused: boolean; requests: number; errors: number; input: number; output: number; audioMs: number; videoMs: number; chars: number; images: number; cost: number; latency: number[] };
   const usage = new Map<string, Row>();
   for (const e of events ?? []) {
     const key = `${e.kind}:${e.provider}:${e.model}`;
-    const u = usage.get(key) ?? { key, kind: e.kind, model: e.model, refused: e.provider === 'none', requests: 0, errors: 0, input: 0, output: 0, audioMs: 0, chars: 0, images: 0, cost: 0, latency: [] };
+    const u = usage.get(key) ?? { key, kind: e.kind, model: e.model, refused: e.provider === 'none', requests: 0, errors: 0, input: 0, output: 0, audioMs: 0, videoMs: 0, chars: 0, images: 0, cost: 0, latency: [] };
     u.requests++;
     if (e.status === 'error') u.errors++;
     u.input += e.input_tokens ?? 0;
     u.output += e.output_tokens ?? 0;
     u.audioMs += e.audio_ms ?? 0;
+    u.videoMs += e.video_ms ?? 0;
     u.chars += e.characters ?? 0;
     u.images += e.image_count ?? 0;
     u.cost += Number(e.cost_estimate ?? 0);
@@ -145,7 +151,7 @@ export default async function AdminAi() {
                           <div className="small faint mono">{m.model_id}</div>
                         </td>
                         <td className="muted">
-                          {m.modality === 'image' ? 'Image' : m.modality === 'audio' ? (m.task === 'speech' ? 'Text to speech' : 'Speech to text') : (CATEGORY_LABEL[m.category] ?? m.category)}
+                          {m.modality === 'image' ? 'Image' : m.modality === 'video' ? 'Video' : m.modality === 'audio' ? (m.task === 'speech' ? 'Text to speech' : 'Speech to text') : (CATEGORY_LABEL[m.category] ?? m.category)}
                         </td>
                         <td className="small">
                           {label.get(m.provider) ?? m.provider}
@@ -267,10 +273,12 @@ export default async function AdminAi() {
                           )}
                         </td>
                         <td className="small muted">
-                          {u.kind === 'chat'
+                          {u.kind === 'chat' || u.kind === 'video_understanding'
                             ? `${num(u.input)} in · ${num(u.output)} out tokens`
                             : u.kind === 'transcription'
                               ? `${Math.round(u.audioMs / 1000)} s of audio`
+                              : u.kind === 'video_generation'
+                                ? `${Math.round(u.videoMs / 1000)} s of video`
                               : u.kind.startsWith('image_')
                                 ? `${num(u.images)} image${u.images === 1 ? '' : 's'}`
                                 : `${num(u.chars)} characters`}

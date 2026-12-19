@@ -10,7 +10,7 @@ change their base URL and key.
 | Base URL | `https://dazuvo.vercel.app/v1` for now. It moves to `https://api.dazuvo.com/v1` once that domain exists; the paths stay the same. Settings → API keys shows the current one. |
 | Auth | `Authorization: Bearer dzv_…` with a workspace API key |
 | Format | JSON in, JSON out (or server-sent events when streaming) |
-| Status | **Available:** models, chat completions, images, audio and files. Video and jobs are planned contracts and answer `404 not_found` today. |
+| Status | **Available:** models, chat completions, images, audio, video (as jobs), jobs and files. |
 
 ## Endpoints at a glance
 
@@ -22,12 +22,14 @@ change their base URL and key.
 | `POST /v1/images/edits` | `images` | Available |
 | `POST /v1/audio/transcriptions` | `audio` | Available |
 | `POST /v1/audio/speech` | `audio` | Available |
-| `POST /v1/files` | `images` or `audio`, by the file's kind | Available (direct uploads, for audio or images too large for a request body) |
-| `GET /v1/files/{file_id}` | `images` or `audio`, by the file's kind | Available |
-| `GET /v1/files/{file_id}/content` | `images` or `audio`, by the file's kind | Available |
-| `DELETE /v1/files/{file_id}` | `images` or `audio`, by the file's kind | Available |
-| `POST /v1/videos/generations` | `video` | Not yet available |
-| `GET /v1/jobs/{job_id}` | `jobs` | Not yet available |
+| `POST /v1/videos/generations` | `video` | Available (answers with a job) |
+| `POST /v1/videos/understandings` | `video` | Available (answers with a job) |
+| `GET /v1/jobs/{job_id}` | `jobs` or `video` | Available |
+| `POST /v1/jobs/{job_id}/cancel` | `jobs` or `video` | Available |
+| `POST /v1/files` | `images`, `audio` or `video`, by the file's kind | Available (direct uploads, for files too large for a request body) |
+| `GET /v1/files/{file_id}` | `images`, `audio` or `video`, by the file's kind | Available |
+| `GET /v1/files/{file_id}/content` | `images`, `audio` or `video`, by the file's kind | Available |
+| `DELETE /v1/files/{file_id}` | `images`, `audio` or `video`, by the file's kind | Available |
 
 ## Authentication
 
@@ -150,6 +152,11 @@ Audio models have `category: "audio"` and an `audio` object:
 `{ "task": "transcription", "voices": [] }` for speech to text (modalities
 audio in, text out), or `{ "task": "speech", "voices": ["…"] }` for text to
 speech (text in, audio out), listing the voices it speaks.
+Video models have `category: "video"` and a `video` object:
+`{ "task": "generation", "durations": [4, 8], "sizes": ["1280x720"], "from_image": true }`
+(an empty list means the model server decides). Chat models that can watch
+video list `"video"` among their input modalities and have
+`"video": { "understanding": true }`.
 
 Model IDs are set by DAZUVO's administrators (Admin → AI, "API model ID").
 Don't hard-code a list: read it from this endpoint.
@@ -410,16 +417,17 @@ curl https://dazuvo.vercel.app/v1/audio/speech \
 
 ## Files
 
-Images made by `/v1/images/*`, speech kept from `/v1/audio/speech` and audio
-you upload are kept privately for the workspace whose key made them. Image
-files need a key with the `images` permission and audio files the `audio`
+Images made by `/v1/images/*`, speech kept from `/v1/audio/speech`, videos
+made by `/v1/videos/generations` and files you upload are kept privately for
+the workspace whose key made them. Image files need a key with the `images`
+permission, audio files the `audio` permission and video files the `video`
 permission (`403 missing_scope` otherwise), and only keys of the same
 workspace can reach them. Any other ID answers `404 file_not_found`, whether
 or not it exists elsewhere. They aren't public: the storage bucket is private,
 and links are signed and expire.
 
-- `GET /v1/files/{file_id}`: `{ id, object: "file", kind ("image" or
-  "audio"), purpose ("generated", "edited", "speech" or "uploaded"), status
+- `GET /v1/files/{file_id}`: `{ id, object: "file", kind ("image",
+  "audio" or "video"), purpose ("generated", "edited", "speech" or "uploaded"), status
   ("pending" or "ready"), mime_type, size_bytes, width, height, model,
   request_id, created, url, expires_at }`, with a fresh hour-long link
   (`url: null` while an upload is pending).
@@ -432,10 +440,11 @@ A file of the wrong kind for a request (audio sent as an image, say) answers
 
 ### Uploading large files: `POST /v1/files`
 
-Request bodies are limited to about 4 MB, so audio or images up to 25 MB are
-sent straight to storage instead (images need the `images` permission, as PNG,
-JPEG or WebP, and are used as `image_file_id` in edits or `image_file` in
-chat):
+Request bodies are limited to about 4 MB, so audio or images up to 25 MB, and
+videos up to 50 MB, are sent straight to storage instead (images need the
+`images` permission, as PNG, JPEG or WebP, and are used as `image_file_id` in
+edits or `image_file` in chat; videos need the `video` permission, as MP4,
+WebM or QuickTime, and are used as `file_id` in video understanding):
 
 1. `POST /v1/files` with JSON `{ "kind": "audio", "mime_type": "audio/mpeg",
    "size_bytes": 7340032 }`. The answer is `201` with `{ id, object: "file",
@@ -446,8 +455,8 @@ chat):
 3. Send the `id` as `file_id`. On first use DAZUVO checks the bytes: audio
    that isn't one of the supported types is deleted and answers
    `400 unsupported_audio`. Until the bytes arrive, the file is `pending` and
-   using it answers `409 upload_incomplete`. (Images are checked the same way,
-   with `unsupported_image`.)
+   using it answers `409 upload_incomplete`. (Images and videos are checked
+   the same way, with `unsupported_image` and `unsupported_video`.)
 
 ```bash
 curl https://dazuvo.vercel.app/v1/files -H "Authorization: Bearer $DAZUVO_API_KEY" \
@@ -458,17 +467,94 @@ curl -X PUT "<upload.url>" -H "Content-Type: audio/mpeg" --data-binary @meeting.
 Files are kept until you delete them. Automatic expiry, and clearing uploads
 that were started but never sent, aren't in place yet.
 
-## Planned contracts (not yet available)
+## Video and jobs
 
-These describe the intended shape so integrations can plan. They aren't
-served: each path returns `404 not_found` until it ships, and the details may
-change before then. Long-running work returns a job, polled with
-`GET /v1/jobs/{job_id}`. Input media will be uploaded with the request (or
-referenced by a DAZUVO file ID, as audio is). DAZUVO won't fetch arbitrary URLs you send,
-so server-side requests can't be pointed at internal addresses. Results will
-be private files served through short-lived signed URLs.
+Video work takes longer than one request, so it runs as a **job**. The request
+is checked and answered at once with `202` and the job; you then read the job
+with `GET /v1/jobs/{job_id}` until it has finished. Send an `Idempotency-Key`
+header when you create one, so a retry after a dropped connection gets the
+same job rather than a second.
 
-| Endpoint | Request | Response |
+DAZUVO never fetches a URL you send: input video is uploaded with
+`POST /v1/files` first, and results are private files reached through signed
+links that expire after an hour (read the job again for a fresh one).
+
+### `POST /v1/videos/generations`
+
+A video model (`video.task: "generation"`) makes a short clip. JSON body:
+
+| Field | Type | Notes |
 | --- | --- | --- |
-| `POST /v1/videos/generations` | JSON: `model`, `prompt`, optional `image` file ID, `duration_s`, `resolution` | `202` with `{ id, object: "job", status: "queued" }` |
-| `GET /v1/jobs/{job_id}` | | `{ id, object: "job", status: "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled", result, error, created, updated }`, visible only to keys of the same workspace |
+| `model` | string, required | A video model's ID. `dazuvo-auto` is refused. |
+| `prompt` | string, required | 1–4,000 characters. |
+| `seconds` | integer | One of the model's `video.durations` when it lists any (`400 unsupported_duration` otherwise). Default: the first listed. `duration_s` is accepted as another name for it. |
+| `size` | string | `WIDTHxHEIGHT`, one of the model's `video.sizes` when it lists any (`400 unsupported_size`). Default: the first listed. `resolution` is accepted as another name for it. |
+| `image_file_id` | string | An image of this workspace to start from, for models with `video.from_image` (`400 unsupported_input` otherwise). Needs the `images` permission too. `image` is accepted as another name for it. |
+
+```bash
+curl https://dazuvo.vercel.app/v1/videos/generations \
+  -H "Authorization: Bearer $DAZUVO_API_KEY" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: launch-teaser-1" \
+  -d '{"model": "<video model>", "prompt": "A paper boat drifting on a pond at dawn", "seconds": 4}'
+```
+
+When it succeeds, the job's `result.file` is the video: `{ id, object:
+"file", kind: "video", mime_type, size_bytes, duration_ms, url, expires_at }`.
+DAZUVO checks the bytes the model server sends back and keeps only a real
+MP4, WebM or QuickTime video of at most 50 MB.
+
+### `POST /v1/videos/understandings`
+
+A chat model that watches video (`video.understanding`) answers a prompt about
+an uploaded video. JSON body: `model`, `file_id` (a video of this workspace),
+optional `prompt` (default "Describe what happens in this video.") and
+`max_tokens`. The job's `result` is `{ "text": "…" }`.
+
+### `GET /v1/jobs/{job_id}`
+
+```json
+{
+  "id": "6b1f…",
+  "object": "job",
+  "kind": "video_generation",
+  "status": "running",
+  "model": "<video model>",
+  "progress": 50,
+  "result": null,
+  "error": null,
+  "created": 1797600000,
+  "updated": 1797600012,
+  "finished": null,
+  "dazuvo": { "request_id": "…", "requested_model": "…", "served_by": "dazuvo", "deployment_fallback": false, "attempts": 0 }
+}
+```
+
+`status` is `queued`, `running`, `succeeded`, `failed` or `cancelled`.
+`progress` (0–100) is what the model server reports, when it reports one.
+Only keys of the job's workspace can read it; any other ID answers
+`404 job_not_found`. A key with only the `jobs` permission can follow and
+cancel the workspace's jobs but not start new ones.
+
+Poll every few seconds; how long a job takes depends on the model and the
+server running it. A job that fails says why in `error.code`:
+
+| Code | Meaning |
+| --- | --- |
+| `upstream_unavailable`, `upstream_busy` | The model server was down or busy on every try. Busy or unreachable servers are retried with growing waits, up to 4 tries. |
+| `upstream_rejected` | The model server refused the request. Not retried. |
+| `generation_failed` | The model couldn't make this video. Try a different prompt. |
+| `invalid_output` | The model server sent back something that isn't a video. Nothing was kept. |
+| `upstream_job_lost` | The model server no longer has the job. |
+| `model_unavailable` | The model was switched off or removed while the job waited. |
+| `timed_out` | The job ran for more than two hours. |
+| `job_failed` | DAZUVO couldn't finish the job after several tries. |
+
+### `POST /v1/jobs/{job_id}/cancel`
+
+Stops a job that hasn't finished, and asks the model server to stop too. The
+job is returned with `status: "cancelled"`; a job that has already finished
+is returned as it is.
+
+Each job writes one row in the request log under the request that created it,
+with the length of video made or watched. Finished jobs are deleted after 30
+days; their videos stay until you delete them.

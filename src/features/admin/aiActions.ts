@@ -53,12 +53,21 @@ const modelSchema = z.object({
     .refine((v) => v === '' || (/^[a-z0-9][a-z0-9.-]{1,62}$/.test(v) && v !== 'dazuvo-auto'), 'Use lowercase letters, numbers, dots and dashes (2–63 characters).'),
   description: z.string().trim().max(300, 'Use 300 characters or fewer.'),
   intended_use: z.string().trim().max(200, 'Use 200 characters or fewer.'),
-  modality: z.enum(['text', 'image', 'transcription', 'speech'], 'Choose what the model does.'),
+  modality: z.enum(['text', 'image', 'transcription', 'speech', 'video'], 'Choose what the model does.'),
   category: z.enum(['fast', 'reasoning', 'creative'], 'Choose a category.'),
   attachments: z.boolean(),
   webSearch: z.boolean(),
   generate: z.boolean(),
   edit: z.boolean(),
+  fromImage: z.boolean(),
+  watchesVideo: z.boolean(),
+  durations: z
+    .string()
+    .max(100)
+    .transform((v) => [...new Set(v.split(/[\s,]+/).filter(Boolean))])
+    .refine((list) => list.length <= 8, 'List up to 8 lengths.')
+    .refine((list) => list.every((x) => /^\d{1,3}$/.test(x) && Number(x) >= 1 && Number(x) <= 120), 'Use whole seconds from 1 to 120, separated by commas.')
+    .transform((list) => list.map(Number)),
   sizes: z
     .string()
     .max(200)
@@ -108,6 +117,9 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
     webSearch: fd.get('webSearch') === 'on',
     generate: fd.get('generate') === 'on',
     edit: fd.get('edit') === 'on',
+    fromImage: fd.get('fromImage') === 'on',
+    watchesVideo: fd.get('watchesVideo') === 'on',
+    durations: fd.get('durations') ?? '',
     sizes: fd.get('sizes') ?? '',
     max_images: fd.get('max_images') || 1,
     voices: fd.get('voices') ?? '',
@@ -123,16 +135,17 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
     routing_strategy: fd.get('routing_strategy') ?? '',
   });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
-  const { id, attachments, webSearch, generate, edit, sizes, max_images, voices, slug, modality: kind, ...v } = parsed.data;
+  const { id, attachments, webSearch, generate, edit, sizes, max_images, voices, durations, fromImage, watchesVideo, slug, modality: kind, ...v } = parsed.data;
   const registry = await loadConnections({ fresh: true });
   const connection = registry.get(v.provider);
   if (!connection) return { errors: { provider: 'Choose a provider.' } };
   const image = kind === 'image';
+  const video = kind === 'video';
   const audio = kind === 'transcription' || kind === 'speech';
-  const needs = { text: 'chat', image: 'images', transcription: 'stt', speech: 'tts' } as const;
+  const needs = { text: 'chat', image: 'images', transcription: 'stt', speech: 'tts', video: 'video' } as const;
   if (!connection.offers.includes(needs[kind])) {
-    const what = { text: 'chat', image: 'image', transcription: 'speech-to-text', speech: 'text-to-speech' }[kind];
-    return { errors: { provider: `This provider can’t serve ${what} models.${image ? ' vLLM serves language models only.' : ''}` } };
+    const what = { text: 'chat', image: 'image', transcription: 'speech-to-text', speech: 'text-to-speech', video: 'video' }[kind];
+    return { errors: { provider: `This provider can’t serve ${what} models.${image || video ? ' vLLM serves language models only.' : ''}` } };
   }
   if (image && !generate && !edit) return { errors: { generate: 'Tick what the model can do: make images, edit them, or both.' } };
   if (kind === 'speech' && !voices.length) return { errors: { voices: 'List at least one voice, exactly as the model server names it.' } };
@@ -141,14 +154,16 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
   const derived = v.display_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
   const capabilities = image
     ? { generate, edit, sizes, maxImages: max_images }
-    : audio
-      ? { task: kind, ...(kind === 'speech' && { voices }) }
-      : { attachments, webSearch: webSearch && !!connection?.supportsWebSearch };
-  // Image and audio models have no chat category, context window or token prices: Auto never routes chat to them.
+    : video
+      ? { task: 'generation', durations, sizes, fromImage }
+      : audio
+        ? { task: kind, ...(kind === 'speech' && { voices }) }
+        : { attachments, webSearch: webSearch && !!connection?.supportsWebSearch, video: watchesVideo };
+  // Image, video and audio models have no chat category, context window or token prices: Auto never routes chat to them.
   const row = {
     ...v,
     modality: audio ? ('audio' as const) : kind,
-    ...((image || audio) && { category: 'creative' as const, context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null }),
+    ...((image || audio || video) && { category: 'creative' as const, context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null }),
     slug: slug || (derived.length >= 2 ? derived : `model-${Date.now().toString(36)}`),
     capabilities,
   };

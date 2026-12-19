@@ -60,6 +60,37 @@ export interface ImageAdapter {
   edit(input: ImageRequest & { image: AiAttachment; mask?: AiAttachment }): Promise<GeneratedImage[]>;
 }
 
+export type VideoRequest = {
+  /** The provider's own identifier for the model. */
+  model: string;
+  prompt: string;
+  /** Length in seconds; omitted to use the server's default. */
+  seconds?: number;
+  /** "1280x720"; omitted to use the server's default. */
+  size?: string;
+  /** A still to start from, for models that animate an image. */
+  image?: AiAttachment;
+  signal: AbortSignal;
+};
+
+/** Where a model server's video job stands. `progress` is 0–100 when the server reports it. */
+export type VideoJobStatus = { status: 'queued' | 'running' | 'succeeded' | 'failed'; progress?: number; error?: string };
+
+/**
+ * Video generation, which servers run as jobs of their own: DAZUVO sends the
+ * request, checks on it, then collects the video. The video comes back as
+ * bytes: an adapter never fetches a URL a server returns.
+ */
+export interface VideoAdapter {
+  /** Starts a video and returns the server's ID for it. */
+  submit(input: VideoRequest): Promise<{ id: string }>;
+  status(id: string, signal: AbortSignal): Promise<VideoJobStatus>;
+  /** The finished video. */
+  content(id: string, signal: AbortSignal): Promise<{ data: ReadableStream<Uint8Array>; mimeType: string }>;
+  /** Asks the server to stop or delete it. Best effort. */
+  cancel(id: string, signal: AbortSignal): Promise<void>;
+}
+
 /**
  * Realtime, full-duplex conversational audio (speech in and out over one live
  * session, with the model hearing interruptions as they happen).
@@ -157,11 +188,12 @@ export type AiConnection = {
   /** Development-only connections that are not AI and say so. */
   isTest: boolean;
   /** What this kind of connection can provide once configured (for administrators' choices). */
-  offers: ('chat' | 'stt' | 'tts' | 'images')[];
+  offers: ('chat' | 'stt' | 'tts' | 'images' | 'video')[];
   chat?: ChatAdapter;
   stt?: SpeechToTextAdapter;
   tts?: TextToSpeechAdapter;
   images?: ImageAdapter;
+  video?: VideoAdapter;
   realtime?: RealtimeVoiceAdapter;
   /** Lists model identifiers the server offers, for the administrator's connection check. */
   listModels?: (signal: AbortSignal) => Promise<string[]>;
