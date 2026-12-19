@@ -20,7 +20,12 @@ What DAZUVO does with the server once it is registered:
 - It sends no more requests at once than the limit you set. Extra requests go
   to the model's next deployment, or are refused as busy.
 - A server that doesn't start replying within the start limit is abandoned
-  for the next deployment, and the request log records it.
+  for the next deployment, and the request log records it. Reasoning a model
+  streams before its answer counts as a start. The last deployment left is
+  waited for, up to the request time limit.
+- The request time limit is how long DAZUVO waits without hearing from the
+  server, so a long reply that keeps streaming isn't cut off.
+- A server that answered but was slow isn't marked as not responding.
 
 ## 1. Decide
 

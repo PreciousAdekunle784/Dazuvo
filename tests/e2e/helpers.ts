@@ -122,7 +122,7 @@ export const MOCK_SERVERS = ['http://127.0.0.1:4010', 'http://127.0.0.1:4012'] a
 const MOCK_KEY = 'test-key';
 
 /** Sets what a mock server reports at /health and /metrics, and whether its replies stall. */
-export async function mockState(root: string, state: { healthy?: boolean; running?: number; waiting?: number; kv?: number; stallMs?: number }) {
+export async function mockState(root: string, state: { healthy?: boolean; running?: number; waiting?: number; kv?: number; stallMs?: number; quietMs?: number; thinkMs?: number }) {
   const res = await fetch(`${root}/__mock/state`, { method: 'POST', headers: { authorization: `Bearer ${MOCK_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify(state) });
   if (!res.ok) throw new Error(`mock state: ${res.status}`);
   return (await res.json()) as { runpodModelCalls: number };

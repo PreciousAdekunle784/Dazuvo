@@ -197,3 +197,17 @@ test('voice mode is offered only when speech services are configured', async ({ 
   await expect(page.getByRole('button', { name: 'Dictate' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start voice mode' })).toHaveCount(0);
 });
+
+test('the site’s permissions policy lets its own pages use the microphone, and nothing else', async ({ page }) => {
+  const res = await page.goto('/');
+  const policy = res?.headers()['permissions-policy'] ?? '';
+  expect(policy).toContain('microphone=(self)');
+  expect(policy).toContain('camera=()');
+  expect(policy).toContain('geolocation=()');
+  // What Chromium itself decides from that header (the fake microphone in other tests doesn't go through it).
+  const allowed = await page.evaluate(() => {
+    const d = document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } };
+    return d.featurePolicy ? d.featurePolicy.allowsFeature('microphone') : null;
+  });
+  expect(allowed).not.toBe(false);
+});

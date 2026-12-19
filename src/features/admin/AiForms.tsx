@@ -469,6 +469,11 @@ export function CheckConnection({ id, label }: { id: string; label: string }) {
           {pending ? 'Checking…' : 'Check now'}
         </button>
       </div>
+      {result?.ok && result.missing?.length ? (
+        <p className="small field__error" role="alert">
+          {`It doesn’t serve ${result.missing.length === 1 ? 'this model ID' : 'these model IDs'} registered for it: ${result.missing.join(', ')}. Requests for ${result.missing.length === 1 ? 'it' : 'them'} fail. Change the model ID in Models (or the deployment) to one this provider serves.`}
+        </p>
+      ) : null}
       {result && (
         <p className={`small ${result.ok ? 'muted' : 'field__error'}`} role="status">
           {result.ok
@@ -531,10 +536,10 @@ function TimingFields({ p, provider, e, selfHosted }: { p: string; provider?: Pr
         <input type="hidden" name="adapter" value="openai_compatible" />
       )}
       <div className="field-row">
-        <Field label="Request time limit (seconds)" htmlFor={`${p}-timeout`} error={e.timeout_s}>
+        <Field label="Request time limit (seconds)" htmlFor={`${p}-timeout`} error={e.timeout_s} hint="How long DAZUVO waits without hearing from the server. A reply that keeps arriving isn’t cut off.">
           <input id={`${p}-timeout`} name="timeout_s" className="input" inputMode="numeric" defaultValue={Math.round((provider?.timeout_ms ?? 60_000) / 1000)} />
         </Field>
-        <Field label="Start time limit (seconds)" htmlFor={`${p}-start`} error={e.start_timeout_s} hint="If no text has arrived by then, the request moves to the model’s next deployment.">
+        <Field label="Start time limit (seconds)" htmlFor={`${p}-start`} error={e.start_timeout_s} hint="If the model hasn’t started (text, or the reasoning a thinking model streams first), the request moves to the model’s next deployment. The last deployment left is waited for.">
           <input id={`${p}-start`} name="start_timeout_s" className="input" inputMode="numeric" defaultValue={Math.round((provider?.start_timeout_ms ?? 20_000) / 1000)} />
         </Field>
       </div>

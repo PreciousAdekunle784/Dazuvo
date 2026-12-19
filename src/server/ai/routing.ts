@@ -262,7 +262,9 @@ export async function* streamChat(
     opts.outcome.fallback = i > 0;
     let sent = false;
     try {
-      for await (const ev of d.connection.chat!.stream({ ...input, model: d.providerModelId, webSearch: input.webSearch && d.connection.supportsWebSearch })) {
+      // The last deployment that could be tried isn't abandoned for starting slowly (a model that thinks first, say).
+      const lastChance = !opts.failover || attempts >= MAX_ATTEMPTS || i === deployments.length - 1;
+      for await (const ev of d.connection.chat!.stream({ ...input, model: d.providerModelId, webSearch: input.webSearch && d.connection.supportsWebSearch, lastChance })) {
         if (ev.type === 'text') sent = true;
         yield ev;
       }
@@ -270,7 +272,8 @@ export async function* streamChat(
       return;
     } catch (e) {
       if (!(e instanceof AiProviderError)) throw e;
-      if (!SERVER_ANSWERED.has(e.code)) reportHealth(d.connection, false, `${e.code}: ${e.message}`);
+      // A server that answered but was slow is up: it isn't recorded as not responding.
+      if (!SERVER_ANSWERED.has(e.code) && !e.slow) reportHealth(d.connection, false, `${e.code}: ${e.message}`);
       if (sent || input.signal.aborted || !RETRYABLE.has(e.code)) throw e;
       lastError = e;
       console.warn(`[ai] ${d.connection.id} failed (${e.code}); trying the next deployment.`);

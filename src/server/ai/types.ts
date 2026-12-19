@@ -20,6 +20,11 @@ export type AiStreamInput = {
   webSearch?: boolean;
   /** Generation settings from API callers. Adapters pass on the ones their server supports. */
   options?: { temperature?: number; topP?: number; maxTokens?: number; stop?: string[] };
+  /**
+   * No other deployment is left to try, so a slow start isn't abandoned: the
+   * reply is waited for up to the request time limit.
+   */
+  lastChance?: boolean;
   signal: AbortSignal;
 };
 
@@ -206,6 +211,8 @@ export class AiProviderError extends Error {
   constructor(
     message: string,
     readonly code: 'unavailable' | 'auth' | 'not_found' | 'rate_limited' | 'bad_request' | 'failed' = 'failed',
+    /** The server answered, but too slowly (it is up, so it isn't recorded as not responding). */
+    readonly slow = false,
   ) {
     super(message);
     this.name = 'AiProviderError';

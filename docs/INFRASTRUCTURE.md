@@ -663,7 +663,11 @@ server extended per modality) and committed before the next.
   - **Server software:** a self-hosted provider can be marked as running vLLM
     (`ai_providers.adapter`).
   - **Start time limit:** each provider has one (`start_timeout_ms`), alongside
-    the request time limit.
+    the request time limit. Reasoning chunks (`reasoning_content`, `reasoning`)
+    count as a start; the last deployment a request can try is waited for. The
+    request time limit (`timeout_ms`) counts from the last thing the server
+    sent, not from the start of the request. A server that answered but was slow
+    isn't recorded as down.
   - **`inference_servers`:** what an admin enters about the machine — hosting,
     region, GPU type and count, concurrency limit, and rental cost per hour.
     Nothing in it is measured. Only self-hosted providers can have one.

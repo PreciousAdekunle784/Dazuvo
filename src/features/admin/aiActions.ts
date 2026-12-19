@@ -293,16 +293,29 @@ export async function saveVoiceAction(_: ActionState, fd: FormData): Promise<Act
   return { ok: true, message: 'Voice settings saved.' };
 }
 
-export type ConnectionCheck = HealthCheck;
+/** A check's result, with the model IDs registered on this provider that it says it doesn't serve (a retired model, or a typo). */
+export type ConnectionCheck = HealthCheck & { missing?: string[] };
+
+/** A provider may list a model as “models/<id>” (Google does) while requests name it “<id>”. */
+const bareModelId = (id: string) => id.replace(/^models\//, '');
 
 /** Asks a provider which models it serves: a live check of its address and key, without showing either. Records its health. */
 export async function checkConnectionAction(provider: string): Promise<ConnectionCheck> {
-  await requireAdmin();
+  const { supabase } = await requireAdmin();
   const connection = (await loadConnections({ fresh: true })).get(provider);
   if (!connection) return { ok: false, message: 'There’s no such provider.' };
   const result = await checkProvider(connection);
   changed();
-  return result;
+  if (!result.ok || !result.models?.length) return result;
+  // Requests for a model the provider doesn't serve fail (“doesn’t offer this model”), so those are named here.
+  const [models, routes] = await Promise.all([
+    supabase.from('ai_models').select('model_id').eq('provider', provider).eq('enabled', true),
+    supabase.from('model_routes').select('provider_model_id').eq('provider', provider).eq('enabled', true),
+  ]);
+  const served = new Set(result.models.map(bareModelId));
+  const registered = [...(models.data ?? []).map((m) => m.model_id), ...(routes.data ?? []).map((r) => r.provider_model_id)];
+  const missing = [...new Set(registered)].filter((id) => !served.has(bareModelId(id)));
+  return missing.length ? { ...result, missing } : result;
 }
 
 // ─────────────────────────── Providers ───────────────────────────

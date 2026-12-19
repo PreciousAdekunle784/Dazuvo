@@ -205,7 +205,7 @@ function json(res, status, body) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const INITIAL = { healthy: true, running: 0, waiting: 0, kv: 0.12, stallMs: 0, runpodModelCalls: 0 };
+const INITIAL = { healthy: true, running: 0, waiting: 0, kv: 0.12, stallMs: 0, quietMs: 0, thinkMs: 0, runpodModelCalls: 0 };
 let state = { ...INITIAL };
 
 /** The metrics a vLLM server reports, in Prometheus text format, from the test-controlled state. */
@@ -302,6 +302,17 @@ const server = createServer(async (req, res) => {
     const chunk = (delta, extra = {}) =>
       res.write(`data: ${JSON.stringify({ id: 'mock', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`);
     chunk({ role: 'assistant' });
+    // quietMs: the server answers at once, then sends nothing for that long.
+    if (state.quietMs > 0) {
+      await sleep(state.quietMs);
+      if (res.destroyed) return;
+    }
+    // thinkMs: a thinking model streams its reasoning for that long before the answer.
+    for (let t = 0; t < state.thinkMs; t += 400) {
+      if (res.destroyed) return;
+      chunk({ reasoning_content: 'Mock reasoning (not AI). ' });
+      await sleep(400);
+    }
     // [empty]: the stream ends without any text, as a provider might after spending its whole budget elsewhere.
     const words = text.includes('[empty]') ? [] : reply.split(/(?<= )/);
     const slow = text.includes('[slow]');

@@ -189,3 +189,55 @@ test('a server that does not start replying in time hands the request to the nex
   expect(await logOf(body.dazuvo.request_id)).toMatchObject({ provider: 'gpu-two', attempts: 2, deployment_fallback: true, status: 'ok' });
   await expect.poll(async () => (await healthOf('dazuvo'))?.error ?? '').toContain('didn’t start replying in time');
 });
+
+test('the only deployment left is waited for, and isn’t marked as not responding for starting slowly', async ({ request }) => {
+  const ws = await apiWorkspace('laststall');
+  const { key } = await makeApiKey(ws);
+  await builtin({ start_timeout_ms: 1000 });
+  await mockState(PRIMARY, { quietMs: 2500 });
+
+  const res = await apiChat(request, key, chatBody('mock-fast'));
+  expect(res.status()).toBe(200);
+  const body = await res.json();
+  expect(body.choices[0].message.content).toContain('Mock model server reply');
+  expect(await logOf(body.dazuvo.request_id)).toMatchObject({ provider: 'dazuvo', attempts: 1, status: 'ok' });
+  expect((await healthOf('dazuvo'))?.status ?? 'healthy').toBe('healthy');
+});
+
+test('a model streaming its reasoning has started, so it isn’t abandoned for the next deployment', async ({ request }) => {
+  const ws = await apiWorkspace('think');
+  const { key } = await makeApiKey(ws);
+  await builtin({ start_timeout_ms: 1500 });
+  await secondServer();
+  await mockState(PRIMARY, { thinkMs: 3000 });
+
+  const body = await (await apiChat(request, key, chatBody('mock-fast'))).json();
+  expect(body.choices[0].message.content).not.toContain('Server: second');
+  expect(body.choices[0].message.content).not.toContain('Mock reasoning');
+  expect(await logOf(body.dazuvo.request_id)).toMatchObject({ provider: 'dazuvo', attempts: 1, deployment_fallback: false, status: 'ok' });
+});
+
+test('a server that answers but is slow to start is passed over without being marked as not responding', async ({ request }) => {
+  const ws = await apiWorkspace('slowstart');
+  const { key } = await makeApiKey(ws);
+  await builtin({ start_timeout_ms: 1000 });
+  await secondServer();
+  await mockState(PRIMARY, { quietMs: 5000 });
+
+  const body = await (await apiChat(request, key, chatBody('mock-fast'))).json();
+  expect(body.choices[0].message.content).toContain('Server: second');
+  expect(await logOf(body.dazuvo.request_id)).toMatchObject({ provider: 'gpu-two', attempts: 2, deployment_fallback: true });
+  expect((await healthOf('dazuvo'))?.status ?? 'healthy').toBe('healthy');
+});
+
+test('the request time limit counts silence, so a long reply that keeps streaming isn’t cut off', async ({ request }) => {
+  const ws = await apiWorkspace('longreply');
+  const { key } = await makeApiKey(ws);
+  // About 40 words at 120 ms each: well over the 2-second limit in total.
+  await builtin({ timeout_ms: 2000, start_timeout_ms: 1000 });
+  const started = Date.now();
+  const res = await apiChat(request, key, chatBody('mock-fast', 'A long answer please [slow]'));
+  expect(res.status()).toBe(200);
+  expect(Date.now() - started).toBeGreaterThan(2000);
+  expect((await res.json()).choices[0].message.content).toContain('This is the second sentence of the reply.');
+});

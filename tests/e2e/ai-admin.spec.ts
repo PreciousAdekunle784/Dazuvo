@@ -177,3 +177,15 @@ test('the database refuses model and routing changes from people who aren’t ad
   const { data: me } = await service.from('profiles').select('platform_role').eq('email', email).single();
   expect(me!.platform_role).not.toBe('admin');
 });
+
+test('a provider check names registered model IDs the provider doesn’t serve', async ({ page }) => {
+  await makeAdmin(page);
+  // A model whose ID the provider has retired (or a typo): requests for it fail with “doesn’t offer this model”.
+  const { error } = await service.from('ai_models').insert({ provider: 'dazuvo', model_id: 'mock-retired-1', slug: 'mock-retired-1', display_name: 'Retired Model', description: 'Its ID is no longer served.', intended_use: 'Check test', category: 'fast', capabilities: {}, modality: 'text', enabled: true, sort: 50 });
+  if (error) throw error;
+  await page.goto('/admin/ai/providers');
+  const builtin = page.getByTestId('provider').filter({ hasText: 'DAZUVO model server' });
+  await builtin.getByRole('button', { name: 'Check DAZUVO model server' }).click();
+  await expect(builtin.getByRole('alert')).toContainText('It doesn’t serve this model ID registered for it: mock-retired-1.');
+  await expect(builtin.getByRole('alert')).not.toContainText('mock-fast');
+});

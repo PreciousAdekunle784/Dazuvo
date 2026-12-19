@@ -130,7 +130,8 @@ async function* sse(body: ReadableStream<Uint8Array>, signal: AbortSignal): Asyn
 }
 
 type ChunkShape = {
-  choices?: { delta?: { content?: string | null } }[];
+  // reasoning_content (vLLM's reasoning parsers, DeepSeek-style) or reasoning: the model is thinking before it writes.
+  choices?: { delta?: { content?: string | null; reasoning_content?: string | null; reasoning?: string | null } }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
   error?: { message?: string };
 };
@@ -146,11 +147,29 @@ export function compatibleChat(config: Config): ChatAdapter {
           messages.push({ role: 'user', content: [{ type: 'text', text: m.content }, ...attachmentParts(files)] });
         } else messages.push({ role: m.role, content: m.content });
       });
-      // Until the first text arrives, a stalled server can be abandoned for another deployment.
+      // Until the model starts (text, or the reasoning it streams first), a stalled server can be
+      // abandoned for another deployment; not when it's the last one left, which is waited for.
       const start = new AbortController();
-      const startTimer = setTimeout(() => start.abort(), config.startTimeoutMs ?? config.timeoutMs ?? 60_000);
+      const startTimer = input.lastChance ? undefined : setTimeout(() => start.abort(), config.startTimeoutMs ?? config.timeoutMs ?? 60_000);
+      // The request time limit is how long DAZUVO waits without hearing anything: a reply that keeps
+      // streaming (or a model that keeps streaming its reasoning) isn't cut off for being long.
+      const limitMs = config.timeoutMs ?? 60_000;
+      const idle = new AbortController();
+      let idleTimer = setTimeout(() => idle.abort(), limitMs);
+      const progress = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => idle.abort(), limitMs);
+      };
       const stalled = () => start.signal.aborted && !input.signal.aborted;
-      const stallError = () => new AiProviderError('The model server didn’t start replying in time.', 'unavailable');
+      const quiet = () => idle.signal.aborted && !input.signal.aborted;
+      let answered = false;
+      // Before the server answers at all, it isn't responding; after, it's only slow.
+      const stallError = () => new AiProviderError('The model server didn’t start replying in time.', 'unavailable', answered);
+      const quietError = () => new AiProviderError('The model server stopped sending the reply partway through.', 'unavailable', answered);
+      const done = () => {
+        clearTimeout(startTimer);
+        clearTimeout(idleTimer);
+      };
       let res: Response;
       try {
         res = await fetch(`${config.baseUrl}/chat/completions`, {
@@ -166,25 +185,31 @@ export function compatibleChat(config: Config): ChatAdapter {
             ...(input.options?.maxTokens !== undefined && { max_tokens: input.options.maxTokens }),
             ...(input.options?.stop?.length && { stop: input.options.stop }),
           }),
-          signal: AbortSignal.any([withTimeout(input.signal, config.timeoutMs ?? 60_000), start.signal]),
+          signal: AbortSignal.any([input.signal, idle.signal, start.signal]),
         });
       } catch (e) {
-        clearTimeout(startTimer);
+        done();
         if (stalled()) throw stallError();
+        if (quiet()) throw new AiProviderError('The model server took too long to respond.', 'unavailable');
         network(e, input.signal);
         return;
       }
+      answered = true;
+      progress();
       if (!res.ok || !res.body) {
-        clearTimeout(startTimer);
+        done();
         throw await failure(res, 'chat');
       }
       try {
-        // Aborting the start signal also ends the body read, since the fetch was made with it.
+        // Aborting either signal also ends the body read, since the fetch was made with them.
         for await (const raw of sse(res.body, input.signal)) {
           if (stalled()) throw stallError();
+          progress();
           const chunk = raw as ChunkShape;
           if (chunk.error) throw new AiProviderError('The model server stopped with an error.', 'failed');
-          const text = chunk.choices?.[0]?.delta?.content;
+          const delta = chunk.choices?.[0]?.delta;
+          if (delta?.reasoning_content || delta?.reasoning) clearTimeout(startTimer);
+          const text = delta?.content;
           if (text) {
             clearTimeout(startTimer);
             yield { type: 'text', text };
@@ -192,11 +217,13 @@ export function compatibleChat(config: Config): ChatAdapter {
           if (chunk.usage) yield { type: 'usage', inputTokens: chunk.usage.prompt_tokens, outputTokens: chunk.usage.completion_tokens };
         }
         if (stalled()) throw stallError();
+        if (quiet()) throw quietError();
       } catch (e) {
         if (stalled()) throw stallError();
+        if (quiet()) throw quietError();
         network(e, input.signal);
       } finally {
-        clearTimeout(startTimer);
+        done();
       }
     },
   };

@@ -134,10 +134,11 @@ test('mobile: the monthly limit pop-up fits the screen; a reply in progress is n
   await expect(dialog(page).getByRole('heading')).toHaveText('Your usage limit has been reached');
   await expect(dialog(page)).toContainText('This workspace has used its free AI credits for this period. They renew automatically when the countdown ends.');
   await expect(dialog(page)).toContainText(/Renews on (\d{1,2} \w+|\w+ \d{1,2})/);
+  // Measured once its entrance animation has settled.
+  await expect.poll(async () => { const b = (await dialog(page).boundingBox())!; return b.y + b.height; }).toBeLessThanOrEqual(845);
   const box = (await dialog(page).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
-  expect(box.y + box.height).toBeLessThanOrEqual(845); // within a pixel, while it settles
   await expect(dialog(page).getByRole('button', { name: 'Wait for the reset' })).toBeInViewport();
   await dialog(page).getByRole('button', { name: 'Wait for the reset' }).tap();
   await expect(dialog(page)).toBeHidden();
