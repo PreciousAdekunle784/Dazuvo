@@ -6,6 +6,8 @@ import { shortDate } from '@/lib/format';
 import { ConfirmButton } from '@/ui/ConfirmButton';
 import { QuotaForm } from '@/features/admin/UsageForms';
 import { removeWorkspaceQuotaAction } from '@/features/admin/usageActions';
+import { GrantPlanForm } from '@/features/admin/BillingForms';
+import { endGrantAction } from '@/features/admin/billingActions';
 import { monthEnd } from '@/server/ai/pricing';
 
 const num = (n: number) => n.toLocaleString('en-US');
@@ -19,12 +21,17 @@ export default async function AdminWorkspace({ params }: { params: Promise<{ id:
   const { supabase } = await requireAdmin();
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const [{ data: ws }, { data: members }, { data: quota }, { data: usage }] = await Promise.all([
+  const [{ data: ws }, { data: members }, { data: quota }, { data: usage }, { data: plans }, { data: subs }, { data: planId }] = await Promise.all([
     supabase.from('workspaces').select('id, name, slug, plan, created_at').eq('id', id).maybeSingle(),
     supabase.from('workspace_members').select('role, created_at, profile:profiles(id, full_name, email, account_status)').eq('workspace_id', id).order('created_at'),
     supabase.from('workspace_quotas').select('monthly_requests, monthly_cost_usd, notes').eq('workspace_id', id).maybeSingle(),
     supabase.rpc('ai_usage_breakdown', { p_from: monthStart.toISOString(), p_to: new Date(now.getTime() + 60_000).toISOString(), p_workspace: id }),
+    supabase.from('subscription_plans').select('id, name, tier, is_default').order('sort'),
+    supabase.from('workspace_subscriptions').select('id, plan_id, status, source, current_period_end, notes').eq('workspace_id', id).in('status', ['incomplete', 'trialing', 'active', 'past_due']).limit(1),
+    supabase.rpc('workspace_entitlements', { p_workspace: id }),
   ]);
+  const ent = planId as { plan?: { id: string; name: string } } | null;
+  const live = subs?.[0] ?? null;
   if (!ws) notFound();
   // Counted the way the limit is: failed requests don't count, unpriced ones add no cost.
   let requests = 0;
@@ -71,11 +78,36 @@ export default async function AdminWorkspace({ params }: { params: Promise<{ id:
         <aside>
           <section className="section">
             <div className="section__head">
-              <h2 className="eyebrow">Plan</h2>
+              <h2 className="eyebrow" id="ws-plan">
+                Plan
+              </h2>
             </div>
-            <p className="small muted">
-              {ws.plan === 'early_access' ? 'Early access.' : ws.plan} Plans and billing are reserved for a later phase and don’t affect sign-in.
-            </p>
+            <dl className="facts" aria-labelledby="ws-plan">
+              <div>
+                <dt>Current plan</dt>
+                <dd data-testid="current-plan">{ent?.plan?.name ?? '—'}</dd>
+              </div>
+              {live && (
+                <div>
+                  <dt>Subscription</dt>
+                  <dd>
+                    {live.source === 'admin_grant' ? 'Given by an administrator' : 'Paid'}
+                    {live.current_period_end ? ` · ends ${shortDate(live.current_period_end)}` : ' · no end date'}
+                    {live.notes && <span className="muted"> · {live.notes}</span>}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {live?.source === 'admin_grant' && (
+              <form action={endGrantAction}>
+                <input type="hidden" name="id" value={live.id} />
+                <input type="hidden" name="workspace_id" value={ws.id} />
+                <ConfirmButton message={`End ${ws.name}’s plan? It returns to the default plan.`} className="btn btn--quiet btn--sm">
+                  End this plan
+                </ConfirmButton>
+              </form>
+            )}
+            {live?.source !== 'payment' && <GrantPlanForm workspaceId={ws.id} plans={(plans ?? []).filter((p) => !p.is_default).map((p) => ({ id: p.id, name: p.name }))} />}
           </section>
           <section className="section" aria-labelledby="ai-limits">
             <div className="section__head">

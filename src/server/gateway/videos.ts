@@ -1,4 +1,5 @@
 import 'server-only';
+import { featureRefusal, modelRefusal } from './plan';
 import { z } from 'zod';
 import { deploymentsOf, enabledModels, loadRoutingContext, readsVideo, recordAiEvent, videoCapabilitiesOf, type ModelRow } from '@/server/ai/catalog';
 import { cancelJob, createJob, nudgeJob, workspaceJob, type JobKind, type JobRow } from '@/server/ai/jobs';
@@ -57,10 +58,14 @@ async function refuse(ctx: GatewayContext, kind: JobKind, endpoint: string, mode
 async function pickModel(ctx: GatewayContext, slug: string, kind: JobKind, endpoint: string, fits: (m: ModelRow) => boolean, what: string): Promise<ModelRow> {
   const no = (e: ApiError) => refuse(ctx, kind, endpoint, slug, e);
   if (slug === AUTO_ID) return no(errors.invalid(`DAZUVO Auto chooses chat models only. Name ${what} from GET /v1/models.`, 'model', 'unsupported_model'));
+  const noFeature = featureRefusal(ctx.caller, 'video');
+  if (noFeature) return no(noFeature);
   const [rows, routing] = await Promise.all([enabledModels(ctx.caller.admin), loadRoutingContext()]);
   const allowed = ctx.caller.models;
   const model = rows.find((r) => r.slug === slug && (!allowed || allowed.has(r.id)));
   if (!model) return no(errors.notFound(`There is no model “${slug}” available to this key. GET /v1/models lists the ones you can use.`, 'model_not_found'));
+  const noModel = modelRefusal(ctx.caller, model);
+  if (noModel) return no(noModel);
   if (!fits(model)) return no(errors.invalid(`${model.display_name} isn’t ${what}. Name one from GET /v1/models.`, 'model', 'unsupported_model'));
   if (!deploymentsOf(model, routing).length) return no(new ApiError(503, 'model_unavailable', 'model_unavailable', `${model.display_name} isn’t available right now.`, { retryAfter: 30 }));
   return model;

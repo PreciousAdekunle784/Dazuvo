@@ -22,7 +22,7 @@ const TABS = [
   { key: 'ai', label: 'AI & voice' },
   { key: 'workspace', label: 'Workspace' },
   { key: 'api', label: 'API keys' },
-  { key: 'usage', label: 'Usage' },
+  { key: 'usage', label: 'Plan & usage' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -39,6 +39,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const ai = tab === 'ai' ? await loadCatalog(supabase, profile) : null;
   const api = tab === 'api' && manage ? await loadKeys(supabase, workspace.id) : null;
   const usage = tab === 'usage' && manage ? await loadUsage(supabase, workspace.id) : null;
+  const plan = tab === 'usage' ? await loadPlan(supabase, workspace.id) : null;
 
   return (
     <>
@@ -201,6 +202,37 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </>
           )}
 
+          {tab === 'usage' && plan && (
+            <section className="section" aria-labelledby="plan">
+              <div className="section__head">
+                <h2 className="eyebrow" id="plan">
+                  Plan
+                </h2>
+                <span className="mono" data-testid="plan-name">
+                  {plan.name}
+                </span>
+              </div>
+              {plan.ends && <p className="small muted">Until {plan.ends}.</p>}
+              <dl className="facts">
+                <div>
+                  <dt>Models</dt>
+                  <dd>{plan.models.length ? plan.models.join(', ') : 'None'}</dd>
+                </div>
+                {plan.locked.length > 0 && (
+                  <div>
+                    <dt>Not in this plan</dt>
+                    <dd>{plan.locked.join(', ')}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Capabilities</dt>
+                  <dd>{plan.features.length ? plan.features.join(', ') : 'None'}</dd>
+                </div>
+              </dl>
+              {plan.tier === 'free' && <p className="small muted">Paid plans can’t be bought in DAZUVO yet: payments are being set up.</p>}
+            </section>
+          )}
+
           {tab === 'usage' && (
             <section className="section" aria-labelledby="usage">
               <div className="section__head">
@@ -312,6 +344,26 @@ function volume(r: UsageRow) {
     Number(r.characters) && `${num(Number(r.characters))} characters read aloud`,
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : '—';
+}
+
+/** The workspace's plan and what it includes, as the server decides it. */
+async function loadPlan(supabase: SupabaseClient<Database>, workspaceId: string) {
+  const [{ data }, { data: models }, { data: features }] = await Promise.all([
+    supabase.rpc('workspace_entitlements', { p_workspace: workspaceId }),
+    supabase.from('ai_models').select('id, display_name').eq('enabled', true).order('sort').order('display_name'),
+    supabase.from('features').select('key, name').eq('status', 'available').order('sort'),
+  ]);
+  const e = data as { plan: { name: string; tier: 'free' | 'paid' }; subscription: { current_period_end: string | null } | null; models: string[]; features: string[] } | null;
+  if (!e) return null;
+  const inPlan = new Set(e.models);
+  return {
+    name: e.plan.name,
+    tier: e.plan.tier,
+    ends: e.subscription?.current_period_end ? shortDate(e.subscription.current_period_end) : null,
+    models: (models ?? []).filter((m) => inPlan.has(m.id)).map((m) => m.display_name),
+    locked: (models ?? []).filter((m) => !inPlan.has(m.id)).map((m) => m.display_name),
+    features: (features ?? []).filter((f) => e.features.includes(f.key)).map((f) => f.name),
+  };
 }
 
 /** This month's AI usage, as quantities: costs are DAZUVO's, not the workspace's. */

@@ -1,4 +1,5 @@
 import 'server-only';
+import { featureRefusal, modelRefusal } from './plan';
 import { z } from 'zod';
 import { AUTO } from '@/lib/ai';
 import {
@@ -100,7 +101,7 @@ export async function modelsFor(ctx: GatewayContext) {
   const [all, routing] = await Promise.all([enabledModels(ctx.caller.admin), loadRoutingContext()]);
   const settings = routing.settings;
   const rows = all
-    .filter((r) => !ctx.caller.models || ctx.caller.models.has(r.id))
+    .filter((r) => (!ctx.caller.models || ctx.caller.models.has(r.id)) && ctx.caller.plan.models.has(r.id))
     .map((r) => ({ row: r, deployments: deploymentsOf(r, routing) }))
     .filter((x) => x.deployments.length > 0);
   const auto =
@@ -288,6 +289,13 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
     );
   }
 
+  // What the workspace's plan includes.
+  const planRefusal = (chat.businessContext && featureRefusal(caller, 'business_brain')) || (chat.imageCount > 0 && featureRefusal(caller, 'file_understanding')) || null;
+  if (planRefusal) {
+    await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 403, errorCode: planRefusal.code, error: planRefusal.message });
+    throw planRefusal;
+  }
+
   // Resolve the requested model. A named model is used exactly or refused; Auto reports what it chose.
   let selection: string;
   if (chat.v.model === AUTO_ID) selection = AUTO;
@@ -297,13 +305,18 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
       await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 404, errorCode: 'model_not_found', error: 'Unknown or unavailable model' });
       throw errors.notFound(`There is no model “${chat.v.model}” available to this key. GET /v1/models lists the ones you can use.`, 'model_not_found');
     }
+    const noModel = modelRefusal(caller, row);
+    if (noModel) {
+      await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 403, errorCode: noModel.code, error: noModel.message });
+      throw noModel;
+    }
     if (row.modality !== 'text') {
       await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: 400, errorCode: 'unsupported_model', error: 'Not a text model' });
       throw errors.invalid(`${row.display_name} isn’t a chat model. Use it with the endpoint for ${row.modality === 'image' ? 'images (POST /v1/images/generations)' : row.modality === 'video' ? 'video (POST /v1/videos/generations)' : 'audio (POST /v1/audio/…)'}, or name a chat model.`, 'model', 'unsupported_model');
     }
     selection = row.id;
   }
-  const resolved = await resolveModel(caller.admin, { selection, prompt: chat.prompt, needs: { attachments: chat.imageCount > 0, webSearch: false }, allowed: caller.models });
+  const resolved = await resolveModel(caller.admin, { selection, prompt: chat.prompt, needs: { attachments: chat.imageCount > 0, webSearch: false }, allowed: caller.models, entitled: caller.plan.models });
   if (!resolved.ok) {
     // A model that can't read images is the request's problem, not an outage.
     if (resolved.code === 'needs_capability') {

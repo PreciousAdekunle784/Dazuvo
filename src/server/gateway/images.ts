@@ -1,4 +1,5 @@
 import 'server-only';
+import { featureRefusal, modelRefusal } from './plan';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AiProviderError, recordAiEvent } from '@/server/ai/provider';
@@ -53,7 +54,13 @@ async function pickModel(ctx: GatewayContext, v: Parsed, op: 'generate' | 'edit'
   if (v.model === AUTO_ID) {
     return refuse(log, kind, errors.invalid('DAZUVO Auto chooses chat models only. Name an image model from GET /v1/models.', 'model', 'unsupported_model'));
   }
+  const noFeature = featureRefusal(ctx.caller, op === 'generate' ? 'image_generation' : 'image_editing');
+  if (noFeature) return refuse(log, kind, noFeature);
   const found = await loadImageModel(ctx.caller.admin, v.model, ctx.caller.models);
+  if (found.ok || found.model) {
+    const noModel = modelRefusal(ctx.caller, found.ok ? found.value.model : found.model!);
+    if (noModel) return refuse(log, kind, noModel);
+  }
   if (!found.ok) {
     if (found.reason === 'not_found') {
       return refuse(log, kind, errors.notFound(`There is no model “${v.model}” available to this key. GET /v1/models lists the ones you can use.`, 'model_not_found'));

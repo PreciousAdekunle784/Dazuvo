@@ -189,6 +189,30 @@ export async function seedAi(settings: Settings = {}, opts: { enabled?: Partial<
   if (error) throw error;
   const { error: e2 } = await service.from('ai_settings').update({ ...DEFAULT_AI_SETTINGS, ...settings }).eq('id', true);
   if (e2) throw e2;
+  await resetPlans();
+}
+
+/**
+ * Plans back to the seeded state: Free (the default) and Paid, each including
+ * every model and every capability that exists, no subscriptions, no price.
+ */
+export async function resetPlans() {
+  await service.from('workspace_subscriptions').delete().not('id', 'is', null);
+  await service.from('subscription_plans').update({ is_default: true, active: true }).eq('key', 'free');
+  await service.from('subscription_plans').delete().not('key', 'in', '(free,paid)');
+  await service.from('subscription_plans').update({ active: true, price_amount: null, currency: null, billing_interval: null }).eq('key', 'paid');
+  await service.from('billing_settings').update({ past_due_grace_days: 3 }).eq('id', true);
+  const [{ data: plans }, { data: models }, { data: features }] = await Promise.all([
+    service.from('subscription_plans').select('id, tier'),
+    service.from('ai_models').select('id'),
+    service.from('features').select('key, status'),
+  ]);
+  const pm = plans!.flatMap((p) => models!.map((m) => ({ plan_id: p.id, model_id: m.id })));
+  const pf = plans!.flatMap((p) => features!.filter((f) => f.status === 'available' || p.tier === 'paid').map((f) => ({ plan_id: p.id, feature_key: f.key })));
+  const { error } = await service.from('plan_model_entitlements').upsert(pm, { ignoreDuplicates: true });
+  if (error) throw error;
+  const { error: e2 } = await service.from('plan_feature_entitlements').upsert(pf, { ignoreDuplicates: true });
+  if (e2) throw e2;
 }
 
 /**

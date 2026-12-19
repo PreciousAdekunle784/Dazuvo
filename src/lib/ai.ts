@@ -17,6 +17,8 @@ export type ModelOption = {
   available: boolean;
   /** Development-only test models, which are not AI. */
   isTest: boolean;
+  /** Not included in the workspace's plan: shown, but can't be chosen. */
+  locked: boolean;
 };
 
 export type VoicePrefs = { voiceName: string | null; speakReplies: boolean; dictationAutosend: boolean; voiceAutoEnd: boolean };
@@ -32,6 +34,10 @@ export type AiCatalog = {
   initialSelection: string;
   voice: { dictation: boolean; voiceMode: boolean; voices: string[] };
   prefs: VoicePrefs;
+  /** The workspace's plan, from the server. */
+  plan: { name: string; tier: 'free' | 'paid' } | null;
+  /** Capabilities the plan includes (feature keys). */
+  features: string[];
 };
 
 export const AUTO = 'auto';
@@ -49,6 +55,8 @@ export const NOT_CONNECTED: AiCatalog = {
   initialSelection: AUTO,
   voice: { dictation: false, voiceMode: false, voices: [] },
   prefs: { voiceName: null, speakReplies: true, dictationAutosend: false, voiceAutoEnd: true },
+  plan: null,
+  features: [],
 };
 
 export function findModel(catalog: AiCatalog, selection: string): ModelOption | null {
@@ -58,13 +66,23 @@ export function findModel(catalog: AiCatalog, selection: string): ModelOption | 
 /** Whether a selection can currently be used. */
 export function selectionAvailable(catalog: AiCatalog, selection: string): boolean {
   if (selection === AUTO) return catalog.auto;
-  return findModel(catalog, selection)?.available ?? false;
+  const m = findModel(catalog, selection);
+  return !!m && m.available && !m.locked;
 }
 
-/** What the composer may offer for a selection. Auto can route to any available model. */
+/** A model the plan doesn't include. */
+export function selectionLocked(catalog: AiCatalog, selection: string): boolean {
+  return findModel(catalog, selection)?.locked ?? false;
+}
+
+/** What the composer may offer for a selection: what the model can do and the plan includes. Auto can route to any model the plan includes. */
 export function capabilitiesFor(catalog: AiCatalog, selection: string): ModelCapabilities {
-  const pool = selection === AUTO ? catalog.models.filter((m) => m.available) : [findModel(catalog, selection)].filter((m): m is ModelOption => !!m?.available);
-  return { attachments: pool.some((m) => m.capabilities.attachments), webSearch: pool.some((m) => m.capabilities.webSearch) };
+  const usable = (m: ModelOption | null | undefined): m is ModelOption => !!m && m.available && !m.locked;
+  const pool = selection === AUTO ? catalog.models.filter(usable) : [findModel(catalog, selection)].filter(usable);
+  return {
+    attachments: catalog.features.includes('file_understanding') && pool.some((m) => m.capabilities.attachments),
+    webSearch: catalog.features.includes('web_research') && pool.some((m) => m.capabilities.webSearch),
+  };
 }
 
 /** A short name for a selection, e.g. "DAZUVO Auto" or a model's display name. */
@@ -83,4 +101,9 @@ export function routingLabel(routing: string | null): string | null {
   }
   if (kind === 'auto') return 'Auto';
   return null;
+}
+
+/** Why a model outside the workspace's plan can't be used. Shown on the dashboard and returned by the server. */
+export function lockedModelMessage(name: string) {
+  return `${name} is included in DAZUVO’s paid plans. Choose another model, or upgrade to use it.`;
 }

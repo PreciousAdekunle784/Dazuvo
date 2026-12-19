@@ -79,7 +79,7 @@ reporting a problem.
 | --- | --- | --- | --- |
 | 400 | `invalid_request_error` | `invalid_request`, `invalid_json`, `unsupported_content_type`, `unsupported_content`, `context_too_large`, `idempotency_not_supported`, `unsupported_model`, `unsupported_operation`, `unsupported_size`, `unsupported_image`, `unsupported_audio`, `unsupported_voice`, `wrong_file_kind`, `remote_url_not_allowed`, `too_many_images` | No; fix the request |
 | 401 | `authentication_error` | `missing_api_key`, `invalid_api_key`, `api_key_revoked`, `api_key_expired` | No |
-| 403 | `permission_error` | `missing_scope`, `owner_suspended`, `business_context_not_allowed` | No |
+| 403 | `permission_error` | `missing_scope`, `owner_suspended`, `business_context_not_allowed`, `model_not_in_plan` (the workspace's plan doesn't include the model), `feature_not_in_plan` (nor the capability: image generation or edits, audio, video, Business Brain, or images sent to a chat model) | No; choose another model, or upgrade the workspace's plan |
 | 404 | `not_found_error` | `not_found` (endpoint), `model_not_found`, `file_not_found` | No |
 | 405 | `invalid_request_error` | `method_not_allowed` (the `Allow` header lists the accepted method) | No |
 | 409 | `idempotency_error`, `invalid_request_error` | `idempotency_in_progress`, `idempotency_conflict`; `upload_incomplete` (the file's bytes haven't been uploaded yet) | Yes, shortly; for an upload, once the bytes are sent |
@@ -88,7 +88,7 @@ reporting a problem.
 | 429 | `rate_limit_error` | `rate_limited`, `quota_exceeded` (the key's monthly limit), `workspace_quota_exceeded` (the workspace's monthly AI limit), `auth_rate_limited` | After `Retry-After` seconds |
 | 500 | `api_error` | `internal_error` | Yes, with backoff |
 | 502 | `upstream_error` | `upstream_<reason>` | Yes, with backoff |
-| 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured`, `business_context_unavailable`, `storage_unavailable` | After `Retry-After` when sent |
+| 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured`, `business_context_unavailable`, `storage_unavailable`, `plan_unavailable` (the workspace's plan couldn't be read) | After `Retry-After` when sent |
 
 **Limits.** Each key has a per-minute request limit (60 by default, set when
 it is created) and may have a monthly request limit, counted per calendar
@@ -122,7 +122,8 @@ Files).
 ## `GET /v1/models`
 
 Lists the models this key can use now: switched on by DAZUVO's administrators,
-reachable, and on the key's allow-list if it has one. `dazuvo-auto` is listed
+reachable, included in the workspace's plan, and on the key's allow-list if it
+has one. `dazuvo-auto` is listed
 when DAZUVO Auto is on.
 
 ```json

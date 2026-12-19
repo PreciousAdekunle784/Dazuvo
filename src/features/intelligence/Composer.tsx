@@ -5,7 +5,7 @@ import { useShell } from '@/features/workspace/Shell';
 import { browserClient } from '@/lib/supabase/browser';
 import { ALLOWED_TYPES, MAX_UPLOAD_BYTES, formatBytes } from '@/lib/files';
 import { confirmUploadAction, deleteAssetAction, startUploadAction } from '@/features/assets/actions';
-import { capabilitiesFor, findModel, selectionAvailable, AUTO } from '@/lib/ai';
+import { capabilitiesFor, findModel, lockedModelMessage, selectionAvailable, AUTO } from '@/lib/ai';
 import { IconCheck, IconClose, IconDocument, IconMic, IconPaperclip, IconSend, IconStop, IconVoice } from '@/ui/Icons';
 import { DazuvoMark } from '@/ui/DazuvoMark';
 import { RECORDER_MESSAGES, formatDuration, transcribe, useRecordingSupported, useRecorder, Waveform } from '@/features/voice/recorder';
@@ -57,8 +57,9 @@ export function Composer(props: Props) {
   const ai = { connected: catalog.connected, capabilities: capabilitiesFor(catalog, selection) };
   const usable = selectionAvailable(catalog, selection);
   const chosen = findModel(catalog, selection);
-  const testOnly = selection === AUTO ? catalog.models.filter((m) => m.available).every((m) => m.isTest) : !!chosen?.isTest;
-  const fallback = catalog.auto ? AUTO : catalog.models.find((m) => m.available)?.id;
+  const testOnly = selection === AUTO ? catalog.models.filter((m) => m.available && !m.locked).every((m) => m.isTest) : !!chosen?.isTest;
+  const fallback = catalog.auto ? AUTO : catalog.models.find((m) => m.available && !m.locked)?.id;
+  const brainInPlan = catalog.features.includes('business_brain');
   const [transcribing, setTranscribing] = useState(false);
   const dictation = useRecorder({ maxMs: 5 * 60_000, onMax: () => void finishDictation() });
   const canDictate = catalog.voice.dictation;
@@ -203,8 +204,8 @@ export function Composer(props: Props) {
   const contextLabel = useBrain ? (filled === 0 ? 'Business Brain is empty' : facts.join(' · ') || `${filled} of 5 sections filled`) : 'Not using your Business Brain';
   const welcome = variant === 'welcome';
   const brainSwitch = (
-    <label className="dz-switch" title={contextLabel}>
-      <input type="checkbox" checked={useBrain} onChange={(e) => onUseBrainChange(e.target.checked)} aria-label="Use Business Brain" />
+    <label className="dz-switch" title={brainInPlan ? contextLabel : 'Business Brain isn’t included in this workspace’s plan'}>
+      <input type="checkbox" checked={useBrain && brainInPlan} disabled={!brainInPlan} onChange={(e) => onUseBrainChange(e.target.checked)} aria-label="Use Business Brain" />
       <span className="dz-switch__track" aria-hidden="true" />
       <span className="dz-switch__text">Business Brain</span>
     </label>
@@ -291,7 +292,9 @@ export function Composer(props: Props) {
       {!usable && (
         <div className="dz-composer__notice" role="status">
           <span>
-            {chosen ? `${chosen.name} isn’t available right now.` : selection === AUTO ? 'DAZUVO Auto is switched off.' : 'The model chosen for this conversation isn’t available any more.'} Choose another model to continue.
+            {chosen?.available && chosen.locked
+              ? lockedModelMessage(chosen.name)
+              : `${chosen ? `${chosen.name} isn’t available right now.` : selection === AUTO ? 'DAZUVO Auto is switched off.' : 'The model chosen for this conversation isn’t available any more.'} Choose another model to continue.`}
           </span>
           {fallback && (
             <button type="button" className="btn btn--sm" onClick={() => onSelectionChange(fallback)}>

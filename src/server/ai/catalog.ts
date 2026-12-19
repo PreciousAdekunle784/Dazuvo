@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Tables } from '@/lib/database.types';
 import { AUTO, NOT_CONNECTED, selectionAvailable, type AiCatalog, type ModelCapabilities, type ModelCategory, type ModelOption } from '@/lib/ai';
 import { createAdminClient } from '@/server/supabase/admin';
+import { loadEntitlements, lockedModelMessage } from '@/server/billing/entitlements';
 import type { Profile } from '@/server/auth/session';
 import { randomUUID } from 'node:crypto';
 import { loadConnections, type Registry } from './connections';
@@ -99,7 +100,7 @@ export function imageCapabilitiesOf(row: Pick<ModelRow, 'capabilities'>): ImageC
   return { generate: c.generate === true, edit: c.edit === true, sizes, maxImages: max };
 }
 
-function toOption(row: ModelRow, ctx: RoutingContext): ModelOption {
+function toOption(row: ModelRow, ctx: RoutingContext, entitled: ReadonlySet<string> | null): ModelOption {
   const deployments = deploymentsOf(row, ctx);
   const primary = ctx.registry.get(row.provider);
   return {
@@ -112,6 +113,7 @@ function toOption(row: ModelRow, ctx: RoutingContext): ModelOption {
     contextWindow: row.context_window,
     available: row.enabled && deployments.length > 0,
     isTest: deployments.length > 0 ? deployments.every((d) => d.kind === 'test') : !!primary?.isTest,
+    locked: !!entitled && !entitled.has(row.id),
   };
 }
 
@@ -137,20 +139,29 @@ function voiceAvailability(settings: AiSettings | null, connected: boolean, regi
 
 /** Everything the interface needs about AI for this person. */
 export async function loadCatalog(supabase: Client, profile: Profile): Promise<AiCatalog> {
-  const [rows, ctx] = await Promise.all([enabledModels(supabase, 'text'), loadRoutingContext()]);
+  const admin = createAdminClient();
+  const [rows, ctx, plan] = await Promise.all([
+    enabledModels(supabase, 'text'),
+    loadRoutingContext(),
+    admin && profile.current_workspace_id ? loadEntitlements(admin, profile.current_workspace_id) : Promise.resolve(null),
+  ]);
+  // Without a readable plan nothing can be offered: access is never assumed.
+  if (!plan) return NOT_CONNECTED;
   const settings = ctx.settings;
-  const models = rows.map((r) => toOption(r, ctx));
-  const connected = models.some((m) => m.available);
-  if (!connected) return { ...NOT_CONNECTED, models, voice: { dictation: false, voiceMode: false, voices: [] } };
+  const models = rows.map((r) => toOption(r, ctx, plan.models));
+  const features = [...plan.features];
+  const planInfo = { name: plan.plan.name, tier: plan.plan.tier };
+  const connected = models.some((m) => m.available && !m.locked);
+  if (!connected) return { ...NOT_CONNECTED, models, plan: planInfo, features };
   const auto = settings?.auto_enabled ?? true;
-  const partial: AiCatalog = { ...NOT_CONNECTED, connected, auto, models };
+  const partial: AiCatalog = { ...NOT_CONNECTED, connected, auto, models, plan: planInfo, features };
   const platformDefault =
     settings?.default_model && selectionAvailable(partial, settings.default_model)
       ? settings.default_model
       : auto
         ? AUTO
-        : models.find((m) => m.available)!.id;
-  const voice = voiceAvailability(settings, connected, ctx.registry);
+        : models.find((m) => m.available && !m.locked)!.id;
+  const voice = plan.features.has('audio') ? voiceAvailability(settings, connected, ctx.registry) : { dictation: false, voiceMode: false, voices: [] };
   return {
     ...partial,
     initialSelection: selectionAvailable(partial, profile.preferred_model) ? profile.preferred_model : platformDefault,
@@ -176,7 +187,7 @@ export type Resolved =
       /** Whether to try the next deployment when one fails before replying. */
       failover: boolean;
     }
-  | { ok: false; code: 'model_unavailable' | 'no_model' | 'needs_capability'; message: string };
+  | { ok: false; code: 'model_unavailable' | 'no_model' | 'needs_capability' | 'not_in_plan'; message: string };
 
 const hasWord = (text: string, words: string[]) => words.some((w) => w && new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text));
 
@@ -202,6 +213,8 @@ export async function resolveModel(
     needs: { attachments: boolean; webSearch: boolean };
     /** Restricts the choice to these model IDs (an API key's model allow-list). */
     allowed?: ReadonlySet<string> | null;
+    /** The models the workspace's plan includes. A chosen model outside it is refused; Auto stays inside it. */
+    entitled: ReadonlySet<string>;
   },
 ): Promise<Resolved> {
   const [all, ctx] = await Promise.all([enabledModels(supabase, 'text'), loadRoutingContext()]);
@@ -221,6 +234,10 @@ export async function resolveModel(
   const ok = (x: Candidate, routing: string): Resolved => ({ ok: true, model: x.row, deployments: x.deployments, routing, failover: ctx.failover });
 
   if (input.selection !== AUTO) {
+    if (!input.entitled.has(input.selection)) {
+      const name = rows.find((r) => r.id === input.selection)?.display_name;
+      if (name) return { ok: false, code: 'not_in_plan', message: lockedModelMessage(name) };
+    }
     const chosen = usable.find((x) => x.row.id === input.selection);
     if (!chosen) {
       const name = rows.find((r) => r.id === input.selection)?.display_name;
@@ -243,7 +260,9 @@ export async function resolveModel(
   if (settings && !settings.auto_enabled) return { ok: false, code: 'model_unavailable', message: 'DAZUVO Auto is switched off. Choose a model to continue.' };
   const category = classify(input.prompt, settings);
   const assigned = settings?.[`route_${category}` as 'route_fast' | 'route_reasoning' | 'route_creative'] ?? null;
-  const candidates = usable.filter(fits);
+  const inPlan = usable.filter((x) => input.entitled.has(x.row.id));
+  if (!inPlan.length) return { ok: false, code: 'model_unavailable', message: 'None of the models in this workspace’s plan is available right now.' };
+  const candidates = inPlan.filter(fits);
   if (!candidates.length) {
     return { ok: false, code: 'needs_capability', message: input.needs.attachments ? 'None of the available models can read attached files.' : 'None of the available models can research the web.' };
   }

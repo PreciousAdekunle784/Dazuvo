@@ -1,4 +1,5 @@
 import 'server-only';
+import { featureRefusal, modelRefusal } from './plan';
 import { z } from 'zod';
 import { AiProviderError, recordAiEvent } from '@/server/ai/provider';
 import { audioRun, loadAudioModel, type AudioLog, type AudioModel, type AudioTask } from '@/server/ai/audio';
@@ -37,7 +38,13 @@ async function pickModel(ctx: GatewayContext, slug: string, task: AudioTask, log
   };
   const what = task === 'speech' ? 'text-to-speech' : 'speech-to-text';
   if (slug === AUTO_ID) return refuse(errors.invalid(`DAZUVO Auto chooses chat models only. Name a ${what} model from GET /v1/models.`, 'model', 'unsupported_model'));
+  const noFeature = featureRefusal(ctx.caller, 'audio');
+  if (noFeature) return refuse(noFeature);
   const found = await loadAudioModel(ctx.caller.admin, slug, ctx.caller.models, task);
+  if (found.ok || found.model) {
+    const noModel = modelRefusal(ctx.caller, found.ok ? found.value.model : found.model!);
+    if (noModel) return refuse(noModel);
+  }
   if (found.ok) return found.value;
   if (found.reason === 'not_found') return refuse(errors.notFound(`There is no model “${slug}” available to this key. GET /v1/models lists the ones you can use.`, 'model_not_found'));
   if (found.reason === 'wrong_kind') return refuse(errors.invalid(`${found.model!.display_name} isn’t a ${what} model. Name one from GET /v1/models.`, 'model', 'unsupported_model'));

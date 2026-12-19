@@ -8,8 +8,10 @@ import { IconCheck, IconChevron } from '@/ui/Icons';
  * Chooses which model answers. Shows DAZUVO Auto and the models administrators
  * have switched on, grouped by what they are for. Models that are switched on
  * but can't be reached right now are listed as unavailable, never as choices.
+ * Models the workspace's plan doesn't include are listed as locked, with where
+ * to see the plans; the server refuses them whatever the browser sends.
  */
-type Entry = { value: string; name: string; description: string; intendedUse: string; chips: string[]; available: boolean; category?: ModelCategory };
+type Entry = { value: string; name: string; description: string; intendedUse: string; chips: string[]; available: boolean; locked: boolean; category?: ModelCategory };
 
 function chipsFor(m: ModelOption) {
   const chips: string[] = [];
@@ -32,7 +34,7 @@ export function ModelPicker({ catalog, value, onChange, disabled }: { catalog: A
   if (catalog.auto) {
     groups.push({
       label: 'Automatic',
-      entries: [{ value: AUTO, name: 'DAZUVO Auto', description: 'Picks a Fast, Reasoning or Creative model for each message.', intendedUse: 'A good default', chips: [], available: true }],
+      entries: [{ value: AUTO, name: 'DAZUVO Auto', description: 'Picks a Fast, Reasoning or Creative model for each message.', intendedUse: 'A good default', chips: [], available: true, locked: false }],
     });
   }
   (Object.keys(CATEGORY) as ModelCategory[]).forEach((cat) => {
@@ -41,7 +43,7 @@ export function ModelPicker({ catalog, value, onChange, disabled }: { catalog: A
     groups.push({
       label: CATEGORY[cat].label,
       blurb: CATEGORY[cat].blurb,
-      entries: models.map((m) => ({ value: m.id, name: m.name, description: m.description, intendedUse: m.intendedUse, chips: chipsFor(m), available: m.available, category: cat })),
+      entries: models.map((m) => ({ value: m.id, name: m.name, description: m.description, intendedUse: m.intendedUse, chips: chipsFor(m), available: m.available && !m.locked, locked: m.available && m.locked, category: cat })),
     });
   });
   const flat = groups.flatMap((g) => g.entries);
@@ -49,7 +51,8 @@ export function ModelPicker({ catalog, value, onChange, disabled }: { catalog: A
 
   const current = findModel(catalog, value);
   const label = value === AUTO ? 'Auto' : (current?.name ?? 'Choose a model');
-  const unavailable = value === AUTO ? !catalog.auto : !current?.available;
+  const unavailable = value === AUTO ? !catalog.auto : !current?.available || current.locked;
+  const anyLocked = flat.some((e) => e.locked);
 
   useEffect(() => {
     if (!open) return;
@@ -155,7 +158,8 @@ export function ModelPicker({ catalog, value, onChange, disabled }: { catalog: A
                         {e.description && <span className="dz-model__opt-desc">{e.description}</span>}
                         {(e.intendedUse || e.chips.length > 0 || !e.available) && (
                           <span className="dz-model__opt-meta">
-                            {!e.available && <span className="dz-tag dz-tag--warn">Unavailable right now</span>}
+                            {e.locked && <span className="dz-tag">Paid plans</span>}
+                            {!e.available && !e.locked && <span className="dz-tag dz-tag--warn">Unavailable right now</span>}
                             {e.intendedUse && <span>{e.intendedUse}</span>}
                             {e.chips.map((c) => (
                               <span key={c} className="dz-model__chip">
@@ -172,7 +176,15 @@ export function ModelPicker({ catalog, value, onChange, disabled }: { catalog: A
               </li>
             ))}
           </ul>
-          <p className="dz-model__foot">Your choice applies to this conversation and becomes your default.</p>
+          <p className="dz-model__foot">
+            Your choice applies to this conversation and becomes your default.
+            {anyLocked && (
+              <>
+                {' '}
+                Models marked “Paid plans” need a paid plan. <a href="/app/settings?tab=usage">See your plan</a>
+              </>
+            )}
+          </p>
         </div>
       )}
     </div>

@@ -10,6 +10,7 @@ const LINKS = [
   { href: '/admin/invitations', label: 'Invitations' },
   { href: '/admin/workspaces', label: 'Workspaces' },
   { href: '/admin/ai', label: 'AI models' },
+  { href: '/admin/billing', label: 'Plans and billing' },
   { href: '/admin/audit', label: 'Audit log' },
 ];
 

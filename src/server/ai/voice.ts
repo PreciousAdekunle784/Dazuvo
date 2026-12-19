@@ -1,4 +1,5 @@
 import 'server-only';
+import { hasFeature, loadEntitlements, lockedFeatureMessage } from '@/server/billing/entitlements';
 import { getSession, type Session } from '@/server/auth/session';
 import { createAdminClient } from '@/server/supabase/admin';
 import { loadConnections } from './connections';
@@ -14,22 +15,24 @@ type Ready<A> = { error?: undefined; session: Session; settings: AiSettings; wor
  * configured service, and the monthly limits of the workspace they're working
  * in (which their voice use is counted against).
  */
-async function base(): Promise<Refusal | { session: Session; settings: AiSettings; workspaceId: string | null }> {
+async function base(): Promise<Refusal | { session: Session; settings: AiSettings; workspaceId: string }> {
   const session = await getSession();
   if (!session) return { error: { status: 401, body: { error: 'unauthorized' } } };
   if (session.profile.account_status !== 'active') return { error: { status: 403, body: { error: 'forbidden' } } };
   const settings = await loadAiSettings();
   if (!settings) return { error: { status: 503, body: { error: 'not_configured', message: 'Voice isn’t set up on this server.' } } };
   const admin = createAdminClient();
-  let workspaceId: string | null = null;
   const current = session.profile.current_workspace_id;
-  if (admin && current) {
-    // Only a workspace they still belong to.
-    const { data } = await admin.from('workspace_members').select('workspace_id').eq('workspace_id', current).eq('user_id', session.profile.id).maybeSingle();
-    workspaceId = data?.workspace_id ?? null;
-    const quota = await checkWorkspaceQuota(admin, workspaceId);
-    if (!quota.ok) return { error: { status: 429, body: { error: 'quota_exceeded', message: quota.message } } };
-  }
+  if (!admin || !current) return { error: { status: 503, body: { error: 'not_configured', message: 'Voice isn’t available right now.' } } };
+  // Only a workspace they still belong to.
+  const { data } = await admin.from('workspace_members').select('workspace_id').eq('workspace_id', current).eq('user_id', session.profile.id).maybeSingle();
+  if (!data) return { error: { status: 403, body: { error: 'forbidden' } } };
+  const workspaceId = data.workspace_id;
+  const plan = await loadEntitlements(admin, workspaceId);
+  if (!plan) return { error: { status: 503, body: { error: 'plan_unavailable', message: 'DAZUVO couldn’t check this workspace’s plan just now. Try again.' } } };
+  if (!hasFeature(plan, 'audio')) return { error: { status: 403, body: { error: 'not_in_plan', message: lockedFeatureMessage('audio') } } };
+  const quota = await checkWorkspaceQuota(admin, workspaceId);
+  if (!quota.ok) return { error: { status: 429, body: { error: 'quota_exceeded', message: quota.message } } };
   return { session, settings, workspaceId };
 }
 

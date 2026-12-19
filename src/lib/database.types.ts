@@ -435,6 +435,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"billing_settings": {
+                  Row: {
+                    "id": boolean,"past_due_grace_days": number,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: boolean,"past_due_grace_days"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "id"?: boolean,"past_due_grace_days"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "billing_settings_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"brand_colors": {
                   Row: {
                     "created_at": string,"hex": string,"id": string,"name": string | null,"position": number,"updated_at": string,"workspace_id": string
@@ -526,6 +546,20 @@ isOneToOne: false
       referencedRelation: "workspaces"
       referencedColumns: ["id"]
     }
+                  ]
+                },"features": {
+                  Row: {
+                    "description": string,"key": string,"name": string,"sort": number,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "description"?: string,"key": string,"name": string,"sort"?: number,"status"?: string
+                  }
+                  Update: {
+                    "description"?: string,"key"?: string,"name"?: string,"sort"?: number,"status"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"idempotency_keys": {
                   Row: {
@@ -809,6 +843,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"plan_feature_entitlements": {
+                  Row: {
+                    "created_at": string,"feature_key": string,"plan_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"feature_key": string,"plan_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"feature_key"?: string,"plan_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "plan_feature_entitlements_feature_key_fkey"
+      columns: ["feature_key"]
+isOneToOne: false
+      referencedRelation: "features"
+      referencedColumns: ["key"]
+    },{
+      foreignKeyName: "plan_feature_entitlements_plan_id_fkey"
+      columns: ["plan_id"]
+isOneToOne: false
+      referencedRelation: "subscription_plans"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"plan_model_entitlements": {
+                  Row: {
+                    "created_at": string,"model_id": string,"plan_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"model_id": string,"plan_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"model_id"?: string,"plan_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "plan_model_entitlements_model_id_fkey"
+      columns: ["model_id"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "plan_model_entitlements_plan_id_fkey"
+      columns: ["plan_id"]
+isOneToOne: false
+      referencedRelation: "subscription_plans"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "account_status": Database["public"]['Enums']["account_status"],"activated_at": string | null,"cohort": string | null,"created_at": string,"current_workspace_id": string | null,"dictation_autosend": boolean,"email": string,"full_name": string,"id": string,"invitation_id": string | null,"motion": string,"onboarding_completed_at": string | null,"onboarding_step": number,"platform_role": Database["public"]['Enums']["platform_role"],"preferred_model": string,"professional_role": string | null,"speak_replies": boolean,"suspended_at": string | null,"suspended_reason": string | null,"terms_accepted_at": string | null,"terms_version": string | null,"updated_at": string,"verified_at": string | null,"voice_auto_end": boolean,"voice_name": string | null,"waitlist_notified_at": string | null,"waitlisted_at": string | null
@@ -941,6 +1027,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"subscription_plans": {
+                  Row: {
+                    "active": boolean,"billing_interval": string | null,"created_at": string,"currency": string | null,"description": string,"id": string,"is_default": boolean,"key": string,"name": string,"price_amount": number | null,"sort": number,"tier": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"billing_interval"?: string | null,"created_at"?: string,"currency"?: string | null,"description"?: string,"id"?: string,"is_default"?: boolean,"key": string,"name": string,"price_amount"?: number | null,"sort"?: number,"tier": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "active"?: boolean,"billing_interval"?: string | null,"created_at"?: string,"currency"?: string | null,"description"?: string,"id"?: string,"is_default"?: boolean,"key"?: string,"name"?: string,"price_amount"?: number | null,"sort"?: number,"tier"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "subscription_plans_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"workspace_invitations": {
                   Row: {
                     "accepted_at": string | null,"accepted_by": string | null,"created_at": string,"email": string,"expires_at": string,"id": string,"invited_by": string | null,"revoked_at": string | null,"role": Database["public"]['Enums']["workspace_role"],"token_hash": string,"workspace_id": string
@@ -1021,6 +1127,44 @@ isOneToOne: false
       foreignKeyName: "workspace_quotas_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: true
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspace_subscriptions": {
+                  Row: {
+                    "cancel_at_period_end": boolean,"canceled_at": string | null,"created_at": string,"created_by": string | null,"current_period_end": string | null,"current_period_start": string,"ended_at": string | null,"id": string,"notes": string,"plan_id": string,"provider": string | null,"provider_customer_id": string | null,"provider_subscription_id": string | null,"source": string,"status": string,"updated_at": string,"updated_by": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cancel_at_period_end"?: boolean,"canceled_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"current_period_end"?: string | null,"current_period_start"?: string,"ended_at"?: string | null,"id"?: string,"notes"?: string,"plan_id": string,"provider"?: string | null,"provider_customer_id"?: string | null,"provider_subscription_id"?: string | null,"source": string,"status": string,"updated_at"?: string,"updated_by"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "cancel_at_period_end"?: boolean,"canceled_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"current_period_end"?: string | null,"current_period_start"?: string,"ended_at"?: string | null,"id"?: string,"notes"?: string,"plan_id"?: string,"provider"?: string | null,"provider_customer_id"?: string | null,"provider_subscription_id"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_subscriptions_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_subscriptions_plan_id_fkey"
+      columns: ["plan_id"]
+isOneToOne: false
+      referencedRelation: "subscription_plans"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_subscriptions_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_subscriptions_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
       referencedRelation: "workspaces"
       referencedColumns: ["id"]
     }
@@ -1329,10 +1473,16 @@ isOneToOne: false
 "try_uuid":
 { Args: { "p": string }; Returns: string
                            },
+"workspace_entitlements":
+{ Args: { "p_workspace": string }; Returns: Json
+                           },
 "workspace_month_usage":
 { Args: { "p_workspace": string }; Returns: {
               "cost_usd": number,"requests": number
             }[]
+                           },
+"workspace_plan_id":
+{ Args: { "p_workspace": string }; Returns: string
                            },
 "workspace_usage_summary":
 { Args: { "p_from": string,"p_to": string,"p_workspace": string }; Returns: {

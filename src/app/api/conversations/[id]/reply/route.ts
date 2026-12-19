@@ -1,4 +1,5 @@
 import { type NextRequest } from 'next/server';
+import { hasFeature, loadEntitlements, lockedFeatureMessage } from '@/server/billing/entitlements';
 import { getSession } from '@/server/auth/session';
 import { createAdminClient } from '@/server/supabase/admin';
 import { AiProviderError, resolveModel, capabilitiesOf, type AiAttachment, type AiMessage } from '@/server/ai/provider';
@@ -73,16 +74,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     rows = rows.map((m) => (stale.includes(m.id) ? { ...m, status: 'error' } : m));
   }
 
+  // What the workspace's plan includes, decided on the server.
+  const plan = await loadEntitlements(admin, conversation.workspace_id);
+  if (!plan) return json({ error: 'plan_unavailable', message: 'DAZUVO couldn’t check this workspace’s plan just now. Try again.' }, 503);
+
   // Pick the model before changing anything, so a refusal leaves the conversation as it was.
   const turn = (retryId ? rows.at(-2) : rows.at(-1)) ?? null;
   const attachedFiles = turn?.role === 'user' ? (turn.message_attachments ?? []) : [];
+  if (attachedFiles.length && !hasFeature(plan, 'file_understanding')) return json({ error: 'not_in_plan', message: lockedFeatureMessage('file_understanding') }, 403);
+  if (conversation.mode === 'research' && !hasFeature(plan, 'web_research')) return json({ error: 'not_in_plan', message: lockedFeatureMessage('web_research') }, 403);
   const resolved = await resolveModel(supabase, {
     selection: conversation.model_selection,
     prompt: turn?.content ?? '',
     needs: { attachments: attachedFiles.length > 0, webSearch: conversation.mode === 'research' },
+    entitled: plan.models,
   });
   if (!resolved.ok) {
-    const status = resolved.code === 'no_model' ? 503 : 409;
+    const status = resolved.code === 'no_model' ? 503 : resolved.code === 'not_in_plan' ? 403 : 409;
     return json({ error: resolved.code === 'no_model' ? 'not_configured' : resolved.code, message: resolved.message }, status);
   }
   const { model, deployments, routing } = resolved;
@@ -104,7 +112,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // Business Brain context, read under the caller's RLS.
   let brain: string | null = null;
-  if (conversation.use_brain) {
+  if (conversation.use_brain && hasFeature(plan, 'business_brain')) {
     try {
       brain = await businessContextBlock(supabase, conversation.workspace_id);
     } catch {

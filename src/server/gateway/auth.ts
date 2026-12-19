@@ -6,6 +6,7 @@ import { apiKeyPepper } from '@/server/env';
 import { createAdminClient } from '@/server/supabase/admin';
 import { consume, consumeKeyLimit } from '@/server/security/rateLimit';
 import { errors } from './errors';
+import { loadEntitlements, type Entitlements } from '@/server/billing/entitlements';
 import { hashKey, parseKey, sameHash, type Scope } from './keys';
 
 export type ApiCaller = {
@@ -16,6 +17,8 @@ export type ApiCaller = {
   scopes: ReadonlySet<Scope>;
   /** Model IDs this key may use, or null for every model its scopes allow. */
   models: ReadonlySet<string> | null;
+  /** What the workspace's plan includes. */
+  plan: Entitlements;
   admin: SupabaseClient<Database>;
 };
 
@@ -92,9 +95,13 @@ export async function authenticate(req: Request, scope: Scope | readonly Scope[]
     });
   }
 
+  const plan = await loadEntitlements(admin, key.workspace_id);
+  if (!plan) throw errors.unavailable('DAZUVO couldn’t check this workspace’s plan just now. Try again shortly.', 'plan_unavailable');
+
   return {
     keyId: key.id,
     workspaceId: key.workspace_id,
+    plan,
     userId: key.created_by,
     scopes,
     models: key.api_key_models.length ? new Set(key.api_key_models.map((m) => m.model_id)) : null,

@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireWorkspace } from '@/server/auth/session';
 import { loadCatalog } from '@/server/ai/provider';
-import { AUTO, capabilitiesFor, findModel, selectionAvailable } from '@/lib/ai';
+import { AUTO, capabilitiesFor, findModel, selectionAvailable, selectionLocked } from '@/lib/ai';
+import { lockedModelMessage } from '@/server/billing/entitlements';
 import { consume } from '@/server/security/rateLimit';
 import { checkWorkspaceQuota } from '@/server/ai/usage';
 import { createAdminClient } from '@/server/supabase/admin';
@@ -48,6 +49,7 @@ export async function sendMessageAction(input: z.input<typeof sendSchema>): Prom
   selection ??= catalog.initialSelection;
   if (!selectionAvailable(catalog, selection)) {
     const name = findModel(catalog, selection)?.name;
+    if (name && selectionLocked(catalog, selection)) return { ok: false, code: 'model_unavailable', message: lockedModelMessage(name) };
     return { ok: false, code: 'model_unavailable', message: `${name ?? (selection === AUTO ? 'DAZUVO Auto' : 'That model')} isn’t available right now. Choose another model.` };
   }
   const caps = capabilitiesFor(catalog, selection);
@@ -193,7 +195,10 @@ export async function setConversationModelAction(id: string | null, selection: s
   if (!selectionSchema.safeParse(selection).success) return { ok: false, message: 'That model isn’t available.' };
   const { supabase, profile } = await requireWorkspace();
   const catalog = await loadCatalog(supabase, profile);
-  if (!selectionAvailable(catalog, selection)) return { ok: false, message: 'That model isn’t available right now.' };
+  if (!selectionAvailable(catalog, selection)) {
+    const name = findModel(catalog, selection)?.name;
+    return { ok: false, message: name && selectionLocked(catalog, selection) ? lockedModelMessage(name) : 'That model isn’t available right now.' };
+  }
   if (id) {
     const ctx = await ownConversation(id);
     if (!ctx) return { ok: false, message: 'That conversation wasn’t found.' };
