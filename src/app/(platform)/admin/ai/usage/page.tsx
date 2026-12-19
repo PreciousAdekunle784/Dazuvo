@@ -104,8 +104,9 @@ export default async function AdminAiUsage({ searchParams }: { searchParams: Pro
     }
   }
   const sortByRequests = <T extends Totals>(m: Map<string, T>) => [...m.entries()].sort(([, a], [, b]) => b.requests - a.requests);
-  const workspaceRows = sortByRequests(byWorkspace).slice(0, 25);
   const cost = (t: Totals) => (t.providerCost === null && t.selfHostedCost === null ? null : (t.providerCost ?? 0) + (t.selfHostedCost ?? 0));
+  // Costliest workspaces first, then the busiest.
+  const workspaceRows = [...byWorkspace.entries()].sort(([, a], [, b]) => (cost(b) ?? 0) - (cost(a) ?? 0) || b.requests - a.requests).slice(0, 25);
 
   return (
     <>
@@ -255,7 +256,7 @@ export default async function AdminAiUsage({ searchParams }: { searchParams: Pro
                   <h2 className="eyebrow" id="by-workspace">
                     By workspace
                   </h2>
-                  {byWorkspace.size > workspaceRows.length && <span className="small muted">Top {workspaceRows.length} of {num(byWorkspace.size)}</span>}
+                  {byWorkspace.size > workspaceRows.length && <span className="small muted">Costliest {workspaceRows.length} of {num(byWorkspace.size)}</span>}
                 </div>
                 <div className="table-wrap">
                   <table className="table">

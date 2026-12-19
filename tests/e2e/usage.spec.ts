@@ -146,6 +146,9 @@ test('admins enter prices and read usage and costs; changes are audited', async 
   const usage = await usageOf(body.dazuvo.request_id);
   expect(usage.cost_basis).toBe('provider_price');
 
+  // Usage left by other tests would push this workspace out of the page's top 25.
+  await service.from('ai_usage').delete().neq('workspace_id', admin.workspaceId);
+  await service.from('ai_usage').delete().is('workspace_id', null);
   await page.goto('/admin/ai/usage');
   await expect(page.getByRole('heading', { name: 'AI usage and costs' })).toBeVisible();
   await expect(page.locator('section[aria-labelledby=totals]')).toContainText(/External providers\s*US\$/);
