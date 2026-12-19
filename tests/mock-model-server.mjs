@@ -12,6 +12,12 @@
 //   node tests/mock-model-server.mjs          (port 4010, key "test-key")
 //   MOCK_MODEL_PORT=4012 MOCK_SERVER_LABEL=second node tests/mock-model-server.mjs   (a second, labelled server)
 //
+// It also answers like a RunPod Serverless endpoint running the vLLM worker:
+// /v2/<endpoint>/openai/v1/... is the same API, and /v2/<endpoint>/health
+// reports jobs and workers from the test-controlled state. Calls to the
+// endpoint's /models are counted (state.runpodModelCalls), because on RunPod
+// that call starts a GPU worker and DAZUVO must never make it on its own.
+//
 // Like vLLM it also serves /health and Prometheus /metrics at its root. Tests set
 // what those report, and make chat replies stall, through POST /__mock/state
 // (with the same key); POST /__mock/reset puts everything back.
@@ -199,7 +205,7 @@ function json(res, status, body) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const INITIAL = { healthy: true, running: 0, waiting: 0, kv: 0.12, stallMs: 0 };
+const INITIAL = { healthy: true, running: 0, waiting: 0, kv: 0.12, stallMs: 0, runpodModelCalls: 0 };
 let state = { ...INITIAL };
 
 /** The metrics a vLLM server reports, in Prometheus text format, from the test-controlled state. */
@@ -224,6 +230,22 @@ const server = createServer(async (req, res) => {
   // Unauthenticated, as Playwright waits on it to start the server. vLLM answers 200 with an empty body.
   if (url.pathname === '/health') return state.healthy ? json(res, 200, {}) : json(res, 503, { error: { message: 'Engine is dead.' } });
   if (req.headers.authorization !== `Bearer ${KEY}`) return json(res, 401, { error: { message: 'Invalid API key.' } });
+
+  // RunPod Serverless: /v2/<endpoint>/health, and the OpenAI-style API under /v2/<endpoint>/openai/v1.
+  const runpod = url.pathname.match(/^\/v2\/([A-Za-z0-9_-]+)(\/.*)?$/);
+  if (runpod) {
+    const [, endpoint, rest = ''] = runpod;
+    if (endpoint === 'missing') return json(res, 404, { error: 'endpoint not found' });
+    if (req.method === 'GET' && rest === '/health') {
+      return json(res, 200, {
+        jobs: { completed: 3, failed: 0, inProgress: state.running, inQueue: state.waiting, retried: 0 },
+        workers: { idle: state.running ? 0 : 1, running: state.running ? 1 : 0 },
+      });
+    }
+    if (!rest.startsWith('/openai/v1/')) return json(res, 404, { error: 'not found' });
+    if (rest === '/openai/v1/models') state.runpodModelCalls++;
+    url.pathname = rest.replace(/^\/openai/, '');
+  }
 
   if (req.method === 'POST' && url.pathname === '/__mock/state') {
     state = { ...state, ...JSON.parse((await read(req)).toString() || '{}') };

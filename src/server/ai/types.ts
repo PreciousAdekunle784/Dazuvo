@@ -112,8 +112,8 @@ export interface RealtimeVoiceAdapter {
 /** Where a provider runs: DAZUVO's own servers, an approved external provider, or the development-only test echo. */
 export type ProviderKind = 'self_hosted' | 'external' | 'test';
 
-/** The software a provider runs. vLLM also reports its health and load. */
-export type ProviderAdapter = 'openai_compatible' | 'vllm';
+/** The software a provider runs. vLLM and RunPod Serverless also report their health and load. */
+export type ProviderAdapter = 'openai_compatible' | 'vllm' | 'runpod_serverless';
 
 /** A server's own report of its load (vLLM's Prometheus metrics). */
 export type ServerLoad = {

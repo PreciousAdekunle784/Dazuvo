@@ -3,6 +3,7 @@ import { modelServerConfig } from '@/server/env';
 import { createAdminClient } from '@/server/supabase/admin';
 import { compatibleConnection } from './adapters/compatible';
 import { providerUrlProblem } from './providerUrl';
+import { runpodUrlProblem } from './adapters/runpodRules';
 import { createTestChat } from './testProvider';
 import type { AiConnection, ConnectionBase, InferenceServer, ProviderHealth } from './types';
 
@@ -113,10 +114,11 @@ function toHealth(h: HealthRow | undefined): ProviderHealth | null {
 
 function fromRow(row: ProviderRow, health: ProviderHealth | null, server: InferenceServer | null): AiConnection {
   const vllm = row.adapter === 'vllm' && row.kind === 'self_hosted';
+  const runpod = row.adapter === 'runpod_serverless' && row.kind === 'self_hosted' && !row.builtin;
   const meta = {
     kind: row.kind === 'external' ? ('external' as const) : ('self_hosted' as const),
     builtin: row.builtin,
-    adapter: vllm ? ('vllm' as const) : ('openai_compatible' as const),
+    adapter: vllm ? ('vllm' as const) : runpod ? ('runpod_serverless' as const) : ('openai_compatible' as const),
     timeoutMs: row.timeout_ms,
     startTimeoutMs: Math.min(row.start_timeout_ms, row.timeout_ms),
     server: row.kind === 'self_hosted' ? server : null,
@@ -131,11 +133,11 @@ function fromRow(row: ProviderRow, health: ProviderHealth | null, server: Infere
     base = compatibleConnection(row.id, row.label, modelServerConfig() && { ...modelServerConfig()!, ...timeouts }, { vllm });
     if (!base.configured) problem = 'DAZUVO_AI_BASE_URL isn’t set on this server.';
   } else {
-    const urlProblem = row.base_url ? providerUrlProblem(row.base_url) : 'No address.';
+    const urlProblem = row.base_url ? providerUrlProblem(row.base_url) ?? (runpod ? runpodUrlProblem(row.base_url) : null) : 'No address.';
     const apiKey = row.secret_env ? process.env[row.secret_env]?.trim() || undefined : undefined;
     if (urlProblem) problem = urlProblem;
     else if (row.secret_env && !apiKey) problem = `${row.secret_env} isn’t set on this server.`;
-    base = compatibleConnection(row.id, row.label, problem ? null : { baseUrl: row.base_url!, apiKey, ...timeouts }, { vllm });
+    base = compatibleConnection(row.id, row.label, problem ? null : { baseUrl: row.base_url!, apiKey, ...timeouts }, { vllm, runpod });
   }
   return { ...base, ...meta, problem };
 }

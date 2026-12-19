@@ -49,7 +49,7 @@ export default async function AdminAiProviders() {
       secret_env: r?.secret_env ?? null,
       timeout_ms: r?.timeout_ms ?? 60_000,
       start_timeout_ms: r?.start_timeout_ms ?? 20_000,
-      adapter: r?.adapter === 'vllm' ? 'vllm' : 'openai_compatible',
+      adapter: r?.adapter === 'vllm' || r?.adapter === 'runpod_serverless' ? r.adapter : 'openai_compatible',
       data_handling: r?.data_handling ?? '',
       server: c.server,
       health: c.health,
@@ -90,7 +90,7 @@ export default async function AdminAiProviders() {
                     <span className="ledger__title">{p.label}</span>
                     <span className="ledger__meta">
                       {KIND_LABEL[p.kind]}
-                      {p.kind === 'self_hosted' && p.adapter === 'vllm' ? ' · vLLM' : ''} · <span className="mono">{p.id}</span>
+                      {p.kind === 'self_hosted' && p.adapter === 'vllm' ? ' · vLLM' : p.kind === 'self_hosted' && p.adapter === 'runpod_serverless' ? ' · RunPod Serverless' : ''} · <span className="mono">{p.id}</span>
                     </span>
                     {p.server && serverLine(p.server) && <span className="ledger__meta">{serverLine(p.server)}</span>}
                     {p.base_url && <span className="ledger__meta mono">{p.base_url}</span>}

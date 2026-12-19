@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { requireAdmin } from '@/server/auth/session';
 import { checkProvider, invalidateConnections, loadConnections, STRATEGIES, type HealthCheck } from '@/server/ai/provider';
 import { normaliseProviderUrl, providerUrlProblem } from '@/server/ai/providerUrl';
+import { runpodUrlProblem } from '@/server/ai/adapters/runpodRules';
 import { parseSize } from '@/server/ai/imageFormat';
 import { fieldErrors, type ActionState } from '@/lib/validation';
 
@@ -318,7 +319,7 @@ const seconds = (max: number) => z.coerce.number().int('Use a whole number of se
 /** Server software and time limits, for every provider DAZUVO runs or calls. */
 const timingSchema = z
   .object({
-    adapter: z.enum(['openai_compatible', 'vllm'], 'Choose the server software.'),
+    adapter: z.enum(['openai_compatible', 'vllm', 'runpod_serverless'], 'Choose the server software.'),
     timeout_s: seconds(600),
     start_timeout_s: seconds(300),
   })
@@ -388,6 +389,7 @@ export async function saveProviderAction(_: ActionState, fd: FormData): Promise<
 
   if (builtin) {
     if (!timing.success || (server && !server.success)) return { errors: sub };
+    if (timing.data.adapter === 'runpod_serverless') return { errors: { adapter: 'DAZUVO’s built-in server can’t be a RunPod Serverless endpoint. Register the endpoint as its own provider.' } };
     const id = 'dazuvo';
     const t = timing.data;
     const { error } = await supabase
@@ -423,6 +425,11 @@ export async function saveProviderAction(_: ActionState, fd: FormData): Promise<
     return { errors: { data_handling: 'Before approving an external provider, note how it handles the data DAZUVO sends.' } };
   }
   if (v.kind === 'external' && t.adapter === 'vllm') return { errors: { adapter: 'vLLM is for DAZUVO’s own servers. Choose OpenAI-compatible for an external provider.' } };
+  if (v.kind === 'external' && t.adapter === 'runpod_serverless') return { errors: { adapter: 'A RunPod endpoint runs DAZUVO’s own models. Choose “DAZUVO’s own server” for it.' } };
+  if (t.adapter === 'runpod_serverless') {
+    const problem = runpodUrlProblem(base_url);
+    if (problem) return { errors: { base_url: problem } };
+  }
   const row = {
     ...v,
     base_url,

@@ -1,5 +1,8 @@
 # Running DAZUVO's own models on a rented GPU (vLLM)
 
+> On RunPod, follow [RUNPOD.md](RUNPOD.md). It covers Pods and Serverless
+> endpoints and refers back here for the reverse proxy and scheduled readings.
+
 This runbook takes one open-weight model from "chosen" to "serving DAZUVO
 requests" on a rented GPU server, using [vLLM](https://docs.vllm.ai). Nothing
 here is deployed yet: DAZUVO's code is ready for a server, and the server

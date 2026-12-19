@@ -125,6 +125,7 @@ const MOCK_KEY = 'test-key';
 export async function mockState(root: string, state: { healthy?: boolean; running?: number; waiting?: number; kv?: number; stallMs?: number }) {
   const res = await fetch(`${root}/__mock/state`, { method: 'POST', headers: { authorization: `Bearer ${MOCK_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify(state) });
   if (!res.ok) throw new Error(`mock state: ${res.status}`);
+  return (await res.json()) as { runpodModelCalls: number };
 }
 async function resetMock(root: string) {
   await fetch(`${root}/__mock/reset`, { method: 'POST', headers: { authorization: `Bearer ${MOCK_KEY}` } }).catch(() => {});

@@ -15,6 +15,7 @@ import {
   type VideoJobStatus,
 } from '../types';
 import { vllmProbe } from './vllm';
+import { runpodProbe } from './runpod';
 
 /**
  * Adapter for a model server that speaks the widely used OpenAI-style HTTP API:
@@ -369,9 +370,10 @@ export function compatibleVideo(config: Config): VideoAdapter {
   };
 }
 
-export function compatibleConnection(id: string, label: string, config: Config | null, opts: { vllm?: boolean } = {}): ConnectionBase {
-  // vLLM serves language and vision-language models, not image or video generation.
-  const offers: ConnectionBase['offers'] = opts.vllm ? ['chat', 'stt', 'tts'] : ['chat', 'stt', 'tts', 'images', 'video'];
+export function compatibleConnection(id: string, label: string, config: Config | null, opts: { vllm?: boolean; runpod?: boolean } = {}): ConnectionBase {
+  // vLLM (on its own or as RunPod's worker) serves language and vision-language models, not image or video generation.
+  const llm = opts.vllm || opts.runpod;
+  const offers: ConnectionBase['offers'] = opts.runpod ? ['chat'] : opts.vllm ? ['chat', 'stt', 'tts'] : ['chat', 'stt', 'tts', 'images', 'video'];
   if (!config) return { id, label, configured: false, supportsWebSearch: false, isTest: false, offers };
   return {
     id,
@@ -381,21 +383,24 @@ export function compatibleConnection(id: string, label: string, config: Config |
     isTest: false,
     offers,
     chat: compatibleChat(config),
-    stt: compatibleTranscription(config),
-    tts: compatibleSpeech(config),
-    ...(!opts.vllm && { images: compatibleImages(config), video: compatibleVideo(config) }),
+    ...(!opts.runpod && { stt: compatibleTranscription(config), tts: compatibleSpeech(config) }),
+    ...(!llm && { images: compatibleImages(config), video: compatibleVideo(config) }),
     ...(opts.vllm && { probe: vllmProbe(config) }),
-    async listModels(signal) {
-      let res: Response;
-      try {
-        res = await fetch(`${config.baseUrl}/models`, { headers: headers(config, false), signal: withTimeout(signal, 15_000) });
-      } catch (e) {
-        network(e, signal);
-        return [];
-      }
-      if (!res.ok) throw await failure(res, 'models');
-      const body = (await res.json().catch(() => ({}))) as { data?: { id?: unknown }[] };
-      return (body.data ?? []).map((m) => m.id).filter((x): x is string => typeof x === 'string');
-    },
+    // RunPod: load from the endpoint's /health; never /models, which would start a worker.
+    ...(opts.runpod ? { probe: runpodProbe(config) } : { listModels }),
   };
+
+  async function listModels(signal: AbortSignal) {
+    const cfg = config!;
+    let res: Response;
+    try {
+      res = await fetch(`${cfg.baseUrl}/models`, { headers: headers(cfg, false), signal: withTimeout(signal, 15_000) });
+    } catch (e) {
+      network(e, signal);
+      return [];
+    }
+    if (!res.ok) throw await failure(res, 'models');
+    const body = (await res.json().catch(() => ({}))) as { data?: { id?: unknown }[] };
+    return (body.data ?? []).map((m) => m.id).filter((x): x is string => typeof x === 'string');
+  }
 }

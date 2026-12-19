@@ -473,7 +473,11 @@ export function CheckConnection({ id, label }: { id: string; label: string }) {
         <p className={`small ${result.ok ? 'muted' : 'field__error'}`} role="status">
           {result.ok
             ? [
-                result.models.length ? `Connected in ${result.latencyMs} ms. Serves: ${result.models.join(', ')}.` : `Connected in ${result.latencyMs} ms. It reported no models.`,
+                result.models === null
+                  ? `Connected in ${result.latencyMs} ms.`
+                  : result.models.length
+                    ? `Connected in ${result.latencyMs} ms. Serves: ${result.models.join(', ')}.`
+                    : `Connected in ${result.latencyMs} ms. It reported no models.`,
                 result.load ? `Load: ${loadText(result.load)}.` : '',
                 result.loadProblem ?? '',
               ]
@@ -501,7 +505,7 @@ export type ProviderInfo = ConnectionInfo & {
   secret_env: string | null;
   timeout_ms: number;
   start_timeout_ms: number;
-  adapter: 'openai_compatible' | 'vllm';
+  adapter: 'openai_compatible' | 'vllm' | 'runpod_serverless';
   data_handling: string;
   server: ServerInfo | null;
 };
@@ -511,9 +515,15 @@ function TimingFields({ p, provider, e, selfHosted }: { p: string; provider?: Pr
   return (
     <>
       {selfHosted ? (
-        <Field label="Server software" htmlFor={`${p}-adapter`} error={e.adapter} hint="With vLLM, DAZUVO also reads the server’s health and load and routes around a busy server.">
+        <Field
+          label="Server software"
+          htmlFor={`${p}-adapter`}
+          error={e.adapter}
+          hint="With vLLM or RunPod Serverless, DAZUVO also reads the server’s health and load and routes around a busy one. A RunPod Serverless address looks like https://api.runpod.ai/v2/<endpoint ID>/openai/v1."
+        >
           <select id={`${p}-adapter`} name="adapter" className="select" defaultValue={provider?.adapter ?? 'openai_compatible'}>
-            <option value="vllm">vLLM</option>
+            <option value="vllm">vLLM (including a RunPod Pod)</option>
+            {!provider?.builtin && <option value="runpod_serverless">RunPod Serverless (vLLM worker)</option>}
             <option value="openai_compatible">Another server with the OpenAI-style API</option>
           </select>
         </Field>
@@ -639,7 +649,7 @@ export function ProviderForm({ provider }: { provider?: ProviderInfo }) {
         </select>
       </Field>
       <div className="field-row">
-        <Field label="API address" htmlFor={`${p}-url`} error={e.base_url} hint="The OpenAI-style API root, ending in /v1 for vLLM. https:// outside development.">
+        <Field label="API address" htmlFor={`${p}-url`} error={e.base_url} hint="The OpenAI-style API root: ending in /v1 for vLLM (on a RunPod Pod, https://<pod ID>-8000.proxy.runpod.net/v1), or https://api.runpod.ai/v2/<endpoint ID>/openai/v1 for RunPod Serverless. https:// outside development.">
           <input id={`${p}-url`} name="base_url" className="input mono" defaultValue={provider?.base_url ?? ''} maxLength={500} required placeholder="https://gpu-fra-1.example.com/v1" />
         </Field>
         <Field label="Key variable" htmlFor={`${p}-env`} optional error={e.secret_env} hint="The name of the server environment variable that holds its key. The key itself never goes here.">
