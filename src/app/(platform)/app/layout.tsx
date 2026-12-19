@@ -6,6 +6,7 @@ import { Shell } from "@/features/workspace/Shell";
 import { loadUsageSnapshot } from "@/server/billing/usageStatus";
 import { AppearanceSync } from "@/features/account/PreferenceForms";
 import { asDensity, asTheme } from "@/lib/appearance";
+import { avatarSrc } from "@/lib/avatar";
 
 export default async function WorkspaceLayout({
   children,
@@ -28,6 +29,8 @@ export default async function WorkspaceLayout({
           name: profile.display_name || profile.full_name,
           email: profile.email,
           isAdmin: profile.platform_role === "admin",
+          avatar: avatarSrc(profile),
+          usagePopups: profile.usage_popups,
         }}
         workspace={{ id: workspace.id, name: workspace.name, role }}
         workspaces={workspaces}

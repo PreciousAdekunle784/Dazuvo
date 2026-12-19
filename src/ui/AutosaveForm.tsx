@@ -49,6 +49,11 @@ export function AutosaveForm({
     });
   }, [action]);
 
+  // Marks the form as interactive once React has attached its handlers.
+  useEffect(() => {
+    if (ref.current) ref.current.dataset.ready = '';
+  }, []);
+
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);

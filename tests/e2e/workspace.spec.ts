@@ -28,6 +28,7 @@ test('onboarding can be left part-way and the workspace still works', async ({ p
 test('Business Brain: autosave, add offerings, and data survives reloads', async ({ page }) => {
   const { workspaceId } = await userWithWorkspace(page, 'brain', 'Brainy Ltd');
   await page.goto('/app/brain?tab=business');
+  await expect(page.locator('form[data-ready]')).toBeVisible();
   await page.fill('#description', 'We roast coffee for independent cafés.');
   // Autosave: no submit button pressed; the value reaches the database on its own.
   await expect

@@ -72,3 +72,13 @@ export async function syncAppearanceAction(): Promise<void> {
   jar.set(THEME_COOKIE, profile.theme, opts);
   jar.set(DENSITY_COOKIE, profile.density, opts);
 }
+
+/** In-app notifications that can be switched off. Account and security emails can't. */
+export async function saveNotificationsAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireActiveUser('/app/settings/notifications');
+  const usagePopups = fd.get('usage_popups') === 'on';
+  const { error } = await supabase.from('profiles').update({ usage_popups: usagePopups }).eq('id', profile.id);
+  if (error) return { message: 'Your notification settings couldn’t be saved. Try again.' };
+  revalidatePath('/app', 'layout');
+  return { ok: true, message: 'Saved' };
+}

@@ -17,6 +17,8 @@ export const LIMITS = {
   // Requests with a missing or wrong API key, per client address.
   apiAuth: { limit: 30, windowSeconds: 60 },
   apiKeys: { limit: 10, windowSeconds: 600 },
+  // Full account downloads, per person.
+  export: { limit: 5, windowSeconds: 3600 },
 } satisfies Record<string, Rule>;
 
 // Development fallback when the secret key is absent. Not shared across instances.

@@ -1440,6 +1440,9 @@ isOneToOne: false
             "accept_workspace_invitation":
 { Args: { "p_token": string }; Returns: string
                            },
+"account_deletion_check":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "acquire_inference_slot":
 { Args: { "p_provider": string,"p_ttl_seconds": number }; Returns: string
                            },
@@ -1682,6 +1685,9 @@ isOneToOne: false
 "credits_for":
 { Args: { "p_kind": string,"p_model": string,"p_q": Json }; Returns: number
                            },
+"end_user_sessions":
+{ Args: { "p_user": string }; Returns: number
+                           },
 "expire_credit_lots":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -1714,6 +1720,19 @@ isOneToOne: false
 "is_workspace_member":
 { Args: { "ws": string }; Returns: boolean
                            },
+"mfa_satisfied":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"my_security_events":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "action": string,"created_at": string,"metadata": Json
+            }[]
+                           },
+"my_sessions":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "aal": string,"created_at": string,"id": string,"ip": string,"last_active_at": string,"user_agent": string
+            }[]
+                           },
 "owns_conversation":
 { Args: { "cid": string }; Returns: boolean
                            },
@@ -1743,6 +1762,9 @@ isOneToOne: false
                            },
 "revoke_api_key":
 { Args: { "p_key": string,"p_until"?: string }; Returns: undefined
+                           },
+"revoke_my_session":
+{ Args: { "p_session": string }; Returns: boolean
                            },
 "revoke_platform_admin":
 { Args: { "p_email": string }; Returns: string
@@ -1775,6 +1797,11 @@ isOneToOne: false
                            },
 "workspace_plan_id":
 { Args: { "p_workspace": string }; Returns: string
+                           },
+"workspace_storage_objects":
+{ Args: { "p_workspace": string }; Returns: {
+              "bucket": string,"path": string
+            }[]
                            },
 "workspace_usage":
 { Args: { "p_user"?: string,"p_workspace": string }; Returns: Json

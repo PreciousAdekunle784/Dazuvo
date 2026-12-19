@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { requireAdmin } from '@/server/auth/session';
 import { createAdminClient } from '@/server/supabase/admin';
 import { consume } from '@/server/security/rateLimit';
+import { recordAccountEvent } from '@/server/security/accountAudit';
 import { newToken } from '@/server/security/tokens';
 import { notifyAccessGranted, notifyPlatformInvitation, notifyReactivated, notifySuspended } from '@/server/email/notify';
 import { siteUrl } from '@/lib/site';
@@ -255,4 +256,33 @@ export async function revokeInvitationAction(fd: FormData) {
   }
   revalidatePath('/admin/invitations');
   redirect(withParam(target, 'done', 'revoked'));
+}
+
+// ───────────────────── Two-step verification reset ─────────────────────
+
+/**
+ * For someone who has lost their authenticator app. Removes their factors and
+ * signs them out everywhere; they sign in with their password and can set it up
+ * again. Admins can't reset their own (that would undo the protection).
+ */
+export async function resetUserMfaAction(fd: FormData) {
+  const { profile: me } = await requireAdmin();
+  const userId = uuid.safeParse(fd.get('userId'));
+  if (!userId.success) redirect('/admin/users?error=invalid');
+  const target = `/admin/users/${userId.data}`;
+  if (userId.data === me.id) redirect(withParam(target, 'error', 'invalid'));
+  const admin = createAdminClient();
+  if (!admin) redirect(withParam(target, 'error', 'failed'));
+  const { data, error } = await admin.auth.admin.mfa.listFactors({ userId: userId.data });
+  if (error) redirect(withParam(target, 'error', 'failed'));
+  for (const f of data?.factors ?? []) {
+    const { error: delError } = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId: userId.data });
+    if (delError) redirect(withParam(target, 'error', 'failed'));
+  }
+  // Sessions waiting for a code would otherwise become full sessions; end them all.
+  const { error: endError } = await admin.rpc('end_user_sessions', { p_user: userId.data });
+  if (endError) console.error('[admin] sessions not ended after MFA reset', endError.message);
+  await recordAccountEvent(me.id, 'mfa.reset_by_admin', {}, userId.data);
+  revalidatePath(target);
+  redirect(withParam(target, 'done', 'mfa_reset'));
 }

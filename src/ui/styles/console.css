@@ -377,3 +377,110 @@
   color: var(--text-3);
   flex: none;
 }
+
+/* Two-step verification */
+.input--code {
+  max-width: 11ch;
+  font-family: var(--f-mono);
+  font-size: 1.25rem;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+.mfa-setup__steps {
+  display: grid;
+  gap: var(--s-5);
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.mfa-setup__steps > li::marker {
+  color: var(--text-3);
+  font-weight: 600;
+}
+.mfa-setup__qr {
+  display: block;
+  margin-top: var(--s-3);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  /* QR codes need dark modules on light ground to scan, whatever the theme. */
+  background: #fff;
+}
+.mfa-setup__key {
+  margin-top: var(--s-3);
+  font-size: 0.875rem;
+}
+.mfa-setup__key summary {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.mfa-setup__key code {
+  display: inline-block;
+  margin-top: var(--s-2);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--hover);
+  word-break: break-all;
+  user-select: all;
+}
+
+/* Signed-in devices */
+.devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.devices > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--line);
+}
+.devices > li:first-child {
+  border-top: 0;
+}
+.devices__main {
+  flex: 1;
+  min-width: 0;
+}
+.devices__name {
+  font-weight: 560;
+}
+.devices__meta {
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+
+/* Profile picture */
+.avatar-editor {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+.avatar-editor .dz-avatar {
+  --size: 56px;
+}
+.avatar-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.avatar-editor__status {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.avatar-editor__status.is-error {
+  color: var(--danger);
+}
+.avatar-editor[aria-busy] .dz-avatar {
+  opacity: 0.6;
+}
+.plain-list {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 0;
+  padding-left: 1.1rem;
+}

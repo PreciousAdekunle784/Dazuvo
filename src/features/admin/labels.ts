@@ -1,3 +1,5 @@
+import { ACCOUNT_EVENT } from '@/lib/accountEvents';
+
 export const PLATFORM_ACTION: Record<string, string> = {
   'user.registered': 'Registered',
   'user.status_resolved': 'Access decided after verification',
@@ -13,6 +15,7 @@ export const PLATFORM_ACTION: Record<string, string> = {
   'invitation.updated': 'Changed an invitation',
   'admin.granted': 'Granted platform admin',
   'admin.revoked': 'Removed platform admin',
+  ...ACCOUNT_EVENT,
 };
 
 export const MODE_LABEL: Record<string, string> = {

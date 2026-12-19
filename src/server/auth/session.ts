@@ -9,17 +9,54 @@ export type Profile = Tables<'profiles'>;
 export type Workspace = Tables<'workspaces'>;
 export type WorkspaceRole = Tables<'workspace_members'>['role'];
 
+/** Claims of an access token that the Auth server has just validated (via getUser). */
+function claimsOf(token: string | undefined): { aal?: string; session_id?: string } {
+  if (!token) return {};
+  try {
+    const part = token.split('.')[1] ?? '';
+    return JSON.parse(Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+  } catch {
+    return {};
+  }
+}
+
 /**
- * The verified session for this request, or null. Identity comes from
- * supabase.auth.getUser(), which validates the token with the Auth server;
- * cookie contents are never trusted on their own.
+ * Who is signed in, before two-step verification is considered. Identity comes
+ * from supabase.auth.getUser(), which validates the token with the Auth server;
+ * cookie contents are never trusted on their own. The assurance level and
+ * session id are read from that same, validated token.
  */
-export const getSession = cache(async () => {
+export const getAuth = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const claims = claimsOf(session?.access_token);
+  const hasFactor = (user.factors ?? []).some((f) => f.status === 'verified');
+  return {
+    supabase,
+    user,
+    sessionId: typeof claims.session_id === 'string' ? claims.session_id : null,
+    aal: claims.aal === 'aal2' ? 'aal2' : 'aal1',
+    hasFactor,
+    // Password accepted, authenticator code still owed. The database refuses such
+    // sessions too (public.mfa_satisfied), so this is not the only line of defence.
+    mfaPending: hasFactor && claims.aal !== 'aal2',
+  };
+});
+
+/**
+ * The verified session for this request, or null. A session that still owes its
+ * authenticator code counts as signed out here; see requireUser.
+ */
+export const getSession = cache(async () => {
+  const auth = await getAuth();
+  if (!auth || auth.mfaPending) return null;
+  const { supabase, user } = auth;
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (!profile) return null;
   // Dates on every page this request renders follow the person's own settings.
@@ -28,7 +65,7 @@ export const getSession = cache(async () => {
     date: profile.date_format === 'mdy' || profile.date_format === 'ymd' ? profile.date_format : 'dmy',
     time: profile.time_format === '12h' ? '12h' : '24h',
   });
-  return { supabase, user, profile };
+  return { supabase, user, profile, sessionId: auth.sessionId, aal: auth.aal, hasFactor: auth.hasFactor };
 });
 
 export type Session = NonNullable<Awaited<ReturnType<typeof getSession>>>;
@@ -49,7 +86,11 @@ export function homeFor(profile: Pick<Profile, 'account_status'>): string {
 
 export async function requireUser(next?: string): Promise<Session> {
   const session = await getSession();
-  if (!session) redirect(next ? `/login?next=${encodeURIComponent(next)}` : '/login');
+  if (!session) {
+    const q = next ? `?next=${encodeURIComponent(next)}` : '';
+    if ((await getAuth())?.mfaPending) redirect(`/mfa${q}`);
+    redirect(`/login${q}`);
+  }
   return session;
 }
 

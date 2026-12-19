@@ -9,6 +9,8 @@ import { consume } from '@/server/security/rateLimit';
 import { siteUrl } from '@/lib/site';
 import { AUTO, selectionAvailable } from '@/lib/ai';
 import { loadCatalog } from '@/server/ai/provider';
+import { confirmPassword } from '@/server/auth/reauth';
+import { recordAccountEvent } from '@/server/security/accountAudit';
 import { emailOnlySchema, fieldErrors, password, text, workspaceNameSchema, type ActionState } from '@/lib/validation';
 
 const profileSchema = z.object({
@@ -56,11 +58,10 @@ export async function changePasswordAction(_: ActionState, fd: FormData): Promis
   const { supabase, profile } = await requireActiveUser('/app/settings/security');
   const parsed = passwordSchema.safeParse({ current: fd.get('current') ?? '', password: fd.get('password') ?? '', confirmPassword: fd.get('confirmPassword') ?? '' });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
-  if (!(await consume('login', 'pw-change', profile.id))) return { message: 'Too many attempts. Wait a few minutes and try again.' };
-
   // Re-authenticate before changing the password, so an unattended session can't lock the owner out.
-  const check = await supabase.auth.signInWithPassword({ email: profile.email, password: parsed.data.current });
-  if (check.error) return { errors: { current: 'That password isn’t right.' } };
+  const check = await confirmPassword(profile.id, profile.email, parsed.data.current);
+  if (check === 'limited') return { message: 'Too many attempts. Wait a few minutes and try again.' };
+  if (check === 'wrong') return { errors: { current: 'That password isn’t right.' } };
 
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
   if (error) {
@@ -69,6 +70,7 @@ export async function changePasswordAction(_: ActionState, fd: FormData): Promis
     return { message: 'Your password couldn’t be changed. Try again.' };
   }
   await supabase.auth.signOut({ scope: 'others' });
+  await recordAccountEvent(profile.id, 'password.changed');
   return { ok: true, message: 'Password changed. Other devices have been signed out.' };
 }
 
@@ -88,6 +90,7 @@ export async function changeEmailAction(_: ActionState, fd: FormData): Promise<A
     if (error.code === 'over_email_send_rate_limit') return { message: 'Too many emails sent. Wait a few minutes and try again.' };
     return { message: 'The change couldn’t be started. Try again.' };
   }
+  await recordAccountEvent(profile.id, 'email.change_requested');
   return {
     ok: true,
     message: `We’ve sent confirmation links to ${profile.email} and ${parsed.data.email}. Your address changes once both are opened.`,
@@ -95,7 +98,8 @@ export async function changeEmailAction(_: ActionState, fd: FormData): Promise<A
 }
 
 export async function signOutEverywhereAction() {
-  const { supabase } = await requireActiveUser('/app/settings/security');
+  const { supabase, profile } = await requireActiveUser('/app/settings/security');
+  await recordAccountEvent(profile.id, 'session.signed_out_all');
   await supabase.auth.signOut({ scope: 'global' });
   redirect('/login?signedout=1');
 }

@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { requireAdmin } from '@/server/auth/session';
+import { createAdminClient } from '@/server/supabase/admin';
+import { resetUserMfaAction } from '@/features/admin/actions';
+import { ConfirmButton } from '@/ui/ConfirmButton';
 import { Notice, PageHead, StatusPill } from '@/ui/Feedback';
 import { UserActions } from '@/features/admin/UserActions';
 import { ERROR_TEXT, PLATFORM_ACTION } from '@/features/admin/labels';
@@ -8,7 +11,12 @@ import { relativeTime, shortDate } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Account' };
 
-const DONE: Record<string, string> = { suspended: 'Account suspended.', activated: 'Access granted.', waitlisted: 'Moved to the waitlist.' };
+const DONE: Record<string, string> = {
+  suspended: 'Account suspended.',
+  activated: 'Access granted.',
+  waitlisted: 'Moved to the waitlist.',
+  mfa_reset: 'Two-step verification was reset and every session ended. They can sign in with their password and set it up again.',
+};
 
 export default async function AdminUser({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
@@ -20,6 +28,10 @@ export default async function AdminUser({ params, searchParams }: { params: Prom
     supabase.from('audit_logs').select('id, action, created_at, metadata, actor:profiles(full_name, email)').eq('scope', 'platform').eq('target_id', id).order('created_at', { ascending: false }).limit(30),
   ]);
   if (!u) notFound();
+  // Whether two-step verification is on, from Supabase Auth (server only).
+  const admin = createAdminClient();
+  const factors = admin ? ((await admin.auth.admin.mfa.listFactors({ userId: id })).data?.factors ?? []) : [];
+  const mfaOn = factors.some((f) => f.status === 'verified');
   const inv = u.invitation as { id: string; label: string | null; token_hint: string } | null;
 
   return (
@@ -131,6 +143,10 @@ export default async function AdminUser({ params, searchParams }: { params: Prom
                 <dt>Terms</dt>
                 <dd>{u.terms_version ? `${u.terms_version}, ${shortDate(u.terms_accepted_at)}` : '—'}</dd>
               </div>
+              <div>
+                <dt>Two-step verification</dt>
+                <dd data-testid="admin-mfa">{mfaOn ? 'On' : 'Off'}</dd>
+              </div>
               {u.suspended_at && (
                 <div>
                   <dt>Suspended</dt>
@@ -141,6 +157,17 @@ export default async function AdminUser({ params, searchParams }: { params: Prom
                 </div>
               )}
             </dl>
+            {mfaOn && u.id !== me.id && (
+              <form action={resetUserMfaAction} className="stack" style={{ marginTop: 16 }}>
+                <input type="hidden" name="userId" value={u.id} />
+                <p className="muted small">Only for someone who has lost their authenticator app, once you’ve confirmed it’s really them.</p>
+                <div>
+                  <ConfirmButton className="btn btn--secondary btn--sm" message="Reset two-step verification for this account? Every session they have will end.">
+                    Reset two-step verification
+                  </ConfirmButton>
+                </div>
+              </form>
+            )}
           </section>
         </aside>
       </div>

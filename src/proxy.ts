@@ -62,6 +62,7 @@ export const config = {
     '/verify',
     '/waitlist',
     '/suspended',
+    '/mfa',
     '/invite/:path*',
     '/api/:path*',
   ],

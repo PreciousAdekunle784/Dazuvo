@@ -13,7 +13,7 @@ import { UsageProvider } from '@/features/usage/Usage';
 import { IconChat, IconCheck, IconChevron, IconClose, IconCompose, IconMenu, IconPlus, IconSearch, IconSidebar, IconTrash } from '@/ui/Icons';
 import { BrandLogo } from '@/ui/BrandLogo';
 
-export type ShellUser = { name: string; email: string; isAdmin: boolean };
+export type ShellUser = { name: string; email: string; isAdmin: boolean; avatar?: string | null; usagePopups?: boolean };
 export type ShellWorkspace = { id: string; name: string; role: string };
 export type ShellConversation = { id: string; title: string; mode: 'chat' | 'research'; saved: boolean };
 export type ShellAi = AiCatalog;
@@ -104,7 +104,7 @@ function UserMenu({ user }: { user: ShellUser }) {
     <details className="menu dz-user">
       <summary className="dz-user__btn" aria-label="Account menu">
         <span className="avatar" aria-hidden="true">
-          {initials(user.name, user.email)}
+          {user.avatar ? <img src={user.avatar} alt="" width={30} height={30} /> : initials(user.name, user.email)}
         </span>
         <span className="dz-user__name">{user.name || 'Your account'}</span>
       </summary>
@@ -323,7 +323,7 @@ export function Shell({
 
   return (
     <Ctx.Provider value={{ openPalette, ai, panelOpen, setPanelOpen }}>
-     <UsageProvider initial={ai.connected ? usage : null}>
+     <UsageProvider initial={ai.connected ? usage : null} popups={user.usagePopups !== false}>
       <a href="#main" className="skip-link">
         Skip to content
       </a>

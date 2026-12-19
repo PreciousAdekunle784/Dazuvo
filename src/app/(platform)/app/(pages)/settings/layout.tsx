@@ -8,11 +8,16 @@ const GROUPS: ConsoleGroup[] = [
       { href: '/app/settings/general', label: 'General' },
       { href: '/app/settings/appearance', label: 'Appearance' },
       { href: '/app/settings/ai', label: 'AI preferences' },
+      { href: '/app/settings/notifications', label: 'Notifications' },
     ],
   },
   {
     label: 'Account',
-    items: [{ href: '/app/settings/security', label: 'Security' }],
+    items: [
+      { href: '/app/settings/security', label: 'Security' },
+      { href: '/app/settings/privacy', label: 'Privacy & data' },
+      { href: '/app/settings/connections', label: 'Connected apps' },
+    ],
   },
   {
     label: 'Plan',

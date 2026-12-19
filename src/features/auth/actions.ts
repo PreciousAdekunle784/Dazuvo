@@ -5,7 +5,7 @@ import { createClient } from '@/server/supabase/server';
 import { createAdminClient } from '@/server/supabase/admin';
 import { consume } from '@/server/security/rateLimit';
 import { clientIp, safeNext } from '@/server/security/request';
-import { homeFor } from '@/server/auth/session';
+import { getAuth, homeFor } from '@/server/auth/session';
 import { notifyDuplicateRegistration, notifyWaitlisted } from '@/server/email/notify';
 import { siteUrl } from '@/lib/site';
 import {
@@ -166,6 +166,12 @@ export async function loginAction(_: ActionState, formData: FormData): Promise<A
     return { message: 'That email and password don’t match an account. Check them and try again.', values };
   }
 
+  // Two-step verification: the password is only half of it. The database keeps
+  // this session out of everything until the code is entered.
+  if ((data.user.factors ?? []).some((f) => f.status === 'verified')) {
+    redirect(next ? `/mfa?next=${encodeURIComponent(safeNext(next))}` : '/mfa');
+  }
+
   const { data: profile } = await supabase.from('profiles').select('account_status').eq('id', data.user.id).maybeSingle();
   if (!profile) return { message: 'Your account isn’t fully set up. Contact support.', values };
   if (profile.account_status !== 'active') redirect(homeFor(profile));
@@ -193,11 +199,10 @@ export async function resetPasswordAction(_: ActionState, formData: FormData): P
   });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { message: 'Your reset link has expired. Request a new one to continue.' };
+  const auth = await getAuth();
+  if (!auth) return { message: 'Your reset link has expired. Request a new one to continue.' };
+  if (auth.mfaPending) redirect('/mfa?next=/reset-password');
+  const { supabase } = auth;
 
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
   if (error) {

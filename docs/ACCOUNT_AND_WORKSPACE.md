@@ -103,3 +103,77 @@ and workspace management. It's based on the repository as it stands.
 8. Activity, ownership and the workspace switcher.
 9. Usage and billing.
 10. QA, security tests and responsive refinement.
+
+Done so far: phases 1–4.
+
+## Phase 4: what was built
+
+Migration `20270101000200_account_security.sql`.
+
+**Profile picture.** `POST /api/account/avatar` (multipart, at most 4 MB). The
+server reads the file's signature, not its name or declared type, and accepts
+JPEG, PNG, WebP or GIF. It decodes and re-encodes the picture with sharp as a
+256 px square WebP, which also drops location data and other metadata. The file
+goes to the private `profile-media` bucket at `avatars/<user id>/<random>.webp`,
+and the old file is removed. `profiles.avatar_path` is written only with the
+service role, so people can't point it anywhere themselves. Pictures are served by
+`GET /api/avatar/<user id>?v=<file>`. That route reads the profile with the
+viewer's own session, so the profiles row-level policy decides who sees it:
+themselves, teammates and platform admins. It returns 401 when signed out and 404
+to anyone else. `DELETE /api/account/avatar` removes the picture.
+
+**Two-step verification (TOTP).**
+- Set up and turned off on Settings → Security. Turning it off needs the password
+  and a session that has already passed the code step.
+- After the password, sign-in goes to `/mfa`. `getAuth()` reads the assurance
+  level from the token that `getUser()` has just validated. `getSession()` treats
+  a session still waiting for its code as signed out, and `requireUser()` sends it
+  to `/mfa`.
+- The database enforces the same rule. `mfa_satisfied()` is folded into
+  `is_active_user`, `is_platform_admin`, `is_workspace_member` and
+  `has_workspace_role`, so a password-only session reads no workspace data, even
+  when it calls the database API directly.
+- When any device enters a valid code, Supabase Auth ends the person's other
+  password-only sessions.
+- A platform admin can reset two-step verification for someone who has lost their
+  authenticator app (Admin → Users → the person). This also ends all of that
+  person's sessions through `end_user_sessions` (service role only). Admins can't
+  reset their own.
+- Hosted Supabase: TOTP is on by default. Locally it is turned on in
+  `supabase/config.jsonc`.
+
+**Devices.** `my_sessions()` lists the caller's own Supabase Auth sessions: device,
+address, when they signed in, when they were last active, and whether they used a
+code. `revoke_my_session()` signs out one of the caller's own sessions. There are
+also "Sign out other devices" and "Sign out everywhere".
+
+**Password checks.** `confirmPassword()` checks a password on a separate client
+that keeps nothing, then signs that new session out, so the caller's own session
+(and its verified level) is never replaced. It is rate-limited per account. It is
+used for password change, turning off two-step verification and account deletion.
+
+**Security history.** Account events are written to the audit log by the server
+with the service role (`recordAccountEvent`), never by the client. People see their
+own through `my_security_events()`, and admins see them on the person's admin page.
+
+**Data download.** `GET /api/account/export` returns JSON. It contains the
+profile, preferences, memberships, the person's own conversations and messages,
+details of files they uploaded, and their security history. It is read with the
+person's own session, so teammates' conversations aren't included. It is limited
+to 5 downloads an hour.
+
+**Account deletion** (Profile → Delete account). The person enters their password
+and types DELETE.
+- It is refused while they own a workspace other people use, own a workspace with
+  a paid plan, or are the last platform admin.
+- Workspaces they own alone are deleted first, files included
+  (`workspace_storage_objects`, service role only), and then the Auth user.
+- Nothing is reported as deleted until Supabase Auth confirms it.
+- People in other workspaces are untouched.
+
+**Notifications.** Lists the emails DAZUVO actually sends, all marked as always
+sent. "Usage limit window" (`profiles.usage_popups`) decides whether a refused
+message opens the limit window. The notice under the composer shows either way.
+
+**Privacy & data** and **Connected apps** pages describe what exists. There are no
+integrations, so the Connected apps page says so and links to API keys.

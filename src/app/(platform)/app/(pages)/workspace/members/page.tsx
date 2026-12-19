@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { requireWorkspace, canManageWorkspace } from '@/server/auth/session';
 import { Notice } from '@/ui/Feedback';
 import { Avatar, SetBlock } from '@/ui/Settings';
+import { avatarSrc } from '@/lib/avatar';
 import { InviteForm } from '@/features/team/InviteForm';
 import { removeMemberAction, revokeTeamInviteAction, setMemberRoleAction } from '@/features/team/actions';
 import { ConfirmButton } from '@/ui/ConfirmButton';
@@ -16,7 +17,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const { supabase, workspace, role, profile } = await requireWorkspace();
   const manage = canManageWorkspace(role);
   const [{ data: members }, { data: invites }] = await Promise.all([
-    supabase.from('workspace_members').select('user_id, role, created_at, profile:profiles(full_name, display_name, email, professional_role, bio)').eq('workspace_id', workspace.id).order('created_at'),
+    supabase.from('workspace_members').select('user_id, role, created_at, profile:profiles(full_name, display_name, email, professional_role, bio, avatar_path)').eq('workspace_id', workspace.id).order('created_at'),
     manage
       ? supabase.from('workspace_invitations').select('id, email, role, created_at, expires_at, accepted_at, revoked_at').eq('workspace_id', workspace.id).order('created_at', { ascending: false }).limit(50)
       : Promise.resolve({ data: [] as never[] }),
@@ -41,7 +42,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
             </thead>
             <tbody>
               {(members ?? []).map((m) => {
-                const p = m.profile as { full_name: string; display_name: string | null; email: string; professional_role: string | null; bio: string | null } | null;
+                const p = m.profile as { full_name: string; display_name: string | null; email: string; professional_role: string | null; bio: string | null; avatar_path: string | null } | null;
                 const name = p?.display_name || p?.full_name || p?.email || 'Member';
                 const self = m.user_id === profile.id;
                 const canEdit = manage && !self && m.role !== 'owner' && (role === 'owner' || m.role === 'member');
@@ -49,7 +50,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                   <tr key={m.user_id}>
                     <td>
                       <span className="row" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-                        <Avatar name={name} size={32} />
+                        <Avatar name={name} size={32} src={avatarSrc(p ? { id: m.user_id, avatar_path: p.avatar_path } : null)} />
                         <span>
                           <span className="cell-strong">{name}</span>
                           {self && <span className="faint"> (you)</span>}

@@ -35,7 +35,11 @@ function useTick(on: boolean) {
   }, [on]);
 }
 
-export function UsageProvider({ initial, children }: { initial: UsageSnapshot | null; children: ReactNode }) {
+/**
+ * popups: whether a refused message opens the limit window (a setting under
+ * Notifications). Either way the notice under the composer says what happened.
+ */
+export function UsageProvider({ initial, popups = true, children }: { initial: UsageSnapshot | null; popups?: boolean; children: ReactNode }) {
   const [usage, setUsage] = useState(initial);
   const skew = useRef(skewOf(initial));
   const [dialog, setDialog] = useState<{ mode: 'limit'; notice: LimitNotice } | { mode: 'details' } | null>(null);
@@ -64,7 +68,7 @@ export function UsageProvider({ initial, children }: { initial: UsageSnapshot | 
     const onLimit = (e: Event) => {
       const notice = (e as CustomEvent<LimitNotice>).detail;
       if (!notice) return;
-      setDialog({ mode: 'limit', notice });
+      if (popups) setDialog({ mode: 'limit', notice });
       void refresh();
     };
     const onChanged = () => void refresh();
@@ -80,7 +84,7 @@ export function UsageProvider({ initial, children }: { initial: UsageSnapshot | 
       window.removeEventListener(USAGE_EVENTS.changed, onChanged);
       window.removeEventListener('focus', onFocus);
     };
-  }, [refresh]);
+  }, [refresh, popups]);
 
   const until = useCallback((iso: string | null) => (iso ? Date.parse(iso) - (Date.now() + skew.current) : null), []);
 
