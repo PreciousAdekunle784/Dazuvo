@@ -57,15 +57,21 @@ function withTimeout(signal: AbortSignal, ms: number) {
 async function failure(res: Response, what: string): Promise<AiProviderError> {
   let detail = '';
   try {
-    const body = (await res.json()) as { error?: { message?: string } | string };
-    detail = typeof body.error === 'string' ? body.error : (body.error?.message ?? '');
+    // Some providers (Google's OpenAI-compatible endpoint) wrap the error in a list.
+    const raw = (await res.json()) as unknown;
+    const body = (Array.isArray(raw) ? raw[0] : raw) as { error?: { message?: string; status?: string } | string } | null;
+    detail = typeof body?.error === 'string' ? body.error : [body?.error?.status, body?.error?.message].filter(Boolean).join(' ');
   } catch {
     // Not JSON.
   }
   if (detail) console.error(`[ai] model server ${what} ${res.status}: ${detail.slice(0, 300)}`);
   if (res.status === 401 || res.status === 403) return new AiProviderError('The model server refused DAZUVO’s credentials.', 'auth');
   if (res.status === 404) return new AiProviderError('The model server doesn’t offer this model.', 'not_found');
-  if (res.status === 429) return new AiProviderError('The model server is busy. Try again in a moment.', 'rate_limited');
+  if (res.status === 429) {
+    // A used-up quota (a free plan's limit, say) won't clear in a moment, so it's named as such.
+    if (/quota|resource_exhausted|exceeded/i.test(detail)) return new AiProviderError('This provider’s usage limit for DAZUVO’s key has been reached, such as a free plan’s per-minute or daily limit. Try again later, or choose another model.', 'rate_limited');
+    return new AiProviderError('The model server is busy. Try again in a moment.', 'rate_limited');
+  }
   if (res.status === 400 || res.status === 413 || res.status === 422) return new AiProviderError('The model server couldn’t handle this request.', 'bad_request');
   return new AiProviderError('The model server didn’t respond properly. Try again.', 'unavailable');
 }

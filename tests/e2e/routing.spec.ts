@@ -197,6 +197,21 @@ test('a model name the server doesn’t have fails that request without marking 
   expect((await service.from('provider_health').select('status').eq('provider_id', 'named').maybeSingle()).data).toBeNull();
 });
 
+test('a provider whose usage limit is reached says so, and isn’t marked as not responding', async ({ request }) => {
+  const ws = await apiWorkspace('quota');
+  const { key } = await makeApiKey(ws);
+  await provider('limited', 'self_hosted', SECOND);
+  await service.from('ai_models').update({ provider: 'limited', model_id: 'quota-model' }).eq('id', MODEL.reasoning);
+
+  const res = await apiChat(request, key, chatBody('mock-reasoning'));
+  expect(res.status()).toBe(503);
+  const { error } = await res.json();
+  expect(error.code).toBe('upstream_busy');
+  expect(await logOf(error.request_id)).toMatchObject({ provider: 'limited', status: 'error', error: expect.stringContaining('usage limit') });
+  await new Promise((r) => setTimeout(r, 500));
+  expect((await service.from('provider_health').select('status').eq('provider_id', 'limited').maybeSingle()).data).toBeNull();
+});
+
 test('dashboard replies use the same routing and failover', async ({ page }) => {
   const errors = collectErrors(page);
   await provider('dead', 'self_hosted', DEAD);

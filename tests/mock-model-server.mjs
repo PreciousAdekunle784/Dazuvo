@@ -248,6 +248,10 @@ const server = createServer(async (req, res) => {
 
   if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
     const body = JSON.parse((await read(req)).toString() || '{}');
+    // A used-up quota, as Google's OpenAI-compatible endpoint answers it (an error wrapped in a list).
+    if (String(body.model).includes('quota')) {
+      return json(res, 429, [{ error: { code: 429, message: 'You exceeded your current quota, please check your plan and billing details.', status: 'RESOURCE_EXHAUSTED' } }]);
+    }
     if (!MODELS.includes(body.model)) return json(res, 404, { error: { message: `Model ${body.model} not found.` } });
     const last = [...(body.messages ?? [])].reverse().find((m) => m.role === 'user');
     const text = typeof last?.content === 'string' ? last.content : (last?.content ?? []).map((p) => p.text ?? '').join(' ');

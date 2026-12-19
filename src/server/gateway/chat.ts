@@ -262,7 +262,11 @@ async function withImages(ctx: GatewayContext, messages: (AiMessage & { refs: Im
 }
 
 export function providerFailure(e: AiProviderError): ApiError {
-  if (e.code === 'rate_limited') return new ApiError(503, 'upstream_error', 'upstream_busy', 'The model is busy. Retry shortly.', { retryAfter: 5 });
+  if (e.code === 'rate_limited') {
+    // A provider's used-up quota is named (DAZUVO's own wording; the provider's text stays in the server log).
+    const quota = e.message.includes('usage limit');
+    return new ApiError(503, 'upstream_error', 'upstream_busy', quota ? e.message : 'The model is busy. Retry shortly.', { retryAfter: quota ? 60 : 5 });
+  }
   if (e.code === 'unavailable') return new ApiError(503, 'model_unavailable', 'upstream_unavailable', 'The model couldn’t be reached. Retry shortly.', { retryAfter: 5 });
   return new ApiError(502, 'upstream_error', `upstream_${e.code}`, 'The model couldn’t complete this request.');
 }
