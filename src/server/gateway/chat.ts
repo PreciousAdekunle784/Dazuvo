@@ -1,5 +1,6 @@
 import 'server-only';
-import { featureRefusal, modelRefusal } from './plan';
+import { featureRefusal, holdCredits, modelRefusal } from './plan';
+import { chatEstimate } from '@/server/billing/creditRules';
 import { z } from 'zod';
 import { AUTO } from '@/lib/ai';
 import {
@@ -226,6 +227,7 @@ function parseChat(body: unknown) {
     v,
     businessContext: v.dazuvo?.business_context === true,
     imageCount,
+    chars,
     system: system.join('\n\n'),
     messages,
     prompt: lastUser.content,
@@ -348,9 +350,23 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
     fallback: routing.endsWith(':fallback'),
     ...(chat.businessContext && { business_context: brain ? 'included' : 'empty' }),
   };
+  // Credits for the request, held before it runs and settled by its log entry.
+  const hold = async () => {
+    const h = await holdCredits(caller, {
+      modelId: model.id,
+      kind: 'chat',
+      estimate: chatEstimate(chat.chars + (brain?.length ?? 0), { images: chat.imageCount, maxTokens: chat.options.maxTokens }),
+      requestId,
+    });
+    if (h.refusal) {
+      await recordAiEvent({ ...base, provider: 'none', model: chat.v.model, status: 'error', httpStatus: h.refusal.status, errorCode: h.refusal.code, error: h.refusal.message });
+      throw h.refusal;
+    }
+    return h.reservationId;
+  };
   // Core text generation: the same routing, failover and request log as the dashboard.
-  const run = (signal: AbortSignal) =>
-    runText(resolved, { system: systemPrompt(chat.system, brain), messages, options: chat.options, signal }, { ...base, businessContext: brain !== null });
+  const run = (signal: AbortSignal, reservationId: string | null) =>
+    runText(resolved, { system: systemPrompt(chat.system, brain), messages, options: chat.options, signal }, { ...base, businessContext: brain !== null, reservationId });
   const served = (outcome: ReturnType<typeof run>['outcome']) => ({
     served_by: outcome.deployment.kind === 'external' ? 'external_provider' : 'dazuvo',
     deployment_fallback: outcome.fallback,
@@ -371,7 +387,7 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
       choices: [{ index: 0, delta, finish_reason: finish }],
     });
     const abort = ctx.req.signal;
-    const r = run(abort);
+    const r = run(abort, await hold());
     const stream = new ReadableStream<Uint8Array>({
       async start(c) {
         try {
@@ -401,7 +417,7 @@ export async function chatCompletions(ctx: GatewayContext): Promise<Response> {
 
   return withIdempotency(ctx, raw, async () => {
     let text = '';
-    const r = run(ctx.req.signal);
+    const r = run(ctx.req.signal, await hold());
     try {
       for await (const ev of r.events) {
         if (ev.type === 'text') text += ev.text;

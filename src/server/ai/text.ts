@@ -56,7 +56,7 @@ type ResolvedOk = Extract<Resolved, { ok: true }>;
 /** Who asked, for the request log. Everything about the model and deployment is filled in here. */
 export type RequestLog = Pick<
   AiEvent,
-  'userId' | 'workspaceId' | 'conversationId' | 'requestId' | 'source' | 'apiKeyId' | 'endpoint' | 'requestedModel' | 'businessContext'
+  'userId' | 'workspaceId' | 'conversationId' | 'requestId' | 'source' | 'apiKeyId' | 'endpoint' | 'requestedModel' | 'businessContext' | 'reservationId'
 >;
 
 export type TextRun = {

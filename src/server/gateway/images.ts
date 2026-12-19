@@ -1,5 +1,5 @@
 import 'server-only';
-import { featureRefusal, modelRefusal } from './plan';
+import { featureRefusal, holdCredits, modelRefusal } from './plan';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AiProviderError, recordAiEvent } from '@/server/ai/provider';
@@ -46,6 +46,13 @@ function baseLog(ctx: GatewayContext, endpoint: string, requestedModel: string):
 async function refuse(log: ImageLog, kind: 'image_generation' | 'image_edit', e: ApiError): Promise<never> {
   await recordAiEvent({ ...log, kind, provider: 'none', model: log.requestedModel ?? '', status: 'error', httpStatus: e.status, errorCode: e.code, error: e.message });
   throw e;
+}
+
+/** Holds the request's credits, or records and throws the refusal. */
+async function hold(ctx: GatewayContext, log: ImageLog, kind: 'image_generation' | 'image_edit', m: ImageModel, n: number): Promise<ImageLog> {
+  const h = await holdCredits(ctx.caller, { modelId: m.model.id, kind, estimate: { images: n }, requestId: ctx.requestId });
+  if (h.refusal) return refuse(log, kind, h.refusal);
+  return { ...log, reservationId: h.reservationId };
 }
 
 /** The named image model, checked against what this request asks it to do. */
@@ -156,7 +163,7 @@ export async function imageGenerations(ctx: GatewayContext): Promise<Response> {
   const log = baseLog(ctx, 'images.generations', v.model);
   const { m, size, n } = await pickModel(ctx, v, 'generate', log);
   return withIdempotency(ctx, raw, async () => {
-    const run = imageRun(ctx.caller.admin, m, log);
+    const run = imageRun(ctx.caller.admin, m, await hold(ctx, log, 'image_generation', m, n));
     return execute(ctx, run, m, v, () => run.generate({ prompt: v.prompt, n, size, signal: ctx.req.signal }));
   });
 }
@@ -224,7 +231,7 @@ export async function imageEdits(ctx: GatewayContext): Promise<Response> {
 
   const { m, size, n } = await pickModel(ctx, v, 'edit', log);
   return withIdempotency(ctx, fingerprint, async () => {
-    const run = imageRun(ctx.caller.admin, m, log);
+    const run = imageRun(ctx.caller.admin, m, await hold(ctx, log, 'image_edit', m, n));
     return execute(ctx, run, m, v, () => run.edit({ prompt: v.prompt, n, size, image, mask, signal: ctx.req.signal }));
   });
 }

@@ -1,5 +1,5 @@
 import 'server-only';
-import { featureRefusal, modelRefusal } from './plan';
+import { featureRefusal, holdCredits, modelRefusal } from './plan';
 import { z } from 'zod';
 import { AiProviderError, recordAiEvent } from '@/server/ai/provider';
 import { audioRun, loadAudioModel, type AudioLog, type AudioModel, type AudioTask } from '@/server/ai/audio';
@@ -49,6 +49,16 @@ async function pickModel(ctx: GatewayContext, slug: string, task: AudioTask, log
   if (found.reason === 'not_found') return refuse(errors.notFound(`There is no model “${slug}” available to this key. GET /v1/models lists the ones you can use.`, 'model_not_found'));
   if (found.reason === 'wrong_kind') return refuse(errors.invalid(`${found.model!.display_name} isn’t a ${what} model. Name one from GET /v1/models.`, 'model', 'unsupported_model'));
   return refuse(new ApiError(503, 'model_unavailable', 'model_unavailable', `${found.model!.display_name} isn’t available right now.`, { retryAfter: 30 }));
+}
+
+/** Holds the request's credits, or records and throws the refusal. */
+async function hold(ctx: GatewayContext, log: AudioLog, kind: 'transcription' | 'speech', m: AudioModel, estimate: { audioMs?: number; characters?: number }): Promise<AudioLog> {
+  const h = await holdCredits(ctx.caller, { modelId: m.model.id, kind, estimate, requestId: ctx.requestId });
+  if (h.refusal) {
+    await recordAiEvent({ ...log, kind, provider: 'none', model: log.requestedModel ?? '', status: 'error', httpStatus: h.refusal.status, errorCode: h.refusal.code, error: h.refusal.message });
+    throw h.refusal;
+  }
+  return { ...log, reservationId: h.reservationId };
 }
 
 const served = (run: ReturnType<typeof audioRun>) => ({
@@ -116,7 +126,8 @@ export async function audioTranscriptions(ctx: GatewayContext): Promise<Response
 
   const log = baseLog(ctx, 'audio.transcriptions', v.model);
   const m = await pickModel(ctx, v.model, 'transcription', log);
-  const run = audioRun(ctx.caller.admin, m, log);
+  // The length is read from the file where its format says it; otherwise from its size (at most 256 kbit/s), and corrected when the model reports it.
+  const run = audioRun(ctx.caller.admin, m, await hold(ctx, log, 'transcription', m, { audioMs: Math.round(info.durationMs ?? (audio.byteLength / 32_000) * 1000) }));
   let result: { text: string; durationMs: number | null };
   try {
     result = await run.transcribe({ audio, mimeType: info.mimeType, fileName: `audio.${AUDIO_EXTENSION[info.mimeType]}`, language: v.language, signal: ctx.req.signal });
@@ -167,7 +178,7 @@ export async function audioSpeech(ctx: GatewayContext): Promise<Response> {
   const format = v.format ?? v.response_format ?? 'mp3';
   const keep = v.dazuvo?.keep === true;
 
-  const run = audioRun(ctx.caller.admin, m, log);
+  const run = audioRun(ctx.caller.admin, m, await hold(ctx, log, 'speech', m, { characters: v.input.length }));
   const fail = async (e: unknown): Promise<never> => {
     const err = failure(e, ctx.requestId);
     await run.record('error', { httpStatus: err.status, error: err.message, errorCode: err.code });

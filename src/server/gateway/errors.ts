@@ -23,7 +23,7 @@ export class ApiError extends Error {
     readonly type: ApiErrorType,
     readonly code: string,
     message: string,
-    readonly extra: { param?: string; retryAfter?: number } = {},
+    readonly extra: { param?: string; retryAfter?: number; details?: Record<string, unknown> } = {},
   ) {
     super(message);
   }
@@ -41,7 +41,7 @@ export const errors = {
 
 export function errorBody(e: ApiError, requestId: string) {
   return {
-    error: { type: e.type, code: e.code, message: e.message, request_id: requestId, ...(e.extra.param && { param: e.extra.param }) },
+    error: { type: e.type, code: e.code, message: e.message, request_id: requestId, ...(e.extra.param && { param: e.extra.param }), ...(e.extra.details && { details: e.extra.details }) },
   };
 }
 

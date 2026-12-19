@@ -4,6 +4,9 @@ import { getSession, type Session } from '@/server/auth/session';
 import { createAdminClient } from '@/server/supabase/admin';
 import { loadConnections } from './connections';
 import { checkWorkspaceQuota } from './usage';
+import { reserveCredits } from '@/server/billing/credits';
+import type { Quantities } from './pricing';
+import { randomUUID } from 'node:crypto';
 import { loadAiSettings, providerReady, type AiSettings } from './catalog';
 import type { AiConnection, SpeechToTextAdapter, TextToSpeechAdapter } from './types';
 
@@ -54,4 +57,21 @@ export async function speechContext(): Promise<Refusal | Ready<TextToSpeechAdapt
     return { error: { status: 503, body: { error: 'not_configured', message: 'Spoken replies aren’t available right now.' } } };
   }
   return { ...b, connection, adapter: connection.tts, model: b.settings.tts_model };
+}
+
+/**
+ * Holds the credits a voice request is expected to cost. The request's log
+ * (recordAiEvent with the returned IDs) settles or releases the hold.
+ */
+export async function holdVoiceCredits(
+  ctx: { session: Session; workspaceId: string | null },
+  kind: 'transcription' | 'speech',
+  estimate: Quantities,
+): Promise<Refusal | { requestId: string; reservationId: string | null }> {
+  const admin = createAdminClient();
+  if (!admin || !ctx.workspaceId) return { error: { status: 503, body: { error: 'not_configured', message: 'Voice isn’t available right now.' } } };
+  const requestId = randomUUID();
+  const hold = await reserveCredits(admin, { workspaceId: ctx.workspaceId, userId: ctx.session.profile.id, modelId: null, kind, estimate, requestId });
+  if (!hold.ok) return { error: { status: hold.status, body: { error: hold.code, reason: hold.reason, message: hold.message, ...(hold.resetsAt && { resets_at: hold.resetsAt }) } } };
+  return { requestId, reservationId: hold.reservationId };
 }

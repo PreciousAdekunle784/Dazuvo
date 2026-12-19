@@ -63,14 +63,14 @@ isOneToOne: false
                   ]
                 },"ai_jobs": {
                   Row: {
-                    "api_key_id": string | null,"attempts": number,"created_at": string,"deployment_fallback": boolean,"error": string | null,"error_code": string | null,"finished_at": string | null,"id": string,"input": NonNullable<Json>,"kind": string,"locked_until": string | null,"max_attempts": number,"model_id": string | null,"model_slug": string,"progress": number | null,"provider": string | null,"provider_job_id": string | null,"provider_kind": string | null,"provider_model": string | null,"request_id": string,"requested_model": string,"result": Json | null,"route_id": string | null,"run_after": string,"started_at": string | null,"status": string,"updated_at": string,"user_id": string | null,"workspace_id": string
+                    "api_key_id": string | null,"attempts": number,"created_at": string,"deployment_fallback": boolean,"error": string | null,"error_code": string | null,"finished_at": string | null,"id": string,"input": NonNullable<Json>,"kind": string,"locked_until": string | null,"max_attempts": number,"model_id": string | null,"model_slug": string,"progress": number | null,"provider": string | null,"provider_job_id": string | null,"provider_kind": string | null,"provider_model": string | null,"request_id": string,"requested_model": string,"reservation_id": string | null,"result": Json | null,"route_id": string | null,"run_after": string,"started_at": string | null,"status": string,"updated_at": string,"user_id": string | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "api_key_id"?: string | null,"attempts"?: number,"created_at"?: string,"deployment_fallback"?: boolean,"error"?: string | null,"error_code"?: string | null,"finished_at"?: string | null,"id"?: string,"input": NonNullable<Json>,"kind": string,"locked_until"?: string | null,"max_attempts"?: number,"model_id"?: string | null,"model_slug": string,"progress"?: number | null,"provider"?: string | null,"provider_job_id"?: string | null,"provider_kind"?: string | null,"provider_model"?: string | null,"request_id": string,"requested_model": string,"result"?: Json | null,"route_id"?: string | null,"run_after"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string,"user_id"?: string | null,"workspace_id": string
+                    "api_key_id"?: string | null,"attempts"?: number,"created_at"?: string,"deployment_fallback"?: boolean,"error"?: string | null,"error_code"?: string | null,"finished_at"?: string | null,"id"?: string,"input": NonNullable<Json>,"kind": string,"locked_until"?: string | null,"max_attempts"?: number,"model_id"?: string | null,"model_slug": string,"progress"?: number | null,"provider"?: string | null,"provider_job_id"?: string | null,"provider_kind"?: string | null,"provider_model"?: string | null,"request_id": string,"requested_model": string,"reservation_id"?: string | null,"result"?: Json | null,"route_id"?: string | null,"run_after"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string,"user_id"?: string | null,"workspace_id": string
                   }
                   Update: {
-                    "api_key_id"?: string | null,"attempts"?: number,"created_at"?: string,"deployment_fallback"?: boolean,"error"?: string | null,"error_code"?: string | null,"finished_at"?: string | null,"id"?: string,"input"?: NonNullable<Json>,"kind"?: string,"locked_until"?: string | null,"max_attempts"?: number,"model_id"?: string | null,"model_slug"?: string,"progress"?: number | null,"provider"?: string | null,"provider_job_id"?: string | null,"provider_kind"?: string | null,"provider_model"?: string | null,"request_id"?: string,"requested_model"?: string,"result"?: Json | null,"route_id"?: string | null,"run_after"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string,"user_id"?: string | null,"workspace_id"?: string
+                    "api_key_id"?: string | null,"attempts"?: number,"created_at"?: string,"deployment_fallback"?: boolean,"error"?: string | null,"error_code"?: string | null,"finished_at"?: string | null,"id"?: string,"input"?: NonNullable<Json>,"kind"?: string,"locked_until"?: string | null,"max_attempts"?: number,"model_id"?: string | null,"model_slug"?: string,"progress"?: number | null,"provider"?: string | null,"provider_job_id"?: string | null,"provider_kind"?: string | null,"provider_model"?: string | null,"request_id"?: string,"requested_model"?: string,"reservation_id"?: string | null,"result"?: Json | null,"route_id"?: string | null,"run_after"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string,"user_id"?: string | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -547,6 +547,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"credit_lots": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"expires_at": string | null,"id": string,"note": string,"quantity": number,"reference": string | null,"remaining": number,"reserved": number,"source": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"id"?: string,"note"?: string,"quantity": number,"reference"?: string | null,"remaining": number,"reserved"?: number,"source": string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"id"?: string,"note"?: string,"quantity"?: number,"reference"?: string | null,"remaining"?: number,"reserved"?: number,"source"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "credit_lots_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "credit_lots_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"credit_transactions": {
+                  Row: {
+                    "actor_id": string | null,"amount": number,"created_at": string,"id": number,"kind": string,"lot_id": string,"note": string,"reservation_id": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"amount": number,"created_at"?: string,"id"?: never,"kind": string,"lot_id": string,"note"?: string,"reservation_id"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"amount"?: number,"created_at"?: string,"id"?: never,"kind"?: string,"lot_id"?: string,"note"?: string,"reservation_id"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "credit_transactions_lot_id_fkey"
+      columns: ["lot_id"]
+isOneToOne: false
+      referencedRelation: "credit_lots"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "credit_transactions_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"features": {
                   Row: {
                     "description": string,"key": string,"name": string,"sort": number,"status": string
@@ -823,6 +875,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"model_usage_weights": {
+                  Row: {
+                    "id": string,"minimum": number,"model_id": string | null,"per_1k_characters": number,"per_1k_input": number,"per_1k_output": number,"per_audio_minute": number,"per_image": number,"per_video_second": number,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"minimum"?: number,"model_id"?: string | null,"per_1k_characters"?: number,"per_1k_input"?: number,"per_1k_output"?: number,"per_audio_minute"?: number,"per_image"?: number,"per_video_second"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "id"?: string,"minimum"?: number,"model_id"?: string | null,"per_1k_characters"?: number,"per_1k_input"?: number,"per_1k_output"?: number,"per_audio_minute"?: number,"per_image"?: number,"per_video_second"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "model_usage_weights_model_id_fkey"
+      columns: ["model_id"]
+isOneToOne: true
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "model_usage_weights_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"offerings": {
                   Row: {
                     "created_at": string,"description": string | null,"id": string,"kind": string,"name": string,"position": number,"pricing": string | null,"updated_at": string,"value_proposition": string | null,"workspace_id": string
@@ -1047,6 +1125,162 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"usage_ledger": {
+                  Row: {
+                    "created_at": string,"credits": number,"from_included": number,"from_purchased": number,"id": number,"kind": string,"model_id": string | null,"quantities": NonNullable<Json>,"request_id": string,"reservation_id": string,"uncharged": number,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"credits": number,"from_included": number,"from_purchased": number,"id"?: never,"kind": string,"model_id"?: string | null,"quantities"?: NonNullable<Json>,"request_id": string,"reservation_id": string,"uncharged": number,"user_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"credits"?: number,"from_included"?: number,"from_purchased"?: number,"id"?: never,"kind"?: string,"model_id"?: string | null,"quantities"?: NonNullable<Json>,"request_id"?: string,"reservation_id"?: string,"uncharged"?: number,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "usage_ledger_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"usage_periods": {
+                  Row: {
+                    "created_at": string,"id": string,"period_end": string,"period_start": string,"reserved": number,"updated_at": string,"used": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"period_end": string,"period_start": string,"reserved"?: number,"updated_at"?: string,"used"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"period_end"?: string,"period_start"?: string,"reserved"?: number,"updated_at"?: string,"used"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "usage_periods_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"usage_policies": {
+                  Row: {
+                    "consumption_order": (string)[],"hourly_credits": number,"monthly_credits": number,"plan_id": string,"purchased_past_hourly": boolean,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "consumption_order"?: (string)[],"hourly_credits": number,"monthly_credits": number,"plan_id": string,"purchased_past_hourly"?: boolean,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "consumption_order"?: (string)[],"hourly_credits"?: number,"monthly_credits"?: number,"plan_id"?: string,"purchased_past_hourly"?: boolean,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "usage_policies_plan_id_fkey"
+      columns: ["plan_id"]
+isOneToOne: true
+      referencedRelation: "subscription_plans"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "usage_policies_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"usage_reservation_lots": {
+                  Row: {
+                    "amount": number,"lot_id": string,"reservation_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"lot_id": string,"reservation_id": string
+                  }
+                  Update: {
+                    "amount"?: number,"lot_id"?: string,"reservation_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "usage_reservation_lots_lot_id_fkey"
+      columns: ["lot_id"]
+isOneToOne: false
+      referencedRelation: "credit_lots"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "usage_reservation_lots_reservation_id_fkey"
+      columns: ["reservation_id"]
+isOneToOne: false
+      referencedRelation: "usage_reservations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"usage_reservations": {
+                  Row: {
+                    "charged": number | null,"consumption_order": (string)[],"counts_hourly": number,"created_at": string,"estimate": NonNullable<Json>,"estimate_credits": number,"expires_at": string,"finished_at": string | null,"held_included": number,"held_purchased": number,"id": string,"kind": string,"model_id": string | null,"period_id": string,"purchased_past_hourly": boolean,"request_id": string,"status": string,"user_id": string,"window_started_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "charged"?: number | null,"consumption_order": (string)[],"counts_hourly"?: number,"created_at"?: string,"estimate"?: NonNullable<Json>,"estimate_credits": number,"expires_at": string,"finished_at"?: string | null,"held_included"?: number,"held_purchased"?: number,"id"?: string,"kind": string,"model_id"?: string | null,"period_id": string,"purchased_past_hourly": boolean,"request_id": string,"status"?: string,"user_id": string,"window_started_at": string,"workspace_id": string
+                  }
+                  Update: {
+                    "charged"?: number | null,"consumption_order"?: (string)[],"counts_hourly"?: number,"created_at"?: string,"estimate"?: NonNullable<Json>,"estimate_credits"?: number,"expires_at"?: string,"finished_at"?: string | null,"held_included"?: number,"held_purchased"?: number,"id"?: string,"kind"?: string,"model_id"?: string | null,"period_id"?: string,"purchased_past_hourly"?: boolean,"request_id"?: string,"status"?: string,"user_id"?: string,"window_started_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "usage_reservations_model_id_fkey"
+      columns: ["model_id"]
+isOneToOne: false
+      referencedRelation: "ai_models"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "usage_reservations_period_id_fkey"
+      columns: ["period_id"]
+isOneToOne: false
+      referencedRelation: "usage_periods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "usage_reservations_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "usage_reservations_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"usage_sessions": {
+                  Row: {
+                    "reserved": number,"updated_at": string,"used": number,"user_id": string,"window_ends_at": string | null,"window_started_at": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "reserved"?: number,"updated_at"?: string,"used"?: number,"user_id": string,"window_ends_at"?: string | null,"window_started_at"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "reserved"?: number,"updated_at"?: string,"used"?: number,"user_id"?: string,"window_ends_at"?: string | null,"window_started_at"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "usage_sessions_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "usage_sessions_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"workspace_invitations": {
                   Row: {
                     "accepted_at": string | null,"accepted_by": string | null,"created_at": string,"email": string,"expires_at": string,"id": string,"invited_by": string | null,"revoked_at": string | null,"role": Database["public"]['Enums']["workspace_role"],"token_hash": string,"workspace_id": string
@@ -1212,6 +1446,9 @@ isOneToOne: false
 "active_member_count":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"adjust_credits":
+{ Args: { "p_amount": number,"p_expires_at": string,"p_note": string,"p_workspace": string }; Returns: string
+                           },
 "admin_overview":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -1292,6 +1529,9 @@ isOneToOne: false
               "audio_ms": number,"characters": number,"errors": number,"fallbacks": number,"images": number,"input_tokens": number,"model": string,"model_ref": string,"output_tokens": number,"processing_ms": number,"provider": string,"provider_cost_usd": number,"provider_kind": string,"requests": number,"self_hosted_cost_usd": number,"unpriced": number,"video_ms": number,"workspace_id": string
             }[]
                            },
+"allocate_credits":
+{ Args: { "p_hourly_left": number,"p_lots_free": number,"p_monthly_left": number,"p_need": number,"p_order": (string)[],"p_past_hourly": boolean }; Returns: Record<string, unknown>
+                           },
 "can_write_object":
 { Args: { "p_name": string }; Returns: boolean
                            },
@@ -1321,6 +1561,7 @@ isOneToOne: false
 "provider_model": string | null,
 "request_id": string,
 "requested_model": string,
+"reservation_id": string | null,
 "result": Json | null,
 "route_id": string | null,
 "run_after": string,
@@ -1359,6 +1600,7 @@ isOneToOne: false
 "provider_model": string | null,
 "request_id": string,
 "requested_model": string,
+"reservation_id": string | null,
 "result": Json | null,
 "route_id": string | null,
 "run_after": string,
@@ -1405,6 +1647,12 @@ isOneToOne: false
 "create_workspace":
 { Args: { "p_name": string }; Returns: string
                            },
+"credits_for":
+{ Args: { "p_kind": string,"p_model": string,"p_q": Json }; Returns: number
+                           },
+"expire_credit_lots":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "get_registration_policy":
 { Args: Record<PropertyKey, never>; Returns: {
               "mode": Database["public"]['Enums']["registration_mode"],"registration_enabled": boolean,"waitlist_enabled": boolean
@@ -1446,11 +1694,17 @@ isOneToOne: false
 "registration_refusal_public":
 { Args: { "p_email": string,"p_token"?: string }; Returns: string
                            },
+"release_credits":
+{ Args: { "p_reservation": string }; Returns: boolean
+                           },
 "release_inference_slot":
 { Args: { "p_slot": string }; Returns: undefined
                            },
 "remove_member":
 { Args: { "p_user": string,"p_workspace": string }; Returns: undefined
+                           },
+"reserve_credits":
+{ Args: { "p_dry_run"?: boolean,"p_estimate": Json,"p_kind": string,"p_model": string,"p_request_id": string,"p_ttl_seconds"?: number,"p_user": string,"p_workspace": string }; Returns: Json
                            },
 "resolve_account_access":
 { Args: { "p_user": string }; Returns: Database["public"]['Enums']["account_status"]
@@ -1463,6 +1717,9 @@ isOneToOne: false
                            },
 "set_member_role":
 { Args: { "p_role": Database["public"]['Enums']["workspace_role"],"p_user": string,"p_workspace": string }; Returns: undefined
+                           },
+"settle_credits":
+{ Args: { "p_quantities": Json,"p_reservation": string }; Returns: Json
                            },
 "shares_workspace_with":
 { Args: { "other": string }; Returns: boolean
@@ -1481,8 +1738,14 @@ isOneToOne: false
               "cost_usd": number,"requests": number
             }[]
                            },
+"workspace_period":
+{ Args: { "p_workspace": string }; Returns: Record<string, unknown>
+                           },
 "workspace_plan_id":
 { Args: { "p_workspace": string }; Returns: string
+                           },
+"workspace_usage":
+{ Args: { "p_user"?: string,"p_workspace": string }; Returns: Json
                            },
 "workspace_usage_summary":
 { Args: { "p_from": string,"p_to": string,"p_workspace": string }; Returns: {

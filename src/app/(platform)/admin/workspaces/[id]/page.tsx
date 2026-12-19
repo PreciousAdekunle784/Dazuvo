@@ -6,12 +6,14 @@ import { shortDate } from '@/lib/format';
 import { ConfirmButton } from '@/ui/ConfirmButton';
 import { QuotaForm } from '@/features/admin/UsageForms';
 import { removeWorkspaceQuotaAction } from '@/features/admin/usageActions';
-import { GrantPlanForm } from '@/features/admin/BillingForms';
+import { AdjustCreditsForm, GrantPlanForm } from '@/features/admin/BillingForms';
 import { endGrantAction } from '@/features/admin/billingActions';
 import { monthEnd } from '@/server/ai/pricing';
 
 const num = (n: number) => n.toLocaleString('en-US');
 const usd = (n: number) => `US$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.01 ? 4 : 2 })}`;
+
+const TXN: Record<string, string> = { grant: 'Added by an administrator', adjust: 'Removed by an administrator', purchase: 'Bought', expire: 'Expired', refund: 'Refunded' };
 
 export const metadata: Metadata = { title: 'Workspace' };
 
@@ -30,6 +32,11 @@ export default async function AdminWorkspace({ params }: { params: Promise<{ id:
     supabase.from('workspace_subscriptions').select('id, plan_id, status, source, current_period_end, notes').eq('workspace_id', id).in('status', ['incomplete', 'trialing', 'active', 'past_due']).limit(1),
     supabase.rpc('workspace_entitlements', { p_workspace: id }),
   ]);
+  const [{ data: allowance }, { data: txns }] = await Promise.all([
+    supabase.rpc('workspace_usage', { p_workspace: id }),
+    supabase.from('credit_transactions').select('id, kind, amount, note, created_at').eq('workspace_id', id).neq('kind', 'consume').order('created_at', { ascending: false }).limit(8),
+  ]);
+  const credits = allowance as { monthly: { allowance: number | null; used: number; period_end: string }; purchased: { balance: number; next_expiry: string | null } } | null;
   const ent = planId as { plan?: { id: string; name: string } } | null;
   const live = subs?.[0] ?? null;
   if (!ws) notFound();
@@ -108,6 +115,46 @@ export default async function AdminWorkspace({ params }: { params: Promise<{ id:
               </form>
             )}
             {live?.source !== 'payment' && <GrantPlanForm workspaceId={ws.id} plans={(plans ?? []).filter((p) => !p.is_default).map((p) => ({ id: p.id, name: p.name }))} />}
+          </section>
+          <section className="section" aria-labelledby="ws-credits">
+            <div className="section__head">
+              <h2 className="eyebrow" id="ws-credits">
+                Credits
+              </h2>
+            </div>
+            {credits && (
+              <dl className="facts">
+                <div>
+                  <dt>Plan credits this period</dt>
+                  <dd className="mono" data-testid="monthly-credits">
+                    {num(credits.monthly.used)} of {credits.monthly.allowance === null ? '—' : num(credits.monthly.allowance)} used · renews {shortDate(credits.monthly.period_end)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Purchased and added credits</dt>
+                  <dd className="mono" data-testid="purchased-credits">
+                    {num(credits.purchased.balance)}
+                    {credits.purchased.next_expiry ? ` · some expire ${shortDate(credits.purchased.next_expiry)}` : ''}
+                  </dd>
+                </div>
+              </dl>
+            )}
+            {!!txns?.length && (
+              <ul className="ledger" role="list" aria-label="Credit changes">
+                {txns.map((t) => (
+                  <li key={t.id}>
+                    <div className="ledger__main">
+                      <span className="ledger__title mono">{t.amount > 0 ? `+${num(t.amount)}` : num(t.amount)}</span>
+                      <span className="ledger__meta">
+                        {TXN[t.kind] ?? t.kind} · {shortDate(t.created_at)}
+                        {t.note && ` · ${t.note}`}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <AdjustCreditsForm workspaceId={ws.id} />
           </section>
           <section className="section" aria-labelledby="ai-limits">
             <div className="section__head">

@@ -1,4 +1,5 @@
 import 'server-only';
+import { releaseCredits, settleCredits, usedAnything } from '@/server/billing/credits';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Tables } from '@/lib/database.types';
 import { AUTO, NOT_CONNECTED, selectionAvailable, type AiCatalog, type ModelCapabilities, type ModelCategory, type ModelOption } from '@/lib/ai';
@@ -312,6 +313,8 @@ export type AiEvent = {
   images?: number;
   /** Length of video made or watched. */
   videoMs?: number;
+  /** The credits held for this request (reserveCredits). Recording it settles the hold, or releases it if the request failed. */
+  reservationId?: string | null;
 };
 
 /**
@@ -327,6 +330,11 @@ export async function recordAiEvent(e: AiEvent) {
   const served = e.provider !== 'none';
   const providerKind = e.providerKind ?? (served ? (await loadConnections()).get(e.provider)?.kind : undefined);
   const quantities = { inputTokens: e.inputTokens, outputTokens: e.outputTokens, images: e.images, audioMs: e.audioMs, videoMs: e.videoMs, characters: e.characters, processingMs: e.latencyMs };
+  // Credits first, so a failure to write the log doesn't leave a hold behind.
+  if (e.reservationId) {
+    const charge = served && (e.status === 'ok' || (e.status === 'stopped' && usedAnything(quantities)));
+    await (charge ? settleCredits(admin, e.reservationId, quantities) : releaseCredits(admin, e.reservationId));
+  }
   const costing = served ? await costOf(admin, e.kind, e.provider, providerKind, e.model, quantities).catch((err) => (console.error('[ai] costing failed:', err), null)) : null;
   const cost = costing ? (costing.providerCost ?? costing.selfHostedCost) : null;
   const { error } = await admin.from('ai_requests').insert({

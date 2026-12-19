@@ -425,7 +425,7 @@ server extended per modality) and committed before the next.
     created it, with `video_ms` (the length made or watched).
   - Idempotency: creating a job goes through the gateway's
     `Idempotency-Key` handling, so a retry returns the same job.
-- Sweeper: `GET`/`POST /api/internal/jobs/run`, with the same scheduler
+- Sweeper: `GET`/`POST /api/internal/jobs/run` (which also releases credit holds left by requests that never finished and writes off expired credits), with the same scheduler
   secret as the inference poll (`src/server/security/cron.ts`). It moves
   along up to 10 due jobs each run, picks up jobs whose worker died, and
   deletes jobs that finished more than 30 days ago (their files stay).

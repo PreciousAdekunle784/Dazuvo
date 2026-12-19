@@ -1,5 +1,7 @@
 import 'server-only';
-import { featureRefusal, modelRefusal } from './plan';
+import { featureRefusal, holdCredits, modelRefusal } from './plan';
+import { chatEstimate, releaseCredits } from '@/server/billing/credits';
+import type { Quantities } from '@/server/ai/pricing';
 import { z } from 'zod';
 import { deploymentsOf, enabledModels, loadRoutingContext, readsVideo, recordAiEvent, videoCapabilitiesOf, type ModelRow } from '@/server/ai/catalog';
 import { cancelJob, createJob, nudgeJob, workspaceJob, type JobKind, type JobRow } from '@/server/ai/jobs';
@@ -52,6 +54,16 @@ async function refuse(ctx: GatewayContext, kind: JobKind, endpoint: string, mode
     error: e.message,
   });
   throw e;
+}
+
+/** A job may run for two hours; its credits are held a little longer. */
+const JOB_HOLD_SECONDS = 2 * 60 * 60 + 15 * 60;
+
+/** Holds the job's credits, or records and throws the refusal. */
+async function hold(ctx: GatewayContext, kind: JobKind, endpoint: string, slug: string, modelId: string, estimate: Quantities): Promise<string | null> {
+  const h = await holdCredits(ctx.caller, { modelId, kind, estimate, requestId: ctx.requestId, ttlSeconds: JOB_HOLD_SECONDS });
+  if (h.refusal) return refuse(ctx, kind, endpoint, slug, h.refusal);
+  return h.reservationId;
 }
 
 /** The named, enabled model this key may use, if `fits` says it can do the job and a deployment can serve it now. */
@@ -175,6 +187,8 @@ export async function videoGenerations(ctx: GatewayContext): Promise<Response> {
       }
     }
 
+    // Credits for the length asked for (or the model's shortest), held for as long as a job may run.
+    const reservationId = await hold(ctx, kind, endpoint, v.model, model.id, { videoMs: (seconds ?? caps.durations[0] ?? 10) * 1000 });
     let job;
     try {
       job = await createJob(ctx.caller.admin, {
@@ -186,8 +200,10 @@ export async function videoGenerations(ctx: GatewayContext): Promise<Response> {
         model,
         requestedModel: v.model,
         input: { prompt: v.prompt, ...(seconds !== undefined && { seconds }), ...(size && { size }), ...(imageId && { image_file_id: imageId }) },
+        reservationId,
       });
     } catch (e) {
+      if (reservationId) await releaseCredits(ctx.caller.admin, reservationId);
       console.error(`[api] ${ctx.requestId} job not created:`, e);
       throw new ApiError(503, 'service_unavailable', 'queue_unavailable', 'The job couldn’t be queued. Retry shortly.', { retryAfter: 5 });
     }
@@ -227,6 +243,7 @@ export async function videoUnderstandings(ctx: GatewayContext): Promise<Response
       }
     }
 
+    const reservationId = await hold(ctx, kind, endpoint, v.model, model.id, chatEstimate(v.prompt?.length ?? 40, { maxTokens: v.max_tokens }));
     let job;
     try {
       job = await createJob(ctx.caller.admin, {
@@ -238,8 +255,10 @@ export async function videoUnderstandings(ctx: GatewayContext): Promise<Response
         model,
         requestedModel: v.model,
         input: { prompt: v.prompt ?? 'Describe what happens in this video.', video_file_id: file!.id, ...(v.max_tokens && { max_tokens: v.max_tokens }) },
+        reservationId,
       });
     } catch (e) {
+      if (reservationId) await releaseCredits(ctx.caller.admin, reservationId);
       console.error(`[api] ${ctx.requestId} job not created:`, e);
       throw new ApiError(503, 'service_unavailable', 'queue_unavailable', 'The job couldn’t be queued. Retry shortly.', { retryAfter: 5 });
     }

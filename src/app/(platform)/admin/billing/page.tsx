@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { requireAdmin } from '@/server/auth/session';
 import { PageHead } from '@/ui/Feedback';
 import { ConfirmButton } from '@/ui/ConfirmButton';
-import { BillingSettingsForm, PlanForm, type FeatureChoice, type ModelChoice, type PlanInfo } from '@/features/admin/BillingForms';
-import { deletePlanAction } from '@/features/admin/billingActions';
+import { BillingSettingsForm, PlanForm, WeightsForm, type FeatureChoice, type ModelChoice, type PlanInfo, type WeightsInfo } from '@/features/admin/BillingForms';
+import { deletePlanAction, deleteWeightsAction } from '@/features/admin/billingActions';
 import { shortDate } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Plans and billing' };
@@ -13,7 +13,7 @@ const money = (amount: number, currency: string) => `${currency} ${amount.toLoca
 
 export default async function AdminBilling() {
   const { supabase } = await requireAdmin();
-  const [{ data: plans }, { data: models }, { data: features }, { data: pm }, { data: pf }, { data: settings }, { data: subs }] = await Promise.all([
+  const [{ data: plans }, { data: models }, { data: features }, { data: pm }, { data: pf }, { data: settings }, { data: subs }, { data: policies }, { data: weights }] = await Promise.all([
     supabase.from('subscription_plans').select('*').order('sort').order('name'),
     supabase.from('ai_models').select('id, display_name, modality, enabled').order('sort').order('display_name'),
     supabase.from('features').select('key, name, description, status').order('sort'),
@@ -26,6 +26,8 @@ export default async function AdminBilling() {
       .in('status', ['incomplete', 'trialing', 'active', 'past_due'])
       .order('created_at', { ascending: false })
       .limit(200),
+    supabase.from('usage_policies').select('*'),
+    supabase.from('model_usage_weights').select('*'),
   ]);
   const modelChoices: ModelChoice[] = (models ?? []).map((m) => ({ id: m.id, name: m.display_name, modality: m.modality, enabled: m.enabled }));
   const featureChoices = (features ?? []) as FeatureChoice[];
@@ -42,7 +44,25 @@ export default async function AdminBilling() {
     billing_interval: p.billing_interval,
     models: (pm ?? []).filter((e) => e.plan_id === p.id).map((e) => e.model_id),
     features: (pf ?? []).filter((e) => e.plan_id === p.id).map((e) => e.feature_key),
+    policy: (() => {
+      const u = (policies ?? []).find((x) => x.plan_id === p.id);
+      return u ? { hourly_credits: u.hourly_credits, monthly_credits: u.monthly_credits, purchased_past_hourly: u.purchased_past_hourly, included_first: u.consumption_order[0] === 'included' } : null;
+    })(),
   }));
+  const asWeights = (w: NonNullable<typeof weights>[number]): WeightsInfo => ({
+    id: w.id,
+    model_id: w.model_id,
+    per_1k_input: Number(w.per_1k_input),
+    per_1k_output: Number(w.per_1k_output),
+    per_image: Number(w.per_image),
+    per_audio_minute: Number(w.per_audio_minute),
+    per_1k_characters: Number(w.per_1k_characters),
+    per_video_second: Number(w.per_video_second),
+    minimum: w.minimum,
+  });
+  const defaultWeights = (weights ?? []).find((w) => w.model_id === null);
+  const modelWeights = (weights ?? []).filter((w) => w.model_id !== null);
+  const modelName = new Map((models ?? []).map((m) => [m.id, m.display_name]));
   const planName = new Map(infos.map((p) => [p.id, p.name]));
   const subscribers = new Map<string, number>();
   for (const s of subs ?? []) subscribers.set(s.plan_id, (subscribers.get(s.plan_id) ?? 0) + 1);
@@ -50,7 +70,7 @@ export default async function AdminBilling() {
   return (
     <>
       <PageHead eyebrow="Platform admin" title="Plans and billing">
-        Which models and capabilities each plan includes. The server enforces it on every request, on the dashboard and the API. Payments aren’t connected yet, so plans can’t be bought; an administrator can give a workspace a plan from its page under Workspaces.
+        Which models and capabilities each plan includes, its hourly and monthly credits, and what requests cost. The server enforces them on every request, on the dashboard and the API. Payments aren’t connected yet, so plans can’t be bought; an administrator can give a workspace a plan from its page under Workspaces.
       </PageHead>
 
       <div className="stack-lg">
@@ -89,6 +109,36 @@ export default async function AdminBilling() {
             </summary>
             <PlanForm models={modelChoices} features={featureChoices} />
           </details>
+        </section>
+
+        <section className="section" aria-labelledby="weights">
+          <div className="section__head">
+            <h2 className="eyebrow" id="weights">
+              What requests cost
+            </h2>
+          </div>
+          <p className="small muted">
+            Credits charged for each request, from what it actually used. A model without its own weights uses the default ones. The figures set at installation are placeholders: set your own before launch.
+          </p>
+          {defaultWeights && <WeightsForm weights={asWeights(defaultWeights)} label="Default weights" />}
+          {modelWeights.map((w) => (
+            <div key={w.id} className="stack">
+              <h3 className="small">{modelName.get(w.model_id!) ?? 'Model'}</h3>
+              <WeightsForm weights={asWeights(w)} label={`Weights for ${modelName.get(w.model_id!) ?? 'model'}`} />
+              <form action={deleteWeightsAction}>
+                <input type="hidden" name="id" value={w.id} />
+                <button type="submit" className="btn btn--quiet btn--sm">
+                  Use the default weights for {modelName.get(w.model_id!) ?? 'this model'}
+                </button>
+              </form>
+            </div>
+          ))}
+          {(models ?? []).some((m) => !modelWeights.some((w) => w.model_id === m.id)) && (
+            <details>
+              <summary>Give a model its own weights</summary>
+              <WeightsForm label="New model weights" models={(models ?? []).filter((m) => !modelWeights.some((w) => w.model_id === m.id)).map((m) => ({ id: m.id, name: m.display_name }))} />
+            </details>
+          )}
         </section>
 
         <section className="section" aria-labelledby="subscriptions">

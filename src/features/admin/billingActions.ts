@@ -17,6 +17,14 @@ const changed = (workspaceId?: string) => {
   revalidatePath('/app', 'layout');
 };
 
+/** A whole number of credits, at least 1. */
+const credits = (per: string, max: number) =>
+  z.coerce
+    .number('Enter a number of credits.')
+    .int('Use a whole number of credits.')
+    .min(1, `Allow at least 1 credit ${per}.`)
+    .max(max, `Use at most ${max.toLocaleString('en-US')} credits ${per}.`);
+
 const planSchema = z
   .object({
     id: z.uuid().optional(),
@@ -43,6 +51,10 @@ const planSchema = z
       .refine((v) => v === null || v === 'month' || v === 'year', 'Choose monthly or yearly.'),
     models: z.array(z.uuid()).max(200),
     features: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/)).max(100),
+    hourly_credits: credits('an hour', 100_000_000),
+    monthly_credits: credits('a month', 2_000_000_000),
+    purchased_past_hourly: z.boolean(),
+    consumption_order: z.enum(['included', 'purchased'], 'Choose which credits are used first.'),
   })
   .superRefine((v, ctx) => {
     const priced = [v.price_amount, v.currency, v.billing_interval].filter((x) => x !== null).length;
@@ -64,6 +76,10 @@ export async function savePlanAction(_: ActionState, fd: FormData): Promise<Acti
     billing_interval: fd.get('billing_interval') ?? '',
     models: fd.getAll('models'),
     features: fd.getAll('features'),
+    hourly_credits: fd.get('hourly_credits') ?? '',
+    monthly_credits: fd.get('monthly_credits') ?? '',
+    purchased_past_hourly: fd.get('purchased_past_hourly') === 'on',
+    consumption_order: fd.get('consumption_order') ?? '',
   });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const v = parsed.data;
@@ -118,6 +134,17 @@ export async function savePlanAction(_: ActionState, fd: FormData): Promise<Acti
     features.length ? supabase.from('plan_feature_entitlements').upsert(features.map((feature_key) => ({ plan_id: planId, feature_key })), { onConflict: 'plan_id,feature_key', ignoreDuplicates: true }) : { error: null },
   ]);
   if (m1.error || f1.error || m2.error || f2.error) return { message: 'The plan was saved, but what it includes couldn’t be updated. Try again.' };
+  // Its allowances.
+  const { error: pe } = await supabase.from('usage_policies').upsert({
+    plan_id: planId,
+    hourly_credits: v.hourly_credits,
+    monthly_credits: v.monthly_credits,
+    purchased_past_hourly: v.purchased_past_hourly,
+    consumption_order: v.consumption_order === 'included' ? ['included', 'purchased'] : ['purchased', 'included'],
+    updated_by: profile.id,
+    updated_at: new Date().toISOString(),
+  });
+  if (pe) return { message: 'The plan was saved, but its allowances couldn’t be updated. Try again.' };
   changed();
   return { ok: true, message: v.id ? 'Plan saved. It applies from the next request.' : `${v.name} added.` };
 }
@@ -194,4 +221,101 @@ export async function endGrantAction(fd: FormData) {
   const now = new Date().toISOString();
   await supabase.from('workspace_subscriptions').update({ status: 'canceled', canceled_at: now, ended_at: now, updated_by: profile.id }).eq('id', id.data).eq('source', 'admin_grant');
   changed(ws.data);
+}
+
+// ─────────────────────────── Credit weights ───────────────────────────
+
+const rate = z.coerce.number('Enter a number.').min(0, 'Use 0 or more.').max(1_000_000, 'Use at most 1,000,000.');
+const weightsSchema = z.object({
+  id: z.uuid().optional(),
+  model_id: z.uuid('Choose a model.').optional(),
+  per_1k_input: rate,
+  per_1k_output: rate,
+  per_image: rate,
+  per_audio_minute: rate,
+  per_1k_characters: rate,
+  per_video_second: rate,
+  minimum: z.coerce.number('Enter a number.').int('Use a whole number.').min(0, 'Use 0 or more.').max(1_000_000, 'Use at most 1,000,000.'),
+});
+
+/** Saves the default weights (no model) or one model's own. */
+export async function saveWeightsAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireAdmin();
+  const field = (k: string) => fd.get(k) ?? '';
+  const parsed = weightsSchema.safeParse({
+    id: fd.get('id') || undefined,
+    model_id: fd.get('model_id') || undefined,
+    per_1k_input: field('per_1k_input'),
+    per_1k_output: field('per_1k_output'),
+    per_image: field('per_image'),
+    per_audio_minute: field('per_audio_minute'),
+    per_1k_characters: field('per_1k_characters'),
+    per_video_second: field('per_video_second'),
+    minimum: field('minimum'),
+  });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { id, ...v } = parsed.data;
+  const row = { ...v, updated_by: profile.id, updated_at: new Date().toISOString() };
+  const { error } = id
+    ? await supabase.from('model_usage_weights').update(row).eq('id', id)
+    : fd.get('scope') === 'model' && !v.model_id
+      ? { error: { code: 'model' } }
+      : await supabase.from('model_usage_weights').insert(row);
+  if (error) {
+    if (error.code === 'model') return { errors: { model_id: 'Choose a model.' } };
+    if (error.code === '23505') return { errors: { model_id: 'That model has its own weights already. Change them below.' } };
+    return { message: 'The weights couldn’t be saved. Try again.' };
+  }
+  changed();
+  return { ok: true, message: 'Weights saved. They apply from the next request.' };
+}
+
+/** Removes a model's own weights; it goes back to the default ones. */
+export async function deleteWeightsAction(fd: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = z.uuid().safeParse(fd.get('id'));
+  if (!id.success) return;
+  await supabase.from('model_usage_weights').delete().eq('id', id.data).not('model_id', 'is', null);
+  changed();
+}
+
+// ─────────────────────────── Credits ───────────────────────────
+
+const adjustSchema = z.object({
+  workspace_id: z.uuid(),
+  direction: z.enum(['add', 'remove'], 'Choose add or remove.'),
+  amount: z.coerce.number('Enter a number of credits.').int('Use a whole number of credits.').min(1, 'Enter at least 1 credit.').max(1_000_000_000, 'Use at most 1,000,000,000.'),
+  expires_on: z
+    .string()
+    .transform((v) => (v === '' ? null : v))
+    .refine((v) => v === null || (/^\d{4}-\d{2}-\d{2}$/.test(v) && Date.parse(`${v}T23:59:59Z`) > Date.now()), 'Choose a date after today, or leave it empty.'),
+  note: z.string().trim().min(1, 'Say why, for the audit log.').max(300, 'Use 300 characters or fewer.'),
+});
+
+/** Adds credits to a workspace, or removes unspent ones. The database checks platform admin again and audits it. */
+export async function adjustCreditsAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const { supabase } = await requireAdmin();
+  const parsed = adjustSchema.safeParse({
+    workspace_id: fd.get('workspace_id'),
+    direction: fd.get('direction') ?? '',
+    amount: fd.get('amount') ?? '',
+    expires_on: fd.get('expires_on') ?? '',
+    note: fd.get('note') ?? '',
+  });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const v = parsed.data;
+  const amount = v.direction === 'add' ? v.amount : -v.amount;
+  const { error } = await supabase.rpc('adjust_credits', {
+    p_workspace: v.workspace_id,
+    p_amount: amount,
+    p_expires_at: (v.direction === 'add' && v.expires_on ? new Date(`${v.expires_on}T23:59:59Z`).toISOString() : null) as string,
+    p_note: v.note,
+  });
+  if (error) {
+    // The database's own explanation for refused amounts (not enough unspent credits).
+    if (error.code === '22023') return { errors: { amount: error.message } };
+    return { message: 'The credits couldn’t be changed. Try again.' };
+  }
+  changed(v.workspace_id);
+  return { ok: true, message: amount > 0 ? `${v.amount.toLocaleString('en-US')} credits added.` : `${v.amount.toLocaleString('en-US')} credits removed.` };
 }

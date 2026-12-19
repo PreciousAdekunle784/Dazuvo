@@ -1,6 +1,7 @@
 import { type NextRequest } from 'next/server';
 import { AiProviderError, recordAiEvent } from '@/server/ai/provider';
-import { transcriptionContext } from '@/server/ai/voice';
+import { holdVoiceCredits, transcriptionContext } from '@/server/ai/voice';
+import { sniffAudio } from '@/server/ai/audioFormat';
 import { consume } from '@/server/security/rateLimit';
 
 export const maxDuration = 120;
@@ -28,24 +29,32 @@ export async function POST(req: NextRequest) {
   if (file.size > MAX_BYTES) return json({ error: 'too_large', message: 'Recordings can be up to 25 MB.' }, 413);
   const mimeType = (file.type || 'audio/webm').split(';')[0]!;
   if (!mimeType.startsWith('audio/') && mimeType !== 'video/webm') return json({ error: 'bad_request', message: 'That isn’t an audio recording.' }, 400);
-  const durationMs = Math.min(Math.max(Number(form?.get('durationMs') ?? 0) || 0, 0), 60 * 60 * 1000);
+  const audio = new Uint8Array(await file.arrayBuffer());
+  // The length is read from the audio where its format says it; the browser's figure is only used when
+  // it doesn't, and never below what the file's size implies (at most 256 kbit/s).
+  const stated = Math.min(Math.max(Number(form?.get('durationMs') ?? 0) || 0, 0), 60 * 60 * 1000);
+  const durationMs = Math.round(sniffAudio(audio)?.durationMs ?? Math.max(stated, (file.size / 32_000) * 1000));
   const ext = mimeType.split('/')[1]?.replace(/[^a-z0-9]/g, '') || 'webm';
+
+  const hold = await holdVoiceCredits(ctx, 'transcription', { audioMs: durationMs });
+  if ('error' in hold) return json(hold.error.body, hold.error.status);
+  const log = { userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'transcription' as const, provider: connection.id, model, ...hold };
 
   const started = Date.now();
   try {
     const { text } = await adapter.transcribe({
-      audio: new Uint8Array(await file.arrayBuffer()),
+      audio,
       mimeType,
       fileName: `recording.${ext}`,
       model,
       signal: req.signal,
     });
-    await recordAiEvent({ userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'transcription', provider: connection.id, model, status: 'ok', audioMs: durationMs, characters: text.length, latencyMs: Date.now() - started });
+    await recordAiEvent({ ...log, status: 'ok', audioMs: durationMs, characters: text.length, latencyMs: Date.now() - started });
     return json({ text }, 200);
   } catch (e) {
     const message = e instanceof AiProviderError ? e.message : 'Transcription failed. Try again.';
     if (!(e instanceof AiProviderError)) console.error('[voice] transcription failed:', e);
-    await recordAiEvent({ userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'transcription', provider: connection.id, model, status: req.signal.aborted ? 'stopped' : 'error', audioMs: durationMs, latencyMs: Date.now() - started, error: message });
+    await recordAiEvent({ ...log, status: req.signal.aborted ? 'stopped' : 'error', audioMs: durationMs, latencyMs: Date.now() - started, error: message });
     return json({ error: 'transcription_failed', message }, 502);
   }
 }

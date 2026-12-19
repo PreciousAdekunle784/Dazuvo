@@ -229,6 +229,43 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <dd>{plan.features.length ? plan.features.join(', ') : 'None'}</dd>
                 </div>
               </dl>
+              {plan.usage && plan.usage.hourly.allowance !== null && plan.usage.monthly.allowance !== null && (
+                <dl className="facts" aria-label="AI credits">
+                  <div>
+                    <dt>Your credits this hour</dt>
+                    <dd className="mono" data-testid="hourly-credits">
+                      {plan.usage.hourly.used.toLocaleString('en-US')} of {plan.usage.hourly.allowance.toLocaleString('en-US')} used
+                      {plan.usage.hourly.resets_at ? (
+                        <span className="muted">
+                          {' '}
+                          · resets at <time dateTime={plan.usage.hourly.resets_at}>{plan.usage.hourly.resets_at.slice(11, 16)} UTC</time>
+                        </span>
+                      ) : (
+                        <span className="muted"> · your next request starts the hour</span>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Workspace credits this period</dt>
+                    <dd className="mono" data-testid="monthly-credits">
+                      {plan.usage.monthly.used.toLocaleString('en-US')} of {plan.usage.monthly.allowance.toLocaleString('en-US')} used
+                      <span className="muted"> · renews {shortDate(plan.usage.monthly.period_end)}</span>
+                    </dd>
+                  </div>
+                  {plan.usage.purchased.balance > 0 && (
+                    <div>
+                      <dt>Added credits</dt>
+                      <dd className="mono" data-testid="purchased-credits">
+                        {plan.usage.purchased.balance.toLocaleString('en-US')}
+                        {plan.usage.purchased.next_expiry && <span className="muted"> · some expire {shortDate(plan.usage.purchased.next_expiry)}</span>}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              <p className="small muted">
+                Each request costs credits, by the model and how much it reads and writes. Your hourly credits start with your first request and renew 60 minutes later; the workspace’s credits renew each period.
+              </p>
               {plan.tier === 'free' && <p className="small muted">Paid plans can’t be bought in DAZUVO yet: payments are being set up.</p>}
             </section>
           )}
@@ -348,11 +385,17 @@ function volume(r: UsageRow) {
 
 /** The workspace's plan and what it includes, as the server decides it. */
 async function loadPlan(supabase: SupabaseClient<Database>, workspaceId: string) {
-  const [{ data }, { data: models }, { data: features }] = await Promise.all([
+  const [{ data }, { data: models }, { data: features }, { data: usage }] = await Promise.all([
     supabase.rpc('workspace_entitlements', { p_workspace: workspaceId }),
     supabase.from('ai_models').select('id, display_name').eq('enabled', true).order('sort').order('display_name'),
     supabase.from('features').select('key, name').eq('status', 'available').order('sort'),
+    supabase.rpc('workspace_usage', { p_workspace: workspaceId }),
   ]);
+  const u = usage as {
+    hourly: { allowance: number | null; used: number; resets_at: string | null };
+    monthly: { allowance: number | null; used: number; period_end: string };
+    purchased: { balance: number; next_expiry: string | null; past_hourly: boolean | null };
+  } | null;
   const e = data as { plan: { name: string; tier: 'free' | 'paid' }; subscription: { current_period_end: string | null } | null; models: string[]; features: string[] } | null;
   if (!e) return null;
   const inPlan = new Set(e.models);
@@ -363,6 +406,7 @@ async function loadPlan(supabase: SupabaseClient<Database>, workspaceId: string)
     models: (models ?? []).filter((m) => inPlan.has(m.id)).map((m) => m.display_name),
     locked: (models ?? []).filter((m) => !inPlan.has(m.id)).map((m) => m.display_name),
     features: (features ?? []).filter((f) => e.features.includes(f.key)).map((f) => f.name),
+    usage: u,
   };
 }
 

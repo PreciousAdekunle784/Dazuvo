@@ -72,7 +72,7 @@ Recommendation: Paystack first, behind the adapter interface, with Flutterwave a
 | Stage | Scope | Status |
 |---|---|---|
 | B1 | Plans and entitlements: `subscription_plans`, `workspace_subscriptions` (every workspace starts on Free), `plan_model_entitlements`, a feature catalogue and `plan_feature_entitlements`. A single server-side entitlement check, used by the dashboard, voice and `/v1` (locked model → `403 model_not_in_plan`). The selector shows locked models with an upgrade action. Admin pages for plans and entitlements, with every change audited. | Done (see below) |
-| B2 | Credit engine: `model_usage_weights`, plan usage policies, `usage_sessions` (60-minute window), `usage_reservations`, `usage_ledger`, `credit_wallets`, `credit_lots`, `credit_transactions`. Reserve and settle on every billable path, with tests for concurrency and double charging. | Not started |
+| B2 | Credit engine: `model_usage_weights`, plan usage policies, `usage_sessions` (60-minute window), `usage_periods` (monthly), `usage_reservations`, `usage_ledger`, `credit_lots`, `credit_transactions`. Reserve and settle on every billable path, with tests for concurrency and double charging. | Done (see below) |
 | B3 | People's view: a discreet usage indicator, the free and paid limit pop-ups (reset time from the server), and Settings → Usage and billing. | Not started |
 | B4 | Payments: the adapter interface, `billing_transactions`, `billing_webhook_events` (raw, signature-checked, unique per provider event), the first provider adapter in test mode, the subscription lifecycle (trialing, active, past due, cancel at period end, cancelled, expired) and what each status allows. | Next after B2 and B3; Paystack, test mode |
 | B5 | Top-ups and boosts: packages, checkout, credits added only by webhook, boost activation with server start and expiry times, and the expiry sweep. | After B4 |
@@ -103,10 +103,13 @@ Each item names the test that covers it once it exists. Anything unticked isn't 
 - [x] Expired subscriptions lose paid entitlements: `14_plans` (period end, grace days), `plans.spec` (grant ended).
 - [x] A user can't read another workspace's plan: `14_plans`.
 - [x] Changing browser state or requests can't unlock a model: the server checks every request (`plans.spec` calls the reply endpoint and the API directly).
-- [ ] Hourly allowances (free and paid) enforced, resetting 60 minutes after the window's first request; refreshes and second devices can't reset them (B2).
-- [ ] Monthly credits reset at the billing boundary; purchased credits survive hourly resets (B2).
-- [ ] Usage weights applied; failed tasks release their reservations; concurrent requests can't overspend; no negative balances (B2).
-- [ ] Conversations and data stay after a downgrade (B2/B4; nothing deletes them today).
+- [x] Hourly allowances enforced, resetting 60 minutes after the window's first request; refreshes and second devices can't reset them: `15_credits`, `credits.spec` (API, dashboard, reload, second browser). The same engine serves free and paid plans; each has its own figures.
+- [x] Monthly credits follow the billing period (calendar month, or a paid subscription's own) and run out: `15_credits`, `credits.spec`.
+- [x] Added credits survive hourly resets and are used once the month runs out: `15_credits`, `credits.spec`. (Bought credits arrive in B5 through the same lots.)
+- [x] Usage weights applied, per model or by default: `15_credits`, `credits.spec`.
+- [x] Failed requests release their hold: `15_credits`, `credits.spec`.
+- [x] Concurrent requests can't overspend; no balance goes below zero; settling twice charges once: `15_credits`, `credits.spec` (six requests at once).
+- [ ] Conversations and data stay after a downgrade (B4; nothing deletes them today).
 - [ ] Top-ups credit exactly once; failed payments grant nothing; duplicate webhooks ignored; refunds and chargebacks recorded (B4/B5).
 - [ ] Boosts start only after verified payment, expire on time, and can't be reused (B5).
 - [ ] Desktop and mobile layouts of the indicator and pop-ups (B3).
@@ -134,6 +137,36 @@ Each item names the test that covers it once it exists. Anything unticked isn't 
   - On a workspace's page, give it a plan without payment (with a reason and an optional end date) or end that grant.
   - Every change is audited, the grants in the workspace's own log.
 - **Tests:** `supabase/tests/database/14_plans.test.sql` and `tests/e2e/plans.spec.ts`.
+
+### What stage B2 delivered
+
+- **Schema** (`supabase/migrations/20261230000100_credit_engine.sql`):
+  - `usage_policies`: each plan's credits an hour and a month, whether purchased credits may go past the hour, and which credits are used first. A new plan copies the default plan's.
+  - `model_usage_weights`: credits per 1,000 tokens read and written, per image, per audio minute, per 1,000 characters spoken, per video second, and a minimum. One default row, plus a row for any model that needs its own.
+  - `usage_sessions` (each person's window), `usage_periods` (each workspace's period), `credit_lots` and `credit_transactions` (added and, from B5, bought credits), `usage_reservations` and `usage_reservation_lots` (holds), and `usage_ledger` (what each request was charged, from where).
+  - The ledger and credit transactions are append-only: a trigger refuses updates and deletes from everyone, the server included.
+- **The engine:**
+  - `reserve_credits` locks the person's window, then the workspace's period, then its lots, always in that order. It works out what is free and holds the estimate. A refusal says which limit and when it resets.
+  - `settle_credits` charges what the request actually used, from the hold, and releases the rest. Anything beyond the hold comes from what is still free. Whatever can't be charged is recorded as uncharged; no balance goes below zero.
+  - `release_credits` gives a hold back. Holds expire after 15 minutes (2¼ hours for video jobs). They are released by that person's next request, or by the scheduled sweeper.
+  - The hourly window starts at the first accepted request and lasts 60 minutes, on the database's clock.
+  - The monthly period is the paid subscription's own, or else the calendar month (UTC).
+- **Every billable path holds credits before the model runs:**
+  - The dashboard reply, voice dictation and spoken replies.
+  - `/v1` chat (streamed or not), images, transcription, speech, and video jobs.
+  - The dashboard checks, without holding anything, before saving a message, so a refused message isn't saved.
+  - The request log settles or releases the hold. A failed request is never charged.
+- **Refusals:**
+  - `/v1` answers `429 usage_limit_reached` with `Retry-After` and `details.reason` (`hourly`, `monthly` or `too_large`) and `details.resets_at`.
+  - The dashboard shows the same message. The limit pop-ups come in B3.
+  - If the allowance can't be checked, the request doesn't run (`503 usage_unavailable`).
+- **Admin:**
+  - Each plan's allowances, and the weights, under Plans and billing.
+  - On a workspace's page: its credits, and adding or removing unspent credits with a reason.
+  - Every change is audited.
+- **People:** Settings → Plan & usage shows their credits this hour (and when the hour resets), the workspace's credits this period, and any added credits.
+- **Placeholders:** the allowances seeded are Free 100 an hour and 2,000 a month, Paid 1,000 an hour and 50,000 a month. The weights are 1 and 4 credits per 1,000 tokens read and written, 20 an image, 5 an audio minute, 2 per 1,000 characters spoken, 10 a video second, minimum 1. Set real figures before launch.
+- **Tests:** `supabase/tests/database/15_credits.test.sql`, `tests/e2e/credits.spec.ts` and `tests/unit/creditRules.test.ts`.
 
 Infrastructure stages 12 (admin infrastructure) and 13 (hardening) from `docs/INFRASTRUCTURE.md` are still to do. B6 and B8 cover part of them.
 

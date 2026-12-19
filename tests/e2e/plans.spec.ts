@@ -134,12 +134,13 @@ test('administrators edit plans and give a workspace a plan; both are audited an
   // Give the workspace the Paid plan from its page.
   await adminPage.goto(`/admin/workspaces/${owner.workspaceId}`);
   await expect(adminPage.getByTestId('current-plan')).toHaveText('Free');
-  await adminPage.getByRole('button', { name: 'Give plan' }).click();
-  await expect(adminPage.getByText('Choose a plan.')).toBeVisible();
-  await adminPage.getByRole('combobox', { name: 'Plan' }).selectOption({ label: 'Paid' });
-  await adminPage.getByLabel('Reason').fill('Pilot customer');
-  await adminPage.getByRole('button', { name: 'Give plan' }).click();
-  await expect(adminPage.getByText('Paid given. It applies from the next request.')).toBeVisible();
+  const grant = adminPage.getByRole('form', { name: 'Give a plan' });
+  await grant.getByRole('button', { name: 'Give plan' }).click();
+  await expect(grant.getByText('Choose a plan.')).toBeVisible();
+  await grant.getByRole('combobox', { name: 'Plan' }).selectOption({ label: 'Paid' });
+  await grant.getByLabel('Reason').fill('Pilot customer');
+  await grant.getByRole('button', { name: 'Give plan' }).click();
+  await expect(grant.getByText('Paid given. It applies from the next request.')).toBeVisible();
   await adminPage.reload();
   await expect(adminPage.getByTestId('current-plan')).toHaveText('Paid');
   expect((await apiChat(request, key, chatBody('mock-creative'))).status()).toBe(200);

@@ -69,7 +69,18 @@ function inBackground(task: () => Promise<unknown>) {
 
 export async function createJob(
   admin: Client,
-  j: { workspaceId: string; apiKeyId: string | null; userId: string | null; requestId: string; kind: JobKind; model: ModelRow; requestedModel: string; input: GenerationInput | UnderstandingInput },
+  j: {
+    workspaceId: string;
+    apiKeyId: string | null;
+    userId: string | null;
+    requestId: string;
+    kind: JobKind;
+    model: ModelRow;
+    requestedModel: string;
+    input: GenerationInput | UnderstandingInput;
+    /** The credits held for the job; settled or released when it ends. */
+    reservationId?: string | null;
+  },
 ): Promise<JobRow> {
   const { data, error } = await admin
     .from('ai_jobs')
@@ -83,6 +94,7 @@ export async function createJob(
       model_slug: j.model.slug,
       requested_model: j.requestedModel.slice(0, 80),
       input: j.input as never,
+      reservation_id: j.reservationId ?? null,
     })
     .select('*')
     .single();
@@ -228,6 +240,7 @@ export function recordJob(job: JobRow, status: 'ok' | 'error' | 'stopped', end: 
     videoMs: end.videoMs,
     inputTokens: end.inputTokens,
     outputTokens: end.outputTokens,
+    reservationId: job.reservation_id,
   });
 }
 

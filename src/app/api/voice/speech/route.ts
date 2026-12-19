@@ -1,6 +1,6 @@
 import { type NextRequest } from 'next/server';
 import { AiProviderError, recordAiEvent } from '@/server/ai/provider';
-import { speechContext } from '@/server/ai/voice';
+import { holdVoiceCredits, speechContext } from '@/server/ai/voice';
 import { consume } from '@/server/security/rateLimit';
 
 export const maxDuration = 60;
@@ -27,15 +27,19 @@ export async function POST(req: NextRequest) {
   if (text.length > MAX_CHARS) return json({ error: 'too_long', message: 'That passage is too long to speak at once.' }, 413);
   const voice = typeof body.voice === 'string' && settings.tts_voices.includes(body.voice) ? body.voice : settings.tts_voices[0]!;
 
+  const hold = await holdVoiceCredits(ctx, 'speech', { characters: text.length });
+  if ('error' in hold) return json(hold.error.body, hold.error.status);
+  const log = { userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'speech' as const, provider: connection.id, model, ...hold };
+
   const started = Date.now();
   try {
     const { audio, mimeType } = await adapter.speak({ text, voice, model, signal: req.signal });
-    await recordAiEvent({ userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'speech', provider: connection.id, model, status: 'ok', characters: text.length, latencyMs: Date.now() - started });
+    await recordAiEvent({ ...log, status: 'ok', characters: text.length, latencyMs: Date.now() - started });
     return new Response(audio, { headers: { 'Content-Type': mimeType, 'Cache-Control': 'private, no-store' } });
   } catch (e) {
     const message = e instanceof AiProviderError ? e.message : 'The reply couldn’t be spoken.';
     if (!(e instanceof AiProviderError)) console.error('[voice] speech failed:', e);
-    await recordAiEvent({ userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'speech', provider: connection.id, model, status: req.signal.aborted ? 'stopped' : 'error', characters: text.length, latencyMs: Date.now() - started, error: message });
+    await recordAiEvent({ ...log, status: req.signal.aborted ? 'stopped' : 'error', characters: text.length, latencyMs: Date.now() - started, error: message });
     return json({ error: 'speech_failed', message }, 502);
   }
 }

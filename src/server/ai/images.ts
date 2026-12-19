@@ -45,7 +45,7 @@ export async function loadImageModel(
 
 export type StoredImage = { id: string; path: string; mimeType: ImageType; width: number | null; height: number | null; sizeBytes: number; data: Uint8Array };
 
-export type ImageLog = Pick<AiEvent, 'userId' | 'workspaceId' | 'requestId' | 'source' | 'apiKeyId' | 'endpoint' | 'requestedModel'> & {
+export type ImageLog = Pick<AiEvent, 'userId' | 'workspaceId' | 'requestId' | 'source' | 'apiKeyId' | 'endpoint' | 'requestedModel' | 'reservationId'> & {
   workspaceId: string;
   requestId: string;
 };

@@ -79,16 +79,16 @@ reporting a problem.
 | --- | --- | --- | --- |
 | 400 | `invalid_request_error` | `invalid_request`, `invalid_json`, `unsupported_content_type`, `unsupported_content`, `context_too_large`, `idempotency_not_supported`, `unsupported_model`, `unsupported_operation`, `unsupported_size`, `unsupported_image`, `unsupported_audio`, `unsupported_voice`, `wrong_file_kind`, `remote_url_not_allowed`, `too_many_images` | No; fix the request |
 | 401 | `authentication_error` | `missing_api_key`, `invalid_api_key`, `api_key_revoked`, `api_key_expired` | No |
-| 403 | `permission_error` | `missing_scope`, `owner_suspended`, `business_context_not_allowed`, `model_not_in_plan` (the workspace's plan doesn't include the model), `feature_not_in_plan` (nor the capability: image generation or edits, audio, video, Business Brain, or images sent to a chat model) | No; choose another model, or upgrade the workspace's plan |
+| 403 | `permission_error` | `missing_scope`, `owner_suspended`, `key_owner_missing` (the key's creator left the workspace), `business_context_not_allowed`, `model_not_in_plan` (the workspace's plan doesn't include the model), `feature_not_in_plan` (nor the capability: image generation or edits, audio, video, Business Brain, or images sent to a chat model) | No; choose another model, or upgrade the workspace's plan |
 | 404 | `not_found_error` | `not_found` (endpoint), `model_not_found`, `file_not_found` | No |
 | 405 | `invalid_request_error` | `method_not_allowed` (the `Allow` header lists the accepted method) | No |
 | 409 | `idempotency_error`, `invalid_request_error` | `idempotency_in_progress`, `idempotency_conflict`; `upload_incomplete` (the file's bytes haven't been uploaded yet) | Yes, shortly; for an upload, once the bytes are sent |
 | 413 | `invalid_request_error` | `body_too_large` (over 2 MB; 4 MB for chat completions, image edits and transcriptions), `response_too_large` | No |
 | 422 | `idempotency_error` | `idempotency_key_reused` | No; use a new key |
-| 429 | `rate_limit_error` | `rate_limited`, `quota_exceeded` (the key's monthly limit), `workspace_quota_exceeded` (the workspace's monthly AI limit), `auth_rate_limited` | After `Retry-After` seconds |
+| 429 | `rate_limit_error` | `rate_limited`, `quota_exceeded` (the key's monthly limit), `workspace_quota_exceeded` (the workspace's monthly AI limit), `usage_limit_reached` (the plan's credits: see Credits below), `auth_rate_limited` | After `Retry-After` seconds |
 | 500 | `api_error` | `internal_error` | Yes, with backoff |
 | 502 | `upstream_error` | `upstream_<reason>` | Yes, with backoff |
-| 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured`, `business_context_unavailable`, `storage_unavailable`, `plan_unavailable` (the workspace's plan couldn't be read) | After `Retry-After` when sent |
+| 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured`, `business_context_unavailable`, `storage_unavailable`, `plan_unavailable` (the workspace's plan couldn't be read), `usage_unavailable` (its credits couldn't be checked) | After `Retry-After` when sent |
 
 **Limits.** Each key has a per-minute request limit (60 by default, set when
 it is created) and may have a monthly request limit, counted per calendar
@@ -102,6 +102,25 @@ reached, model requests (chat, images, audio, videos) answer `429` with
 month (UTC). Reading models, files and jobs still works. Failed requests
 don't count. Workspace owners and admins can see this month's use in
 Settings → Usage.
+
+**Credits.** Each model request costs credits, worked out from the model and
+what the request used (tokens read and written, images, audio minutes,
+characters spoken, video seconds). A key's requests count against the hourly
+credits of the person who created it, and the workspace's credits for the
+billing period. The hour starts with the first request and lasts 60 minutes.
+The estimate is held while the request runs; afterwards the actual amount is
+charged and the rest released. A failed request costs nothing. When the credits
+run out, model requests answer `429` with `usage_limit_reached`, a
+`Retry-After`, and:
+
+```json
+{ "error": { "type": "rate_limit_error", "code": "usage_limit_reached", "message": "You’ve used this hour’s AI allowance in this workspace. It resets in 23 minutes, at 14:32 UTC.",
+             "details": { "reason": "hourly", "resets_at": "2026-12-19T14:32:10Z", "credits": 5 } } }
+```
+
+`reason` is `hourly`, `monthly` (the workspace's credits for the period) or
+`too_large` (the request needs more than an hour's credits: ask for a shorter
+reply with `max_tokens`).
 
 **Idempotency.** Send `Idempotency-Key: <your unique value>` (up to 255
 characters) on a non-streamed `POST` to make retries safe. For 24 hours the

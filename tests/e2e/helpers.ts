@@ -194,7 +194,8 @@ export async function seedAi(settings: Settings = {}, opts: { enabled?: Partial<
 
 /**
  * Plans back to the seeded state: Free (the default) and Paid, each including
- * every model and every capability that exists, no subscriptions, no price.
+ * every model and every capability that exists, no subscriptions, no price,
+ * and allowances no test reaches unless it lowers them.
  */
 export async function resetPlans() {
   await service.from('workspace_subscriptions').delete().not('id', 'is', null);
@@ -213,7 +214,16 @@ export async function resetPlans() {
   if (error) throw error;
   const { error: e2 } = await service.from('plan_feature_entitlements').upsert(pf, { ignoreDuplicates: true });
   if (e2) throw e2;
+  // Allowances too large to reach, so only the credit specs meet a limit; the installed default weights.
+  const { error: e3 } = await service.from('usage_policies').update(GENEROUS_POLICY).in('plan_id', plans!.map((p) => p.id));
+  if (e3) throw e3;
+  await service.from('model_usage_weights').delete().not('model_id', 'is', null);
+  const { error: e4 } = await service.from('model_usage_weights').update(DEFAULT_WEIGHTS).is('model_id', null);
+  if (e4) throw e4;
 }
+
+export const GENEROUS_POLICY = { hourly_credits: 10_000_000, monthly_credits: 1_000_000_000, purchased_past_hourly: false, consumption_order: ['included', 'purchased'] };
+export const DEFAULT_WEIGHTS = { per_1k_input: 1, per_1k_output: 4, per_image: 20, per_audio_minute: 5, per_1k_characters: 2, per_video_second: 10, minimum: 1 };
 
 /**
  * Replaces the microphone with a generated tone whose loudness the test

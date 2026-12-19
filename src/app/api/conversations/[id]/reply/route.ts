@@ -6,6 +6,8 @@ import { AiProviderError, resolveModel, capabilitiesOf, type AiAttachment, type 
 import { DAZUVO_SYSTEM, businessContextBlock, runText, systemPrompt } from '@/server/ai/text';
 import { checkWorkspaceQuota } from '@/server/ai/usage';
 import { consume } from '@/server/security/rateLimit';
+import { chatEstimate, releaseCredits, reserveCredits } from '@/server/billing/credits';
+import { randomUUID } from 'node:crypto';
 
 export const maxDuration = 120;
 
@@ -103,7 +105,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const last = rows.at(-1);
     if (!last || last.id !== retryId || last.role !== 'assistant') return json({ error: 'not_retryable', message: 'Only the latest reply can be retried.' }, 409);
     if (!(await consume('ai', profile.id))) return json({ error: 'rate_limited', message: 'You’re going very quickly. Wait a minute, then try again.' }, 429);
-    await admin.from('messages').delete().eq('id', retryId);
+    // Removed once the credits are held, so a refusal leaves the reply in place.
     rows = rows.slice(0, -1);
   }
 
@@ -135,6 +137,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
   }
 
+  // Hold the credits this reply is expected to cost; settled with what it used when it ends.
+  const requestId = randomUUID();
+  const hold = await reserveCredits(admin, {
+    workspaceId: conversation.workspace_id,
+    userId: profile.id,
+    modelId: model.id,
+    kind: 'chat',
+    estimate: chatEstimate(system.length + messages.reduce((n, m) => n + m.content.length, 0), { images: attachments.length }),
+    requestId,
+  });
+  if (!hold.ok) return json({ error: hold.code, reason: hold.reason, message: hold.message, resets_at: hold.resetsAt }, hold.status);
+  const reservationId = hold.reservationId;
+  if (retryId) await admin.from('messages').delete().eq('id', retryId);
+
   const abort = new AbortController();
   req.signal.addEventListener('abort', () => abort.abort());
   const run = runText(
@@ -146,7 +162,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       webSearch: conversation.mode === 'research' && caps.webSearch,
       signal: abort.signal,
     },
-    { userId: profile.id, workspaceId: conversation.workspace_id, conversationId: id, businessContext: brain !== null },
+    { userId: profile.id, workspaceId: conversation.workspace_id, conversationId: id, businessContext: brain !== null, requestId, reservationId },
   );
   // Updated as deployments are tried; it says which server actually answered.
   const { outcome } = run;
@@ -157,8 +173,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .select('id')
     .single();
   // The database allows one streaming reply per conversation, which settles simultaneous requests.
-  if (insertError?.code === '23505') return json({ error: 'busy', message: 'DAZUVO is already replying in this conversation.' }, 409);
-  if (insertError || !reply) return json({ error: 'server_error', message: 'The reply couldn’t be started.' }, 500);
+  if (insertError || !reply) {
+    if (reservationId) await releaseCredits(admin, reservationId);
+    if (insertError?.code === '23505') return json({ error: 'busy', message: 'DAZUVO is already replying in this conversation.' }, 409);
+    return json({ error: 'server_error', message: 'The reply couldn’t be started.' }, 500);
+  }
 
   const encoder = new TextEncoder();
 

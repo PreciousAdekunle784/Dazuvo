@@ -9,6 +9,7 @@ import { AUTO, capabilitiesFor, findModel, selectionAvailable, selectionLocked }
 import { lockedModelMessage } from '@/server/billing/entitlements';
 import { consume } from '@/server/security/rateLimit';
 import { checkWorkspaceQuota } from '@/server/ai/usage';
+import { chatEstimate, reserveCredits } from '@/server/billing/credits';
 import { createAdminClient } from '@/server/supabase/admin';
 import { searchConversations, titleFrom, type ConversationSummary } from './queries';
 
@@ -25,7 +26,9 @@ const sendSchema = z.object({
 
 const selectionSchema = z.union([z.literal(AUTO), z.uuid()]);
 
-export type SendResult = { ok: true; conversationId: string; messageId: string } | { ok: false; message: string; code?: 'model_unavailable' };
+export type SendResult =
+  | { ok: true; conversationId: string; messageId: string }
+  | { ok: false; message: string; code?: 'model_unavailable' | 'usage_limit_reached'; usage?: { reason: string; resetsAt: string | null } };
 
 /**
  * Saves the person's message (starting a conversation if needed). The reply
@@ -60,6 +63,17 @@ export async function sendMessageAction(input: z.input<typeof sendSchema>): Prom
   if (admin) {
     const quota = await checkWorkspaceQuota(admin, workspace.id);
     if (!quota.ok) return { ok: false, message: quota.message };
+    // Nor one whose allowance is spent: checked without holding anything (the reply holds the credits).
+    const check = await reserveCredits(admin, {
+      workspaceId: workspace.id,
+      userId: profile.id,
+      modelId: selection === AUTO ? null : selection,
+      kind: 'chat',
+      estimate: chatEstimate(content.length, { images: attachmentIds.length }),
+      requestId: `check:${profile.id}`,
+      dryRun: true,
+    });
+    if (!check.ok) return { ok: false, message: check.message, ...(check.code === 'usage_limit_reached' && { code: check.code, usage: { reason: check.reason, resetsAt: check.resetsAt } }) };
   }
   if (!(await consume('ai', profile.id))) return { ok: false, message: 'You’re sending messages very quickly. Wait a minute, then try again.' };
 

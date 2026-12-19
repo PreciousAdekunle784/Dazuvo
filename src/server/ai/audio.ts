@@ -45,7 +45,7 @@ export async function loadAudioModel(
   return { ok: true, value: { model, deployments, failover: ctx.failover, caps } };
 }
 
-export type AudioLog = Pick<AiEvent, 'userId' | 'requestId' | 'source' | 'apiKeyId' | 'endpoint' | 'requestedModel'> & { workspaceId: string; requestId: string };
+export type AudioLog = Pick<AiEvent, 'userId' | 'requestId' | 'source' | 'apiKeyId' | 'endpoint' | 'requestedModel' | 'reservationId'> & { workspaceId: string; requestId: string };
 
 /** Reads at least `min` bytes (or to the end) from a stream, and returns them with the reader to continue from. */
 async function peek(stream: ReadableStream<Uint8Array>, min: number) {
