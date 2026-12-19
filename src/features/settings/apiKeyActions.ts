@@ -30,7 +30,7 @@ const createSchema = z.object({
   quota: z.union([z.literal(''), z.coerce.number().int('Use a whole number.').min(1, 'Use at least 1.').max(10_000_000, 'Use 10,000,000 or fewer.')]),
 });
 
-const PATH = '/app/settings?tab=api';
+const PATH = '/app/workspace/api';
 
 async function manager() {
   const session = await requireActiveUser(PATH);

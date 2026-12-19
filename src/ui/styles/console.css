@@ -1,0 +1,379 @@
+/* ───────────── Account console: Settings, Profile, Workspace ─────────────
+   A narrow index beside one readable column. Rows, not cards: a setting is a
+   title and a sentence on the left and its control on the right, divided by
+   hairlines, so a long page still reads as one document. */
+.console {
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  gap: clamp(var(--s-6), 4vw, 72px);
+  align-items: start;
+}
+.console__body {
+  max-width: 760px;
+  display: grid;
+  gap: var(--s-7);
+  min-width: 0;
+}
+.console__nav {
+  position: sticky;
+  top: var(--s-5);
+  display: grid;
+  gap: var(--s-5);
+}
+.console__group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+}
+.console__label {
+  margin: 0 0 var(--s-2);
+  font-family: var(--f-mono);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.console__link {
+  display: block;
+  padding: 7px var(--s-3);
+  margin-left: calc(var(--s-3) * -1);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--fs-md);
+  text-decoration: none;
+  transition: background var(--d-fast) var(--e-out), color var(--d-fast) var(--e-out);
+}
+.console__link:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.console__link[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 560;
+  background: var(--surface);
+  box-shadow: inset 2px 0 0 var(--lime), 0 0 0 1px var(--line);
+}
+.console__link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* A titled group of settings. */
+.set-block {
+  display: grid;
+  gap: 0;
+}
+.set-block__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--ink);
+}
+.set-block__head h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.set-block__lead {
+  margin: var(--s-3) 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  max-width: 62ch;
+}
+.set-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--s-3) var(--s-6);
+  align-items: start;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.set-row:last-child {
+  border-bottom: 0;
+}
+.set-row--stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.set-row__title {
+  margin: 0;
+  font-weight: 560;
+  color: var(--text);
+}
+.set-row__desc {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  max-width: 44ch;
+}
+.set-row__control {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.set-row__value {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.set-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding-top: var(--s-4);
+}
+/* Save state beside a form's button: “Saved”, “Unsaved changes”. */
+.save-state {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.save-state[data-state='dirty'] {
+  color: var(--warn);
+}
+.save-state[data-state='saved'] {
+  color: var(--lime-ink);
+}
+
+/* Appearance swatches: a small drawing of the app in each theme. */
+.theme-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.theme-choice {
+  position: relative;
+  display: grid;
+  gap: var(--s-2);
+  cursor: pointer;
+}
+.theme-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.theme-choice__art {
+  display: block;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--r);
+  border: 1px solid var(--line-2);
+  overflow: hidden;
+  position: relative;
+  transition: border-color var(--d-fast) var(--e-out), box-shadow var(--d-fast) var(--e-out);
+}
+.theme-choice__art[data-art='light'] {
+  background: linear-gradient(90deg, #efefec 0 26%, #ffffff 26%);
+}
+.theme-choice__art[data-art='dark'] {
+  background: linear-gradient(90deg, #0d0e10 0 26%, #18191c 26%);
+}
+.theme-choice__art[data-art='system'] {
+  background: linear-gradient(135deg, transparent 50%, #18191c 50%), linear-gradient(90deg, #efefec 0 26%, #ffffff 26%);
+}
+.theme-choice__art::before,
+.theme-choice__art::after {
+  content: '';
+  position: absolute;
+  left: 34%;
+  height: 6px;
+  border-radius: 3px;
+  background: #d5d6d1;
+}
+.theme-choice__art::before {
+  top: 26%;
+  width: 44%;
+}
+.theme-choice__art::after {
+  top: 44%;
+  width: 30%;
+  background: #82ea0e;
+}
+.theme-choice__art[data-art='dark']::before {
+  background: #363940;
+}
+.theme-choice__label {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.theme-choice input:checked + .theme-choice__art {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink), inset 0 -3px 0 var(--lime);
+}
+.theme-choice input:checked ~ .theme-choice__label {
+  color: var(--text);
+  font-weight: 560;
+}
+.theme-choice input:focus-visible + .theme-choice__art {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Two-option segmented control (density, clock). */
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border-radius: var(--r);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  width: max-content;
+  max-width: 100%;
+}
+.segmented label {
+  position: relative;
+  cursor: pointer;
+}
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.segmented span {
+  display: block;
+  padding: 6px 14px;
+  border-radius: calc(var(--r) - 3px);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.segmented input:checked + span {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 560;
+  box-shadow: var(--shadow-1), 0 0 0 1px var(--line);
+}
+.segmented input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Avatars: initials until a picture is added. */
+.dz-avatar {
+  --size: 32px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: calc(var(--size) * 0.38);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  user-select: none;
+}
+.dz-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dz-avatar--square {
+  border-radius: var(--r);
+}
+
+/* Identity header for the profile and workspace overview. */
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  padding-bottom: var(--s-5);
+  border-bottom: 1px solid var(--line);
+}
+.identity .dz-avatar {
+  --size: 72px;
+}
+.identity__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.identity__name {
+  margin: 0;
+  font-family: var(--f-display);
+  font-size: var(--fs-2xl);
+  font-weight: 560;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.identity__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+/* Destructive area at the foot of a page. */
+.danger-zone {
+  border: 1px solid var(--danger-line);
+  border-radius: var(--r-lg);
+  padding: 0 var(--s-5);
+}
+.danger-zone .set-row {
+  border-color: var(--danger-line);
+}
+
+@media (max-width: 900px) {
+  .console {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-5);
+  }
+  .console__nav {
+    position: relative;
+    top: 0;
+    display: flex;
+    gap: var(--s-1);
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 calc(clamp(var(--s-4), 3vw, var(--s-7)) * -1);
+    padding: 2px clamp(var(--s-4), 3vw, var(--s-7)) var(--s-3);
+    border-bottom: 1px solid var(--line);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 24px), transparent);
+  }
+  .console__nav::-webkit-scrollbar {
+    display: none;
+  }
+  .console__group {
+    display: contents;
+  }
+  .console__group ul {
+    display: flex;
+    gap: var(--s-1);
+  }
+  .console__label {
+    display: none;
+  }
+  .console__link {
+    margin: 0;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 640px) {
+  .set-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s-4) 0;
+  }
+  .theme-choices {
+    grid-template-columns: repeat(3, minmax(88px, 1fr));
+  }
+  .identity .dz-avatar {
+    --size: 56px;
+  }
+}
+
+/* Role beside each workspace in the switcher. */
+.dz-ws__role {
+  margin-left: auto;
+  padding-left: var(--s-3);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  flex: none;
+}

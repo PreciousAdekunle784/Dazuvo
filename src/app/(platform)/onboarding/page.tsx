@@ -3,6 +3,7 @@ import { requireActiveUser, canManageWorkspace } from '@/server/auth/session';
 import { currentWorkspace } from '@/server/workspace';
 import { StepForm, type StepData } from '@/features/onboarding/StepForm';
 import { SignOutButton } from '@/features/auth/SignOutButton';
+import { BrandLogo } from '@/ui/BrandLogo';
 
 export const metadata: Metadata = { title: 'Set up your workspace' };
 
@@ -71,7 +72,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     <div className="ob">
       <header className="ob__top">
         <a href={current ? '/app' : '/'} aria-label="DAZUVO">
-          <img src="/brand/dazuvo-logo.png" alt="DAZUVO" width={1079} height={203} />
+          <BrandLogo />
         </a>
         <span className="spacer" />
         {current ? (

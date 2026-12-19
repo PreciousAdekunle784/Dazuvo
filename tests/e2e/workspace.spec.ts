@@ -106,13 +106,17 @@ test('planned modules are labelled as not available, with real inputs', async ({
 
 test('settings: profile changes save and show in the shell', async ({ page }) => {
   await userWithWorkspace(page, 'settings', 'Settings Co');
-  await page.goto('/app/settings');
-  await page.fill('#s-name', 'Grace Hopper');
+  await page.goto('/app/profile');
+  await expect(page.locator('form[data-ready]').first()).toBeVisible();
+  await page.fill('#p-first', 'Grace');
+  await page.fill('#p-last', 'Hopper');
   await page.getByRole('button', { name: 'Save profile' }).click();
-  await expect(page.getByText('Profile saved.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
   await page.reload();
-  await expect(page.locator('#s-name')).toHaveValue('Grace Hopper');
+  await expect(page.locator('#p-first')).toHaveValue('Grace');
+  await expect(page.locator('#p-last')).toHaveValue('Hopper');
   await expect(page.locator('.dz-user__name').first()).toHaveText('Grace Hopper');
+  await expect(page.getByTestId('profile-identity')).toContainText('Grace Hopper');
 });
 
 test('workspace isolation: one user cannot reach another workspace', async ({ page, browser }) => {
@@ -165,7 +169,7 @@ test('settings: password change re-checks the current password; email change nee
   await waitForMail(email, /password was changed/i);
 
   const next = uniqueEmail('moved');
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.fill('#s-email', next);
   await page.getByRole('button', { name: 'Change email' }).click();
   await expect(page.getByText(/We’ve sent confirmation links to/)).toBeVisible();
@@ -173,7 +177,7 @@ test('settings: password change re-checks the current password; email change nee
     const mail = await waitForMail(to, /new email/i);
     await page.goto(linkFrom(mail.HTML));
     await page.getByRole('button', { name: 'Confirm new email' }).click();
-    await expect(page).toHaveURL(/\/app\/settings\?email=(partial|updated)/);
+    await expect(page).toHaveURL(/\/app\/profile\?email=(partial|updated)/);
   }
   await expect(page.getByText(`Your email address is now ${next}.`)).toBeVisible();
   const { data } = await service.from('profiles').select('email').eq('email', next).maybeSingle();

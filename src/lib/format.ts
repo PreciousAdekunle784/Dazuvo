@@ -1,3 +1,22 @@
+import { cache } from 'react';
+
+/** How a person wants dates and times shown (Settings → General). */
+export type FormatPrefs = { timeZone: string; date: 'dmy' | 'mdy' | 'ymd'; time: '12h' | '24h' };
+export const DEFAULT_FORMAT: FormatPrefs = { timeZone: 'UTC', date: 'dmy', time: '24h' };
+
+// One holder per server request (React's cache is request-scoped). The session
+// loader fills it in from the signed-in person's profile, before any page renders
+// a date. Outside a server request (in the browser) it is always the default.
+const holder = typeof cache === 'function' ? cache((): { prefs: FormatPrefs } => ({ prefs: DEFAULT_FORMAT })) : () => ({ prefs: DEFAULT_FORMAT });
+
+export function setFormatPrefs(prefs: FormatPrefs) {
+  holder().prefs = prefs;
+}
+
+export function formatPrefs(): FormatPrefs {
+  return holder().prefs;
+}
+
 export function relativeTime(iso: string, now = Date.now()): string {
   const diff = Math.round((now - new Date(iso).getTime()) / 1000);
   if (diff < 45) return 'just now';
@@ -7,12 +26,34 @@ export function relativeTime(iso: string, now = Date.now()): string {
   if (h < 24) return `${h} h ago`;
   const d = Math.round(h / 24);
   if (d < 7) return `${d} d ago`;
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d > 300 ? 'numeric' : undefined });
+  return formatDate(new Date(iso), d > 300);
 }
 
 export function shortDate(iso: string | null | undefined) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDate(new Date(iso), true);
+}
+
+/** A time of day, in the person's timezone and clock format: “14:05” or “2:05 pm”. */
+export function shortTime(iso: string | null | undefined) {
+  if (!iso) return '—';
+  const p = formatPrefs();
+  return new Date(iso).toLocaleTimeString(p.time === '12h' ? 'en-US' : 'en-GB', { hour: 'numeric', minute: '2-digit', hour12: p.time === '12h', timeZone: p.timeZone });
+}
+
+/** A date and time: “19 Dec 2026, 14:05”. */
+export function dateTime(iso: string | null | undefined) {
+  if (!iso) return '—';
+  return `${shortDate(iso)}, ${shortTime(iso)}`;
+}
+
+function formatDate(d: Date, withYear: boolean) {
+  const p = formatPrefs();
+  if (p.date === 'ymd') {
+    const parts = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: p.timeZone }).format(d);
+    return withYear ? parts : parts.slice(5);
+  }
+  return d.toLocaleDateString(p.date === 'mdy' ? 'en-US' : 'en-GB', { day: 'numeric', month: 'short', year: withYear ? 'numeric' : undefined, timeZone: p.timeZone });
 }
 
 const NOUN: Record<string, string> = {

@@ -172,6 +172,7 @@ export async function loadCatalog(supabase: Client, profile: Profile): Promise<A
       speakReplies: profile.speak_replies,
       dictationAutosend: profile.dictation_autosend,
       voiceAutoEnd: profile.voice_auto_end,
+      brainDefault: profile.brain_default,
     },
   };
 }

@@ -21,7 +21,7 @@ export type ModelOption = {
   locked: boolean;
 };
 
-export type VoicePrefs = { voiceName: string | null; speakReplies: boolean; dictationAutosend: boolean; voiceAutoEnd: boolean };
+export type VoicePrefs = { voiceName: string | null; speakReplies: boolean; dictationAutosend: boolean; voiceAutoEnd: boolean; brainDefault: boolean };
 
 export type AiCatalog = {
   /** At least one model can answer. */
@@ -54,7 +54,7 @@ export const NOT_CONNECTED: AiCatalog = {
   models: [],
   initialSelection: AUTO,
   voice: { dictation: false, voiceMode: false, voices: [] },
-  prefs: { voiceName: null, speakReplies: true, dictationAutosend: false, voiceAutoEnd: true },
+  prefs: { voiceName: null, speakReplies: true, dictationAutosend: false, voiceAutoEnd: true, brainDefault: true },
   plan: null,
   features: [],
 };

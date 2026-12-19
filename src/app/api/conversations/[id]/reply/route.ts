@@ -3,6 +3,7 @@ import { hasFeature, loadEntitlements, lockedFeatureMessage } from '@/server/bil
 import { getSession } from '@/server/auth/session';
 import { createAdminClient } from '@/server/supabase/admin';
 import { AiProviderError, resolveModel, capabilitiesOf, type AiAttachment, type AiMessage } from '@/server/ai/provider';
+import { replyStyleBlock } from '@/lib/replyStyle';
 import { DAZUVO_SYSTEM, businessContextBlock, runText, systemPrompt } from '@/server/ai/text';
 import { checkWorkspaceQuota } from '@/server/ai/usage';
 import { consume } from '@/server/security/rateLimit';
@@ -121,7 +122,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // The conversation continues without context rather than failing.
     }
   }
-  const system = systemPrompt(DAZUVO_SYSTEM, brain);
+  const system = systemPrompt(DAZUVO_SYSTEM, replyStyleBlock(profile.response_style, profile.response_length), brain);
 
   const messages: AiMessage[] = rows
     .filter((m) => m.status !== 'error' && m.content.trim())

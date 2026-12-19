@@ -4,6 +4,8 @@ import { loadCatalog } from "@/server/ai/provider";
 import { listConversations } from "@/features/intelligence/queries";
 import { Shell } from "@/features/workspace/Shell";
 import { loadUsageSnapshot } from "@/server/billing/usageStatus";
+import { AppearanceSync } from "@/features/account/PreferenceForms";
+import { asDensity, asTheme } from "@/lib/appearance";
 
 export default async function WorkspaceLayout({
   children,
@@ -20,9 +22,10 @@ export default async function WorkspaceLayout({
   ]);
   return (
     <>
+      <AppearanceSync theme={asTheme(profile.theme)} density={asDensity(profile.density)} />
       <Shell
         user={{
-          name: profile.full_name,
+          name: profile.display_name || profile.full_name,
           email: profile.email,
           isAdmin: profile.platform_role === "admin",
         }}

@@ -975,14 +975,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "account_status": Database["public"]['Enums']["account_status"],"activated_at": string | null,"cohort": string | null,"created_at": string,"current_workspace_id": string | null,"dictation_autosend": boolean,"email": string,"full_name": string,"id": string,"invitation_id": string | null,"motion": string,"onboarding_completed_at": string | null,"onboarding_step": number,"platform_role": Database["public"]['Enums']["platform_role"],"preferred_model": string,"professional_role": string | null,"speak_replies": boolean,"suspended_at": string | null,"suspended_reason": string | null,"terms_accepted_at": string | null,"terms_version": string | null,"updated_at": string,"verified_at": string | null,"voice_auto_end": boolean,"voice_name": string | null,"waitlist_notified_at": string | null,"waitlisted_at": string | null
+                    "account_status": Database["public"]['Enums']["account_status"],"activated_at": string | null,"avatar_path": string | null,"bio": string | null,"brain_default": boolean,"cohort": string | null,"created_at": string,"current_workspace_id": string | null,"date_format": string,"density": string,"dictation_autosend": boolean,"display_name": string | null,"email": string,"first_name": string | null,"full_name": string,"id": string,"invitation_id": string | null,"last_name": string | null,"locale": string,"motion": string,"onboarding_completed_at": string | null,"onboarding_step": number,"platform_role": Database["public"]['Enums']["platform_role"],"preferred_model": string,"professional_role": string | null,"region": string | null,"response_length": string,"response_style": string,"speak_replies": boolean,"suspended_at": string | null,"suspended_reason": string | null,"terms_accepted_at": string | null,"terms_version": string | null,"theme": string,"time_format": string,"timezone": string | null,"updated_at": string,"usage_popups": boolean,"verified_at": string | null,"voice_auto_end": boolean,"voice_name": string | null,"waitlist_notified_at": string | null,"waitlisted_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"dictation_autosend"?: boolean,"email": string,"full_name"?: string,"id": string,"invitation_id"?: string | null,"motion"?: string,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"preferred_model"?: string,"professional_role"?: string | null,"speak_replies"?: boolean,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"updated_at"?: string,"verified_at"?: string | null,"voice_auto_end"?: boolean,"voice_name"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
+                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"avatar_path"?: string | null,"bio"?: string | null,"brain_default"?: boolean,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"date_format"?: string,"density"?: string,"dictation_autosend"?: boolean,"display_name"?: string | null,"email": string,"first_name"?: string | null,"full_name"?: string,"id": string,"invitation_id"?: string | null,"last_name"?: string | null,"locale"?: string,"motion"?: string,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"preferred_model"?: string,"professional_role"?: string | null,"region"?: string | null,"response_length"?: string,"response_style"?: string,"speak_replies"?: boolean,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"theme"?: string,"time_format"?: string,"timezone"?: string | null,"updated_at"?: string,"usage_popups"?: boolean,"verified_at"?: string | null,"voice_auto_end"?: boolean,"voice_name"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
                   }
                   Update: {
-                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"dictation_autosend"?: boolean,"email"?: string,"full_name"?: string,"id"?: string,"invitation_id"?: string | null,"motion"?: string,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"preferred_model"?: string,"professional_role"?: string | null,"speak_replies"?: boolean,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"updated_at"?: string,"verified_at"?: string | null,"voice_auto_end"?: boolean,"voice_name"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
+                    "account_status"?: Database["public"]['Enums']["account_status"],"activated_at"?: string | null,"avatar_path"?: string | null,"bio"?: string | null,"brain_default"?: boolean,"cohort"?: string | null,"created_at"?: string,"current_workspace_id"?: string | null,"date_format"?: string,"density"?: string,"dictation_autosend"?: boolean,"display_name"?: string | null,"email"?: string,"first_name"?: string | null,"full_name"?: string,"id"?: string,"invitation_id"?: string | null,"last_name"?: string | null,"locale"?: string,"motion"?: string,"onboarding_completed_at"?: string | null,"onboarding_step"?: number,"platform_role"?: Database["public"]['Enums']["platform_role"],"preferred_model"?: string,"professional_role"?: string | null,"region"?: string | null,"response_length"?: string,"response_style"?: string,"speak_replies"?: boolean,"suspended_at"?: string | null,"suspended_reason"?: string | null,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"theme"?: string,"time_format"?: string,"timezone"?: string | null,"updated_at"?: string,"usage_popups"?: boolean,"verified_at"?: string | null,"voice_auto_end"?: boolean,"voice_name"?: string | null,"waitlist_notified_at"?: string | null,"waitlisted_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -1456,26 +1456,42 @@ isOneToOne: false
 { Args: { "p_cohort"?: string,"p_count": number }; Returns: {
               "account_status": Database["public"]['Enums']["account_status"],
 "activated_at": string | null,
+"avatar_path": string | null,
+"bio": string | null,
+"brain_default": boolean,
 "cohort": string | null,
 "created_at": string,
 "current_workspace_id": string | null,
+"date_format": string,
+"density": string,
 "dictation_autosend": boolean,
+"display_name": string | null,
 "email": string,
+"first_name": string | null,
 "full_name": string,
 "id": string,
 "invitation_id": string | null,
+"last_name": string | null,
+"locale": string,
 "motion": string,
 "onboarding_completed_at": string | null,
 "onboarding_step": number,
 "platform_role": Database["public"]['Enums']["platform_role"],
 "preferred_model": string,
 "professional_role": string | null,
+"region": string | null,
+"response_length": string,
+"response_style": string,
 "speak_replies": boolean,
 "suspended_at": string | null,
 "suspended_reason": string | null,
 "terms_accepted_at": string | null,
 "terms_version": string | null,
+"theme": string,
+"time_format": string,
+"timezone": string | null,
 "updated_at": string,
+"usage_popups": boolean,
 "verified_at": string | null,
 "voice_auto_end": boolean,
 "voice_name": string | null,
@@ -1492,26 +1508,42 @@ isOneToOne: false
 { Args: { "p_reason"?: string,"p_status": Database["public"]['Enums']["account_status"],"p_user": string }; Returns: {
               "account_status": Database["public"]['Enums']["account_status"],
 "activated_at": string | null,
+"avatar_path": string | null,
+"bio": string | null,
+"brain_default": boolean,
 "cohort": string | null,
 "created_at": string,
 "current_workspace_id": string | null,
+"date_format": string,
+"density": string,
 "dictation_autosend": boolean,
+"display_name": string | null,
 "email": string,
+"first_name": string | null,
 "full_name": string,
 "id": string,
 "invitation_id": string | null,
+"last_name": string | null,
+"locale": string,
 "motion": string,
 "onboarding_completed_at": string | null,
 "onboarding_step": number,
 "platform_role": Database["public"]['Enums']["platform_role"],
 "preferred_model": string,
 "professional_role": string | null,
+"region": string | null,
+"response_length": string,
+"response_style": string,
 "speak_replies": boolean,
 "suspended_at": string | null,
 "suspended_reason": string | null,
 "terms_accepted_at": string | null,
 "terms_version": string | null,
+"theme": string,
+"time_format": string,
+"timezone": string | null,
 "updated_at": string,
+"usage_popups": boolean,
 "verified_at": string | null,
 "voice_auto_end": boolean,
 "voice_name": string | null,

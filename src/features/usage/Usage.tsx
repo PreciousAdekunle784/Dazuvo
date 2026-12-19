@@ -283,21 +283,21 @@ function UsageDialog({
         {(!copy || tier === 'paid') && facts}
       </div>
       <div className="dialog__foot">
-        <a className="btn btn--quiet btn--sm" href="/app/settings?tab=usage">
+        <a className="btn btn--quiet btn--sm" href="/app/settings/billing">
           Plan &amp; usage
         </a>
         {copy && tier === 'free' && can.upgrade && (
-          <a className="btn btn--secondary btn--sm" href="/app/settings?tab=usage#plan">
+          <a className="btn btn--secondary btn--sm" href="/app/settings/billing#plan">
             Upgrade
           </a>
         )}
         {copy && can.buyCredits && (
-          <a className="btn btn--secondary btn--sm" href="/app/settings?tab=usage#credits">
+          <a className="btn btn--secondary btn--sm" href="/app/settings/billing#credits">
             Buy credits
           </a>
         )}
         {copy && tier === 'paid' && can.extend && (
-          <a className="btn btn--secondary btn--sm" href="/app/settings?tab=usage#extend">
+          <a className="btn btn--secondary btn--sm" href="/app/settings/billing#extend">
             Extend usage
           </a>
         )}

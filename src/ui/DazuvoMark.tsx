@@ -99,21 +99,22 @@ function play(el: HTMLElement, state: MarkState, part: 'arrow' | 'body') {
 export function DazuvoMark({
   state = 'idle',
   size = 20,
-  tone = 'light',
+  tone = 'auto',
   label,
   className,
 }: {
   state?: MarkState;
   /** Height in pixels. */
   size?: number;
-  /** 'dark' uses the reversed artwork, for dark backgrounds. */
-  tone?: 'light' | 'dark';
+  /** 'dark' uses the reversed artwork, for dark backgrounds; 'auto' follows the app's theme. */
+  tone?: 'light' | 'dark' | 'auto';
   /** Accessible name; omit when the mark is decorative. */
   label?: string;
   className?: string;
 }) {
   const arrow = useRef<HTMLImageElement>(null);
   const body = useRef<HTMLImageElement>(null);
+  const bodyReversed = useRef<HTMLImageElement>(null);
 
   const first = useRef(true);
   useLayoutEffect(() => {
@@ -123,6 +124,7 @@ export function DazuvoMark({
     if (skip) return;
     if (arrow.current) play(arrow.current, state, 'arrow');
     if (body.current) play(body.current, state, 'body');
+    if (bodyReversed.current) play(bodyReversed.current, state, 'body');
   }, [state]);
 
   const suffix = tone === 'dark' ? '-reversed' : '';
@@ -135,7 +137,9 @@ export function DazuvoMark({
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      <img ref={body} className="dz-mark__body" src={`/brand/mark-body${suffix}.png`} alt="" width={264} height={208} draggable={false} />
+      <img ref={body} className={`dz-mark__body${tone === 'auto' ? ' brand-on-light' : ''}`} src={`/brand/mark-body${suffix}.png`} alt="" width={264} height={208} draggable={false} />
+      {/* The reversed artwork, shown instead when the app is dark (CSS decides, so there's no flash). */}
+      {tone === 'auto' && <img ref={bodyReversed} className="dz-mark__body brand-on-dark" src="/brand/mark-body-reversed.png" alt="" width={264} height={208} draggable={false} />}
       <img ref={arrow} className="dz-mark__arrow" src={`/brand/mark-arrow${suffix}.png`} alt="" width={264} height={208} draggable={false} />
     </span>
   );

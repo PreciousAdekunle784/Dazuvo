@@ -26,7 +26,7 @@
 }
 .btn--primary {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .btn--primary:hover {
   background: var(--graphite);
@@ -49,7 +49,7 @@
 }
 .btn--danger {
   background: var(--surface);
-  border-color: #efc5bf;
+  border-color: var(--danger-line);
   color: var(--danger);
 }
 .btn--danger:hover {
@@ -240,7 +240,7 @@
 .chip:has(input:checked) {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .chip:has(input:focus-visible) {
   outline: 2px solid var(--focus);
@@ -297,19 +297,19 @@
   font-weight: 600;
 }
 .notice--error {
-  border-color: #f2cdc7;
+  border-color: var(--danger-line);
   background: var(--danger-wash);
-  color: #7a1a12;
+  color: var(--danger-text);
 }
 .notice--warn {
-  border-color: #efdcb4;
+  border-color: var(--warn-line);
   background: var(--warn-wash);
-  color: #5c3800;
+  color: var(--warn-text);
 }
 .notice--success {
-  border-color: #d3eeb2;
+  border-color: var(--lime-line);
   background: var(--lime-wash);
-  color: #26470a;
+  color: var(--lime-text);
 }
 .notice__dot {
   width: 8px;
@@ -366,7 +366,7 @@
 }
 .pill--dark {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .pill--dark::before {
   background: var(--lime);
@@ -386,7 +386,7 @@
   padding: var(--s-3) var(--s-4);
   border-radius: var(--r);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-size: var(--fs-sm);
   box-shadow: var(--shadow-pop);
   animation: rise var(--d-base) var(--e-out);
@@ -520,7 +520,7 @@ a.ledger__title:hover {
   display: block;
   height: 14px;
   border-radius: 4px;
-  background: linear-gradient(90deg, var(--sunken), #f7f7f5, var(--sunken));
+  background: linear-gradient(90deg, var(--sunken), var(--surface-2), var(--sunken));
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -638,7 +638,7 @@ a.ledger__title:hover {
   box-shadow: var(--shadow-pop);
 }
 .dialog::backdrop {
-  background: rgba(20, 22, 26, 0.32);
+  background: var(--scrim);
 }
 .dialog[open] {
   animation: rise var(--d-base) var(--e-out);
@@ -768,10 +768,10 @@ button.chip[data-on],
 li.chip[data-on] {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 li.chip .chip__x {
-  color: #b9bdc2;
+  color: var(--on-ink-3);
 }
 .tags__add {
   display: flex;

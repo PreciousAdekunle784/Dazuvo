@@ -164,7 +164,7 @@
   gap: var(--s-4);
   height: 64px;
   padding: 0 clamp(var(--s-4), 4vw, var(--s-7));
-  background: rgba(255, 255, 255, 0.94);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
   border-bottom: 1px solid var(--line);
   backdrop-filter: saturate(1.4) blur(8px);
 }

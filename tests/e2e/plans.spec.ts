@@ -49,7 +49,7 @@ test('a model outside the plan is shown locked, and refused on the dashboard and
   const locked = list.getByRole('option', { name: /Mock Reasoning/ });
   await expect(locked).toHaveAttribute('aria-disabled', 'true');
   await expect(locked).toContainText('Paid plans');
-  await expect(page.getByRole('link', { name: 'See your plan' })).toHaveAttribute('href', '/app/settings?tab=usage');
+  await expect(page.getByRole('link', { name: 'See your plan' })).toHaveAttribute('href', '/app/settings/billing');
   await locked.dispatchEvent('click');
   await expect(list).toBeVisible(); // still open: nothing was chosen
   await expect(list.getByRole('option', { name: /Mock Fast/ })).not.toHaveAttribute('aria-disabled', 'true');
@@ -73,7 +73,7 @@ test('a model outside the plan is shown locked, and refused on the dashboard and
   await page.goto('/app/settings?tab=usage');
   await expect(page.getByTestId('plan-name')).toHaveText('Free');
   const plan = page.locator('section[aria-labelledby=plan]');
-  await expect(plan.locator('dt', { hasText: 'Not in this plan' }).locator('xpath=following-sibling::dd')).toHaveText('Mock Reasoning');
+  await expect(plan.getByTestId('not-in-plan').locator('.set-row__value')).toHaveText('Mock Reasoning');
   await expect(plan).toContainText('Paid plans can’t be bought in DAZUVO yet');
   expect(errors).toEqual([]);
 });

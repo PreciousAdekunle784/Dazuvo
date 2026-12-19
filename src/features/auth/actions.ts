@@ -230,8 +230,8 @@ export async function confirmEmailLinkAction(formData: FormData): Promise<void> 
   // With secure email change, the first of the two links is accepted without
   // returning a user: the change completes when the other link is opened.
   if (type === 'email_change') {
-    if (error) redirect('/app/settings?email=link');
-    redirect(data.user && !data.user.new_email ? '/app/settings?email=updated' : '/app/settings?email=partial');
+    if (error) redirect('/app/profile?email=link');
+    redirect(data.user && !data.user.new_email ? '/app/profile?email=updated' : '/app/profile?email=partial');
   }
   if (error || !data.user) {
     redirect(type === 'recovery' ? '/forgot-password?error=link' : '/verify?error=link');

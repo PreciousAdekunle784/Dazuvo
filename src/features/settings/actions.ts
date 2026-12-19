@@ -12,17 +12,35 @@ import { loadCatalog } from '@/server/ai/provider';
 import { emailOnlySchema, fieldErrors, password, text, workspaceNameSchema, type ActionState } from '@/lib/validation';
 
 const profileSchema = z.object({
-  fullName: z.string().trim().min(1, 'Enter your name.').max(120, 'Use 120 characters or fewer.'),
+  firstName: z.string().trim().min(1, 'Enter your first name.').max(60, 'Use 60 characters or fewer.'),
+  lastName: z.string().trim().max(60, 'Use 60 characters or fewer.'),
+  displayName: z.string().trim().max(60, 'Use 60 characters or fewer.'),
   role: text(120),
+  bio: z.string().trim().max(280, 'Use 280 characters or fewer.'),
 });
 
 export async function saveProfileAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireActiveUser('/app/settings');
-  const parsed = profileSchema.safeParse({ fullName: fd.get('fullName') ?? '', role: fd.get('role') ?? '' });
+  const { supabase, profile } = await requireActiveUser('/app/profile');
+  const parsed = profileSchema.safeParse({
+    firstName: fd.get('firstName') ?? '',
+    lastName: fd.get('lastName') ?? '',
+    displayName: fd.get('displayName') ?? '',
+    role: fd.get('role') ?? '',
+    bio: fd.get('bio') ?? '',
+  });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const v = parsed.data;
+  // The full name is always the first and last name together, so the two can't disagree.
   const { error } = await supabase
     .from('profiles')
-    .update({ full_name: parsed.data.fullName, professional_role: parsed.data.role ?? null })
+    .update({
+      first_name: v.firstName,
+      last_name: v.lastName || null,
+      full_name: `${v.firstName} ${v.lastName}`.trim().slice(0, 120),
+      display_name: v.displayName || null,
+      professional_role: v.role ?? null,
+      bio: v.bio || null,
+    })
     .eq('id', profile.id);
   if (error) return { message: 'Your profile couldn’t be saved. Try again.' };
   revalidatePath('/app', 'layout');
@@ -35,7 +53,7 @@ const passwordSchema = z
   .refine((v) => v.password !== v.current, { path: ['password'], message: 'Choose a password you haven’t used here.' });
 
 export async function changePasswordAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireActiveUser('/app/settings');
+  const { supabase, profile } = await requireActiveUser('/app/settings/security');
   const parsed = passwordSchema.safeParse({ current: fd.get('current') ?? '', password: fd.get('password') ?? '', confirmPassword: fd.get('confirmPassword') ?? '' });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   if (!(await consume('login', 'pw-change', profile.id))) return { message: 'Too many attempts. Wait a few minutes and try again.' };
@@ -55,7 +73,7 @@ export async function changePasswordAction(_: ActionState, fd: FormData): Promis
 }
 
 export async function changeEmailAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireActiveUser('/app/settings');
+  const { supabase, profile } = await requireActiveUser('/app/settings/security');
   const parsed = emailOnlySchema.safeParse({ email: fd.get('email') ?? '' });
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values: { email: String(fd.get('email') ?? '') } };
   if (parsed.data.email === profile.email) return { errors: { email: 'That’s already your email address.' } };
@@ -63,7 +81,7 @@ export async function changeEmailAction(_: ActionState, fd: FormData): Promise<A
 
   const { error } = await supabase.auth.updateUser(
     { email: parsed.data.email },
-    { emailRedirectTo: `${siteUrl()}/auth/callback?next=${encodeURIComponent('/app/settings?email=updated')}` },
+    { emailRedirectTo: `${siteUrl()}/auth/callback?next=${encodeURIComponent('/app/profile?email=updated')}` },
   );
   if (error) {
     if (error.code === 'email_exists') return { errors: { email: 'That address can’t be used. Try another.' } };
@@ -77,13 +95,13 @@ export async function changeEmailAction(_: ActionState, fd: FormData): Promise<A
 }
 
 export async function signOutEverywhereAction() {
-  const { supabase } = await requireActiveUser('/app/settings');
+  const { supabase } = await requireActiveUser('/app/settings/security');
   await supabase.auth.signOut({ scope: 'global' });
   redirect('/login?signedout=1');
 }
 
 export async function renameWorkspaceAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  const session = await requireActiveUser('/app/settings');
+  const session = await requireActiveUser('/app/settings/security');
   const current = await currentWorkspace(session);
   if (!current || !canManageWorkspace(current.role)) return { message: 'Only owners and admins can rename the workspace.' };
   const parsed = workspaceNameSchema.safeParse(fd.get('name') ?? '');
@@ -95,7 +113,7 @@ export async function renameWorkspaceAction(_: ActionState, fd: FormData): Promi
 }
 
 export async function createWorkspaceAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireActiveUser('/app/settings');
+  const { supabase, profile } = await requireActiveUser('/app/settings/security');
   const parsed = workspaceNameSchema.safeParse(fd.get('name') ?? '');
   if (!parsed.success) return { errors: { name: parsed.error.issues[0]?.message ?? 'Check the name.' } };
   const { data, error } = await supabase.rpc('create_workspace', { p_name: parsed.data });
@@ -109,7 +127,9 @@ export async function createWorkspaceAction(_: ActionState, fd: FormData): Promi
 
 const aiPrefsSchema = z.object({
   preferredModel: z.string().max(40).optional(),
-  motion: z.enum(['system', 'reduce']),
+  responseStyle: z.enum(['balanced', 'direct', 'detailed', 'friendly', 'formal']),
+  responseLength: z.enum(['auto', 'short', 'long']),
+  brainDefault: z.boolean(),
   voiceName: z.string().max(60).optional(),
   speakReplies: z.boolean(),
   dictationAutosend: z.boolean(),
@@ -123,10 +143,12 @@ const aiPrefsSchema = z.object({
  * aren't switched on are left as they are.
  */
 export async function saveAiPrefsAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireActiveUser('/app/settings?tab=ai');
+  const { supabase, profile } = await requireActiveUser('/app/settings/ai');
   const parsed = aiPrefsSchema.safeParse({
     preferredModel: fd.get('preferredModel')?.toString() || undefined,
-    motion: fd.get('motion') ?? 'system',
+    responseStyle: fd.get('responseStyle') ?? 'balanced',
+    responseLength: fd.get('responseLength') ?? 'auto',
+    brainDefault: fd.get('brainDefault') === 'on',
     voiceName: fd.get('voiceName')?.toString() || undefined,
     speakReplies: fd.get('speakReplies') === 'on',
     dictationAutosend: fd.get('dictationAutosend') === 'on',
@@ -137,13 +159,17 @@ export async function saveAiPrefsAction(_: ActionState, fd: FormData): Promise<A
   const catalog = await loadCatalog(supabase, profile);
 
   const update: {
-    motion: string;
+    response_style: string;
+    response_length: string;
+    brain_default?: boolean;
     preferred_model?: string;
     voice_name?: string;
     speak_replies?: boolean;
     dictation_autosend?: boolean;
     voice_auto_end?: boolean;
-  } = { motion: v.motion };
+  } = { response_style: v.responseStyle, response_length: v.responseLength };
+  // Only offered when the plan includes the Business Brain; otherwise left as it is.
+  if (catalog.features.includes('business_brain')) update.brain_default = v.brainDefault;
   if (catalog.connected && v.preferredModel) {
     if (!selectionAvailable(catalog, v.preferredModel)) return { errors: { preferredModel: 'That model isn’t available. Choose another.' } };
     update.preferred_model = v.preferredModel === AUTO ? AUTO : v.preferredModel;

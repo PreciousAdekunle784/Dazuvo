@@ -10,8 +10,11 @@ export function Field({
   optional,
   children,
   htmlFor,
+  srLabel,
 }: {
   label: string;
+  /** The label is read out but not shown (when a row title already names the field). */
+  srLabel?: boolean;
   hint?: ReactNode;
   error?: string;
   optional?: boolean;
@@ -20,7 +23,7 @@ export function Field({
 }) {
   return (
     <div className="field">
-      <label className="field__label" htmlFor={htmlFor}>
+      <label className={srLabel ? 'sr-only' : 'field__label'} htmlFor={htmlFor}>
         {label} {optional && <span className="field__opt">(optional)</span>}
       </label>
       {children}

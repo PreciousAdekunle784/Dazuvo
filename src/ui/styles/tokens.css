@@ -20,6 +20,20 @@
   --warn: #8a5300;
   --warn-wash: #fbf3e2;
   --focus: #14161a;
+  /* Text on an ink fill (primary buttons, the current nav item). */
+  --on-ink: #ffffff;
+  --on-ink-3: #9aa0a6;
+  --line-strong: #a9aba5;
+  --hover: rgba(20, 22, 26, 0.05);
+  --hover-2: rgba(20, 22, 26, 0.06);
+  --scrim: rgba(20, 22, 26, 0.3);
+  --danger-line: #f0c8c2;
+  --danger-text: #7a1a12;
+  --warn-line: #efdcb4;
+  --warn-text: #5c3800;
+  --lime-line: #d3eeb2;
+  --lime-text: #26470a;
+  color-scheme: light;
 
   --f-display: 'Funnel Display Variable', 'Instrument Sans Variable', system-ui, sans-serif;
   --f-body: 'Instrument Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -54,4 +68,104 @@
 
   --sidebar-w: 248px;
   --topbar-h: 60px;
+}
+
+/* Dark: charcoal surfaces, warm off-white ink, the same lime used more sparingly.
+   Chosen in Settings → Appearance; “system” follows the device. */
+:root[data-theme='dark'] {
+  --canvas: #111214;
+  --surface: #18191c;
+  --surface-2: #1d1e22;
+  --sunken: #0d0e10;
+  --ink: #ecede8;
+  --graphite: #d4d6d0;
+  --text: #e6e7e2;
+  --text-2: #a4a8ae;
+  --text-3: #7a7f86;
+  --line: #2a2c30;
+  --line-2: #363940;
+  --lime: #8cf01c;
+  --lime-ink: #a6f04a;
+  --lime-wash: #1d2a0e;
+  --danger: #ff8a7d;
+  --danger-wash: #2c1513;
+  --warn: #f0b860;
+  --warn-wash: #2a2010;
+  --focus: #ecede8;
+  --on-ink: #111214;
+  --on-ink-3: #5d6168;
+  --line-strong: #555960;
+  --hover: rgba(255, 255, 255, 0.05);
+  --hover-2: rgba(255, 255, 255, 0.07);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --danger-line: #5a2621;
+  --danger-text: #ffb4ab;
+  --warn-line: #4d3a17;
+  --warn-text: #f3cf93;
+  --lime-line: #33501a;
+  --lime-text: #c4f58c;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --canvas: #111214;
+    --surface: #18191c;
+    --surface-2: #1d1e22;
+    --sunken: #0d0e10;
+    --ink: #ecede8;
+    --graphite: #d4d6d0;
+    --text: #e6e7e2;
+    --text-2: #a4a8ae;
+    --text-3: #7a7f86;
+    --line: #2a2c30;
+    --line-2: #363940;
+    --lime: #8cf01c;
+    --lime-ink: #a6f04a;
+    --lime-wash: #1d2a0e;
+    --danger: #ff8a7d;
+    --danger-wash: #2c1513;
+    --warn: #f0b860;
+    --warn-wash: #2a2010;
+    --focus: #ecede8;
+    --on-ink: #111214;
+    --on-ink-3: #5d6168;
+    --line-strong: #555960;
+    --hover: rgba(255, 255, 255, 0.05);
+    --hover-2: rgba(255, 255, 255, 0.07);
+    --scrim: rgba(0, 0, 0, 0.55);
+    --danger-line: #5a2621;
+    --danger-text: #ffb4ab;
+    --warn-line: #4d3a17;
+    --warn-text: #f3cf93;
+    --lime-line: #33501a;
+    --lime-text: #c4f58c;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+
+/* Compact density: tighter controls and rows. */
+:root[data-density='compact'] {
+  --s-4: 12px;
+  --s-5: 18px;
+  --s-6: 24px;
+  --s-7: 36px;
+  --fs-md: 0.875rem;
+}
+
+/* The official artwork has a reversed version for dark backgrounds: hide whichever doesn't match the theme. */
+@media not (prefers-color-scheme: dark) {
+  :root:not([data-theme='dark']) .brand-on-dark,
+  :root[data-theme='dark'] .brand-on-light {
+    display: none !important;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='dark'], [data-theme='system']) .brand-on-dark,
+  :root:is([data-theme='dark'], [data-theme='system']) .brand-on-light {
+    display: none !important;
+  }
 }

@@ -29,7 +29,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
 /** Reachable from search and the account menu rather than the sidebar. */
 export const MORE: NavItem[] = [
   { key: 'intelligence', label: 'All conversations', href: '/app/intelligence', icon: 'chat', status: 'available' },
-  { key: 'team', label: 'Team', href: '/app/team', icon: 'team', status: 'available' },
+  { key: 'team', label: 'Team', href: '/app/workspace/members', icon: 'team', status: 'available' },
   { key: 'settings', label: 'Settings', href: '/app/settings', icon: 'settings', status: 'available' },
 ];
 

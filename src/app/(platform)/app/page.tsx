@@ -16,7 +16,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const { supabase, profile, workspace } = await requireWorkspace();
   const [context, jar] = await Promise.all([getBusinessContext(supabase, workspace.id), cookies()]);
-  const name = firstName(profile.full_name, '');
+  const name = profile.display_name?.trim() || profile.first_name?.trim() || firstName(profile.full_name, '');
   const hour = hourIn(jar.get('dz_tz')?.value);
 
   const notice = sp.welcome ? (

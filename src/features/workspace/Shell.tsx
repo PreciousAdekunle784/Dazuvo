@@ -11,6 +11,7 @@ import { NOT_CONNECTED, type AiCatalog } from '@/lib/ai';
 import type { UsageSnapshot } from '@/lib/usage';
 import { UsageProvider } from '@/features/usage/Usage';
 import { IconChat, IconCheck, IconChevron, IconClose, IconCompose, IconMenu, IconPlus, IconSearch, IconSidebar, IconTrash } from '@/ui/Icons';
+import { BrandLogo } from '@/ui/BrandLogo';
 
 export type ShellUser = { name: string; email: string; isAdmin: boolean };
 export type ShellWorkspace = { id: string; name: string; role: string };
@@ -62,6 +63,8 @@ function isActive(path: string, href: string) {
   return path === href || path.startsWith(`${href}/`);
 }
 
+const WS_ROLE: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member', billing: 'Billing' };
+
 function WorkspaceSwitcher({ current, workspaces }: { current: ShellWorkspace; workspaces: ShellWorkspace[] }) {
   return (
     <details className="menu dz-ws">
@@ -79,12 +82,16 @@ function WorkspaceSwitcher({ current, workspaces }: { current: ShellWorkspace; w
             <input type="hidden" name="workspaceId" value={w.id} />
             <button className="menu__item" type="submit" aria-current={w.id === current.id ? 'true' : undefined}>
               <span className="dz-ellipsis">{w.name}</span>
+              <span className="dz-ws__role">{WS_ROLE[w.role] ?? w.role}</span>
               {w.id === current.id && <IconCheck width={16} height={16} />}
             </button>
           </form>
         ))}
         <div className="menu__sep" />
-        <a className="menu__item" href="/app/settings?tab=workspaces">
+        <a className="menu__item" href="/app/workspace/overview">
+          Workspace settings
+        </a>
+        <a className="menu__item" href="/app/workspace/overview#new">
           <IconPlus width={16} height={16} /> New workspace
         </a>
       </div>
@@ -103,11 +110,14 @@ function UserMenu({ user }: { user: ShellUser }) {
       </summary>
       <div className="menu__list menu__list--up dz-menu">
         <p className="menu__label dz-menu__who">{user.email}</p>
-        <a className="menu__item" href="/app/settings">
+        <a className="menu__item" href="/app/profile">
+          My profile
+        </a>
+        <a className="menu__item" href="/app/settings/general">
           Settings
         </a>
-        <a className="menu__item" href="/app/team">
-          Team
+        <a className="menu__item" href="/app/workspace/overview">
+          Workspace
         </a>
         <a className="menu__item" href="/app/intelligence">
           All conversations
@@ -157,10 +167,10 @@ function Sidebar({
     <>
       <div className="dz-side__top">
         <a href="/app" className="dz-side__brand" aria-label="DAZUVO home">
-          <img src="/brand/dazuvo-logo.png" alt="DAZUVO" width={1079} height={203} />
+          <BrandLogo />
         </a>
         <a href="/app" className="dz-side__mark" aria-label="DAZUVO home">
-          <img src="/brand/dazuvo-mark.png" alt="" width={264} height={208} />
+          <BrandLogo mark />
         </a>
         {onToggleRail && (
           <button type="button" className="dz-icon-btn dz-side__toggle" onClick={onToggleRail} aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!rail} aria-controls="dz-side">
@@ -328,7 +338,7 @@ export function Shell({
               <IconMenu />
             </button>
             <a href="/app" className="dz-mobilebar__brand" aria-label="DAZUVO home">
-              <img src="/brand/dazuvo-logo.png" alt="DAZUVO" width={1079} height={203} />
+              <BrandLogo />
             </a>
             <a href="/app" className="dz-icon-btn" aria-label="New conversation">
               <IconCompose />

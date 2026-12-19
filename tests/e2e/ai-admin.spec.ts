@@ -21,8 +21,11 @@ async function makeAdmin(page: Page) {
 test('people set their default model, voice and motion; only offered choices are accepted', async ({ page }) => {
   const errors = collectErrors(page);
   const { id } = await userWithWorkspace(page, 'prefs', 'Prefs Co');
+  // Old links still land on the right section.
   await page.goto('/app/settings?tab=ai');
-  await expect(page.getByRole('link', { name: 'AI & voice' })).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(/\/app\/settings\/ai$/);
+  await expect(page.locator('form[data-ready]')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'AI preferences' })).toHaveAttribute('aria-current', 'page');
 
   // Only available models are offered.
   const model = page.getByLabel('Default model');
@@ -31,9 +34,19 @@ test('people set their default model, voice and motion; only offered choices are
   await page.getByLabel('Voice', { exact: true }).selectOption('slate');
   await page.getByLabel(/Read replies aloud/).uncheck();
   await page.getByLabel(/Send dictated messages straight away/).check();
-  await page.getByLabel(/Reduce motion/).check();
-  await page.getByRole('button', { name: 'Save AI & voice settings' }).click();
-  await expect(page.getByText('Settings saved.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+
+  // Motion is under Appearance, and applies as it's chosen.
+  await page.getByRole('link', { name: 'Appearance' }).click();
+  await expect(page).toHaveURL(/\/appearance$/);
+  // Click again if the first click landed before the page finished loading its scripts.
+  await expect(async () => {
+    await page.getByText('Match device', { exact: true }).nth(1).click();
+    await page.getByText('Reduce motion', { exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
 
   const { data: p } = await service.from('profiles').select('preferred_model, voice_name, speak_replies, dictation_autosend, voice_auto_end, motion').eq('id', id).single();
   expect(p).toEqual({ preferred_model: MODEL.creative, voice_name: 'slate', speak_replies: false, dictation_autosend: true, voice_auto_end: true, motion: 'reduce' });
@@ -47,8 +60,8 @@ test('people set their default model, voice and motion; only offered choices are
 
   // With voice switched off for the platform, its settings aren't shown.
   await seedAi({ dictation_enabled: false, voice_mode_enabled: false });
-  await page.goto('/app/settings?tab=ai');
-  await expect(page.getByText('Dictation and voice mode aren’t switched on')).toBeVisible();
+  await page.goto('/app/settings/ai');
+  await expect(page.getByLabel('Default model')).toBeVisible();
   await expect(page.getByLabel('Voice', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel(/Send dictated messages/)).toHaveCount(0);
   expect(errors).toEqual([]);

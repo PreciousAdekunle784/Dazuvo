@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { BrandLogo } from '@/ui/BrandLogo';
 
 export function AuthFrame({
   title,
@@ -19,7 +20,7 @@ export function AuthFrame({
     <div className="auth">
       <main className="auth__main" id="main">
         <a href="/" className="auth__brand" aria-label="DAZUVO home">
-          <img src="/brand/dazuvo-logo.png" alt="DAZUVO" width={1079} height={203} />
+          <BrandLogo />
         </a>
         <div className="auth__body">
           <header className="auth__head">

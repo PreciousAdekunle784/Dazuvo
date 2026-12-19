@@ -38,7 +38,7 @@ export async function inviteTeammateAction(_: InviteState, fd: FormData): Promis
 
   const link = `${siteUrl()}/join/${token}`;
   const result = await notifyWorkspaceInvitation(parsed.data.email, workspace.name, profile.full_name || profile.email, link);
-  revalidatePath('/app/team');
+  revalidatePath('/app/workspace/members');
   return result.delivered
     ? { ok: true, delivered: true, message: `Invitation sent to ${parsed.data.email}.` }
     : {
@@ -58,7 +58,7 @@ export async function revokeTeamInviteAction(fd: FormData) {
   const { supabase, workspace, role } = await requireWorkspace();
   if (!canManageWorkspace(role)) return;
   await supabase.from('workspace_invitations').update({ revoked_at: new Date().toISOString() }).eq('id', id.data).eq('workspace_id', workspace.id);
-  revalidatePath('/app/team');
+  revalidatePath('/app/workspace/members');
 }
 
 export async function setMemberRoleAction(fd: FormData) {
@@ -67,8 +67,8 @@ export async function setMemberRoleAction(fd: FormData) {
   if (!userId.success || !newRole.success) return;
   const { supabase, workspace } = await requireWorkspace();
   const { error } = await supabase.rpc('set_member_role', { p_workspace: workspace.id, p_user: userId.data, p_role: newRole.data });
-  if (error) redirect('/app/team?error=role');
-  revalidatePath('/app/team');
+  if (error) redirect('/app/workspace/members?error=role');
+  revalidatePath('/app/workspace/members');
 }
 
 export async function removeMemberAction(fd: FormData) {
@@ -76,9 +76,9 @@ export async function removeMemberAction(fd: FormData) {
   if (!userId.success) return;
   const { supabase, workspace, profile } = await requireWorkspace();
   const { error } = await supabase.rpc('remove_member', { p_workspace: workspace.id, p_user: userId.data });
-  if (error) redirect('/app/team?error=remove');
+  if (error) redirect('/app/workspace/members?error=remove');
   if (userId.data === profile.id) redirect('/app');
-  revalidatePath('/app/team');
+  revalidatePath('/app/workspace/members');
 }
 
 export async function acceptTeamInviteAction(fd: FormData) {

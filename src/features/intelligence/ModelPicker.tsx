@@ -181,7 +181,7 @@ export function ModelPicker({ catalog, value, onChange, disabled }: { catalog: A
             {anyLocked && (
               <>
                 {' '}
-                Models marked “Paid plans” need a paid plan. <a href="/app/settings?tab=usage">See your plan</a>
+                Models marked “Paid plans” need a paid plan. <a href="/app/settings/billing">See your plan</a>
               </>
             )}
           </p>

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import { BrandLogo } from '@/ui/BrandLogo';
 
 const LINKS = [
   { href: '/admin', label: 'Overview' },
@@ -27,7 +28,7 @@ export function AdminShell({ email, children }: { email: string; children: React
       <div className="shell shell--admin">
         <aside className="sidebar" aria-label="Admin navigation">
           <a href="/admin" className="sidebar__brand" aria-label="DAZUVO platform admin">
-            <img src="/brand/dazuvo-logo.png" alt="DAZUVO" width={1079} height={203} />
+            <BrandLogo />
           </a>
           <p className="admin-badge">Platform admin</p>
           <nav aria-label="Admin">
@@ -53,7 +54,7 @@ export function AdminShell({ email, children }: { email: string; children: React
         <div className="main">
           <header className="topbar">
             <a href="/admin" className="topbar__mobile-brand" aria-label="DAZUVO platform admin">
-              <img src="/brand/dazuvo-logo.png" alt="DAZUVO" width={1079} height={203} />
+              <BrandLogo />
             </a>
             <div className="topbar__crumbs">
               <span>Platform admin</span>

@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/server/supabase/server';
 import type { Tables } from '@/lib/database.types';
+import { DEFAULT_FORMAT, setFormatPrefs } from '@/lib/format';
 
 export type Profile = Tables<'profiles'>;
 export type Workspace = Tables<'workspaces'>;
@@ -21,6 +22,12 @@ export const getSession = cache(async () => {
   if (!user) return null;
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (!profile) return null;
+  // Dates on every page this request renders follow the person's own settings.
+  setFormatPrefs({
+    timeZone: profile.timezone ?? DEFAULT_FORMAT.timeZone,
+    date: profile.date_format === 'mdy' || profile.date_format === 'ymd' ? profile.date_format : 'dmy',
+    time: profile.time_format === '12h' ? '12h' : '24h',
+  });
   return { supabase, user, profile };
 });
 

@@ -16,7 +16,7 @@ const CREATE: Item[] = [
   { id: 'c-project', group: 'Create', label: 'New project', href: '/app/projects?new=1', icon: 'new' },
   { id: 'c-note', group: 'Create', label: 'Add a note to the Business Brain', href: '/app/brain?tab=knowledge&new=note', icon: 'new' },
   { id: 'c-upload', group: 'Create', label: 'Upload a file', href: '/app/library?upload=1', icon: 'new' },
-  { id: 'c-invite', group: 'Create', label: 'Invite a teammate', href: '/app/team?invite=1', icon: 'new' },
+  { id: 'c-invite', group: 'Create', label: 'Invite a teammate', href: '/app/workspace/members?invite=1', icon: 'new' },
 ];
 const GO: Item[] = [...NAV.flatMap((g) => g.items), ...MORE, ...LATER].map((i) => ({
   id: `go-${i.key}`,
