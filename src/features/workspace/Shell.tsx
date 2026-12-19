@@ -8,6 +8,8 @@ import { switchWorkspaceAction } from './actions';
 import { removeConversationAction } from '@/features/intelligence/actions';
 import { CommandPalette } from '@/features/command/CommandPalette';
 import { NOT_CONNECTED, type AiCatalog } from '@/lib/ai';
+import type { UsageSnapshot } from '@/lib/usage';
+import { UsageProvider } from '@/features/usage/Usage';
 import { IconChat, IconCheck, IconChevron, IconClose, IconCompose, IconMenu, IconPlus, IconSearch, IconSidebar, IconTrash } from '@/ui/Icons';
 
 export type ShellUser = { name: string; email: string; isAdmin: boolean };
@@ -234,6 +236,7 @@ export function Shell({
   workspaces,
   recent,
   ai,
+  usage = null,
   motion = 'system',
   initialRail,
   children,
@@ -243,6 +246,8 @@ export function Shell({
   workspaces: ShellWorkspace[];
   recent: ShellConversation[];
   ai: ShellAi;
+  /** The person's AI allowance in this workspace, from the server. */
+  usage?: UsageSnapshot | null;
   /** The person's motion setting: 'reduce' turns off animation even if the system allows it. */
   motion?: 'system' | 'reduce';
   initialRail: boolean;
@@ -308,6 +313,7 @@ export function Shell({
 
   return (
     <Ctx.Provider value={{ openPalette, ai, panelOpen, setPanelOpen }}>
+     <UsageProvider initial={ai.connected ? usage : null}>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
@@ -342,6 +348,7 @@ export function Shell({
       </div>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} initialQuery={initialQuery} ai={ai} />
+     </UsageProvider>
     </Ctx.Provider>
   );
 }

@@ -10,6 +10,7 @@ import { IconCheck, IconClose, IconDocument, IconMic, IconPaperclip, IconSend, I
 import { DazuvoMark } from '@/ui/DazuvoMark';
 import { RECORDER_MESSAGES, formatDuration, transcribe, useRecordingSupported, useRecorder, Waveform } from '@/features/voice/recorder';
 import { ModelPicker } from './ModelPicker';
+import { UsageMeter, UsageNotice } from '@/features/usage/Usage';
 import type { ContextSummary } from './context';
 
 export type ComposerMode = 'chat' | 'research';
@@ -179,7 +180,7 @@ export function Composer(props: Props) {
         setText('');
         files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview));
         setFiles([]);
-      } else setError(result);
+      } else setError(result || null);
     } catch {
       setError('Your message couldn’t be sent. Check your connection and try again.');
     } finally {
@@ -304,6 +305,8 @@ export function Composer(props: Props) {
         </div>
       )}
 
+      {usable && <UsageNotice />}
+
       {recording ? (
         <div className="dz-rec" data-state={transcribing ? 'transcribing' : 'recording'}>
           {transcribing ? (
@@ -352,6 +355,7 @@ export function Composer(props: Props) {
           </div>
           <div className="dz-composer__send">
             {testOnly && <span className="dz-composer__note">Test provider (not AI)</span>}
+            {!welcome && <UsageMeter />}
             {!welcome && modelPicker}
             {canDictate && (
               <button
@@ -399,7 +403,10 @@ export function Composer(props: Props) {
       {box}
       <div className="dz-composer__foot">
         {brainSwitch}
-        {modelPicker}
+        <span className="dz-composer__foot-end">
+          <UsageMeter />
+          {modelPicker}
+        </span>
       </div>
     </div>
   );

@@ -73,7 +73,7 @@ Recommendation: Paystack first, behind the adapter interface, with Flutterwave a
 |---|---|---|
 | B1 | Plans and entitlements: `subscription_plans`, `workspace_subscriptions` (every workspace starts on Free), `plan_model_entitlements`, a feature catalogue and `plan_feature_entitlements`. A single server-side entitlement check, used by the dashboard, voice and `/v1` (locked model → `403 model_not_in_plan`). The selector shows locked models with an upgrade action. Admin pages for plans and entitlements, with every change audited. | Done (see below) |
 | B2 | Credit engine: `model_usage_weights`, plan usage policies, `usage_sessions` (60-minute window), `usage_periods` (monthly), `usage_reservations`, `usage_ledger`, `credit_lots`, `credit_transactions`. Reserve and settle on every billable path, with tests for concurrency and double charging. | Done (see below) |
-| B3 | People's view: a discreet usage indicator, the free and paid limit pop-ups (reset time from the server), and Settings → Usage and billing. | Not started |
+| B3 | People's view: a discreet usage indicator, the free and paid limit pop-ups (reset time from the server), and Settings → Usage and billing. | Done. The upgrade, buy-credits and extend buttons appear once B4 and B5 build checkout. |
 | B4 | Payments: the adapter interface, `billing_transactions`, `billing_webhook_events` (raw, signature-checked, unique per provider event), the first provider adapter in test mode, the subscription lifecycle (trialing, active, past due, cancel at period end, cancelled, expired) and what each status allows. | Next after B2 and B3; Paystack, test mode |
 | B5 | Top-ups and boosts: packages, checkout, credits added only by webhook, boost activation with server start and expiry times, and the expiry sweep. | After B4 |
 | B6 | Admin Usage and Billing centre: plans, subscribers, packages, boosts, transactions, failed payments, refunds, webhook events, provider settings (no secrets shown), and revenue and margin from recorded data only. | After B5 |
@@ -112,7 +112,7 @@ Each item names the test that covers it once it exists. Anything unticked isn't 
 - [ ] Conversations and data stay after a downgrade (B4; nothing deletes them today).
 - [ ] Top-ups credit exactly once; failed payments grant nothing; duplicate webhooks ignored; refunds and chargebacks recorded (B4/B5).
 - [ ] Boosts start only after verified payment, expire on time, and can't be reused (B5).
-- [ ] Desktop and mobile layouts of the indicator and pop-ups (B3).
+- [x] The indicator and both pop-ups show the server's numbers and reset time, count down, ask the server again at zero, and fit desktop and mobile: `allowance.spec` (1440 px wide and a 390 px phone), `usage.test`.
 - [ ] Paystack sandbox flows, once test keys are in Vercel (B4). Live payments are never used in testing.
 
 ### What stage B1 delivered
@@ -138,6 +138,19 @@ Each item names the test that covers it once it exists. Anything unticked isn't 
   - Every change is audited, the grants in the workspace's own log.
 - **Tests:** `supabase/tests/database/14_plans.test.sql` and `tests/e2e/plans.spec.ts`.
 
+### What stage B3 delivered
+
+- **Where the numbers come from** (`src/server/billing/usageStatus.ts`): `loadUsageSnapshot` reads `workspace_usage` (this person's hour, the workspace's period, added credits) and asks the credit engine with a dry run, which holds nothing, whether an ordinary message would be accepted now. The dashboard shows "limit reached" only when the engine says so. The shell loads it with every page, and `usageStatusAction` reads it again after a refusal, when the window regains focus, and when a reset time passes.
+- **The meter** (`src/features/usage/Usage.tsx`): a small ring next to the model picker. It shows how much of this hour's allowance is used, turns amber from 80% and red when the engine would refuse a message, and then shows the countdown. Clicking it opens the details: this hour, this period, and added credits, with a link to Settings → Plan & usage.
+- **The composer notice:** while the engine would refuse a message, a line above the composer says so and when it resets. Sending stays possible, and the server decides.
+- **The pop-ups** open when the server refuses a message, a reply or a dictation because the allowance is spent. They never open while a reply is being written: credits are held before a reply starts, and a reply that runs past the allowance finishes (the extra is recorded as uncharged).
+  - Free: "Your usage limit has been reached" and the brief's message, word for word, for the hourly limit. The monthly limit has its own sentence.
+  - Paid: "You've reached your current usage limit", the period's balance and added credits.
+  - The countdown runs to the reset time the server sent, corrected for the device's clock. At zero the pop-up asks the server again, and says "Your allowance is back" only if the server agrees.
+  - Only working controls are shown. Until checkout exists (B4, B5), there are no Upgrade, Buy credits or Extend usage buttons, and the paid message doesn't offer more capacity. Its second sentence becomes the brief's ("You can wait for your next reset or add more capacity to continue") once one of those exists. Each is switched on in `CAPACITY_ACTIONS`.
+  - On phones the pop-up is a bottom sheet.
+- **Tests:** `tests/e2e/allowance.spec.ts` (free, paid, phone) and `tests/unit/usage.test.ts`. `credits.spec` now expects the pop-up where it expected the inline message.
+
 ### What stage B2 delivered
 
 - **Schema** (`supabase/migrations/20261230000100_credit_engine.sql`):
@@ -158,7 +171,7 @@ Each item names the test that covers it once it exists. Anything unticked isn't 
   - The request log settles or releases the hold. A failed request is never charged.
 - **Refusals:**
   - `/v1` answers `429 usage_limit_reached` with `Retry-After` and `details.reason` (`hourly`, `monthly` or `too_large`) and `details.resets_at`.
-  - The dashboard shows the same message. The limit pop-ups come in B3.
+  - The dashboard shows the limit pop-ups (stage B3).
   - If the allowance can't be checked, the request doesn't run (`503 usage_unavailable`).
 - **Admin:**
   - Each plan's allowances, and the weights, under Plans and billing.

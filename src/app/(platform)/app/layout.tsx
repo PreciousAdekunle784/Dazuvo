@@ -3,6 +3,7 @@ import { requireWorkspace } from "@/server/auth/session";
 import { loadCatalog } from "@/server/ai/provider";
 import { listConversations } from "@/features/intelligence/queries";
 import { Shell } from "@/features/workspace/Shell";
+import { loadUsageSnapshot } from "@/server/billing/usageStatus";
 
 export default async function WorkspaceLayout({
   children,
@@ -11,10 +12,11 @@ export default async function WorkspaceLayout({
 }) {
   const { supabase, profile, workspace, role, workspaces } =
     await requireWorkspace();
-  const [recent, jar, ai] = await Promise.all([
+  const [recent, jar, ai, usage] = await Promise.all([
     listConversations(supabase, workspace.id, { limit: 8 }),
     cookies(),
     loadCatalog(supabase, profile),
+    loadUsageSnapshot(supabase, { workspaceId: workspace.id, userId: profile.id }),
   ]);
   return (
     <>
@@ -33,6 +35,7 @@ export default async function WorkspaceLayout({
           saved: c.saved,
         }))}
         ai={ai}
+        usage={usage}
         motion={profile.motion === "reduce" ? "reduce" : "system"}
         initialRail={jar.get("dz_rail")?.value === "1"}
       >

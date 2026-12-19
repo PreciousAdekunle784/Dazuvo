@@ -50,20 +50,21 @@ test('the hourly allowance holds across the API, refreshes and devices, and come
   await expect.poll(async () => { const r = await sessionRow(); return [r.used, r.reserved]; }).toEqual([10, 0]);
   expect(Date.parse(err.details.resets_at)).toBe(Date.parse((await sessionRow()).window_ends_at!));
 
-  // The dashboard refuses too, before the message is saved, and a refresh changes nothing.
+  // The dashboard refuses too, before the message is saved, with the limit pop-up; a refresh changes nothing.
+  const popup = (p: Page) => p.getByRole('dialog').getByRole('heading', { name: 'Your usage limit has been reached' });
   await page.goto('/app');
   await send(page, 'One more question');
-  const alert = page.locator('.dz-composer').getByRole('alert');
-  await expect(alert).toContainText('You’ve used this hour’s AI allowance in this workspace.');
+  await expect(popup(page)).toBeVisible();
   await page.reload();
+  await expect(page.getByTestId('usage-notice')).toContainText('You’ve used this hour’s AI allowance');
   await send(page, 'One more question');
-  await expect(alert).toContainText('You’ve used this hour’s AI allowance');
+  await expect(popup(page)).toBeVisible();
   // Nor does a second device.
   const other = await (await browser.newContext()).newPage();
   await signIn(other, owner.email);
   await expect(other).toHaveURL(/\/app/);
   await send(other, 'From my phone');
-  await expect(other.locator('.dz-composer').getByRole('alert')).toContainText('You’ve used this hour’s AI allowance');
+  await expect(popup(other)).toBeVisible();
   await other.context().close();
   expect((await service.from('messages').select('id, conversations!inner(workspace_id)').eq('conversations.workspace_id', owner.workspaceId).in('content', ['One more question', 'From my phone'])).data).toEqual([]);
 

@@ -8,6 +8,7 @@ import { greetingFor } from '@/lib/greeting';
 import { DazuvoMark } from '@/ui/DazuvoMark';
 import { VoiceMode } from '@/features/voice/VoiceMode';
 import { Composer, type ComposerMode } from './Composer';
+import { refused } from '@/features/usage/refused';
 import { sendMessageAction, setConversationModelAction } from './actions';
 import type { ContextSummary } from './context';
 
@@ -54,14 +55,14 @@ export function Welcome({ name, greeting: serverGreeting, returning = false, con
 
   async function send(text: string, attachmentIds: string[]): Promise<true | string> {
     const r = await sendMessageAction({ content: text, mode, useBrain, attachmentIds, selection });
-    if (!r.ok) return r.message;
+    if (!r.ok) return refused(r, { quiet: true });
     router.push(`/app/c/${r.conversationId}`);
     return true;
   }
 
   async function sendSpoken(text: string): Promise<true | string> {
     const r = await sendMessageAction({ content: text, mode: 'chat', useBrain, selection });
-    if (!r.ok) return r.message;
+    if (!r.ok) return refused(r);
     router.push(`/app/c/${r.conversationId}?voice=1`);
     return true;
   }

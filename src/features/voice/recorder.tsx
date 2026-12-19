@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { announceLimit, limitFromBody } from '@/lib/usage';
 
 /**
  * Microphone recording for dictation and voice mode.
@@ -226,7 +227,11 @@ export async function transcribe(rec: Recording, signal?: AbortSignal): Promise<
     throw new Error('DAZUVO couldn’t be reached. Check your connection and try again.');
   }
   const body = (await res.json().catch(() => ({}))) as { text?: string; message?: string };
-  if (!res.ok) throw new Error(body.message ?? 'Transcription failed. Try again.');
+  if (!res.ok) {
+    const limit = limitFromBody(body);
+    if (limit) announceLimit(limit);
+    throw new Error(body.message ?? 'Transcription failed. Try again.');
+  }
   return body.text ?? '';
 }
 

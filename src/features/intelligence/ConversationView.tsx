@@ -10,9 +10,11 @@ import { ContextPanel } from './ContextPanel';
 import { ConversationHeader } from './ConversationHeader';
 import { DocumentView } from './DocumentView';
 import { Markdown, isDocument } from './Markdown';
+import { refused } from '@/features/usage/refused';
 import { sendMessageAction, setConversationModelAction, setUseBrainAction } from './actions';
 import { DazuvoMark, type MarkState } from '@/ui/DazuvoMark';
 import { routingLabel } from '@/lib/ai';
+import { announceLimit, limitFromBody } from '@/lib/usage';
 import { VoiceMode } from '@/features/voice/VoiceMode';
 import type { ContextSummary } from './context';
 import type { ConversationView as Conversation, MessageView } from './queries';
@@ -137,6 +139,8 @@ export function ConversationView({ conversation, context, projects }: Props) {
         if (!res.ok || !res.body) {
           const body = (await res.json().catch(() => ({}))) as { message?: string };
           patchLast((m) => ({ ...m, status: 'error', error: body.message ?? 'DAZUVO couldn’t reply just now. Try again.' }));
+          const limit = limitFromBody(body);
+          if (limit) announceLimit(limit);
           return;
         }
         const reader = res.body.getReader();
@@ -189,11 +193,11 @@ export function ConversationView({ conversation, context, projects }: Props) {
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  async function send(text: string, attachmentIds: string[]): Promise<true | string> {
+  async function send(text: string, attachmentIds: string[], fromVoice = false): Promise<true | string> {
     // This view answers its own messages; the arrival check above is only for a message sent elsewhere.
     started.current = true;
     const r = await sendMessageAction({ conversationId: conversation.id, content: text, attachmentIds, useBrain, selection });
-    if (!r.ok) return r.message;
+    if (!r.ok) return refused(r, { quiet: !fromVoice });
     setMessages((list) => [...list.filter((m) => m.id !== r.messageId), { id: r.messageId, role: 'user', content: text, status: 'complete', error: null, provider: null, modelName: null, routing: null, sources: [], attachments: [], createdAt: new Date().toISOString() }]);
     void reply();
     return true;
@@ -353,7 +357,7 @@ export function ConversationView({ conversation, context, projects }: Props) {
             voice={ai.prefs.voiceName}
             speakReplies={ai.prefs.speakReplies}
             autoEnd={ai.prefs.voiceAutoEnd}
-            onSend={(text) => send(text, [])}
+            onSend={(text) => send(text, [], true)}
             onInterrupt={() => abort.current?.abort()}
             onClose={() => setVoiceOpen(false)}
             awaitingReply={voiceAwaiting}
