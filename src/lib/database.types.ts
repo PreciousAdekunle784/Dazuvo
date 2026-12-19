@@ -107,17 +107,43 @@ isOneToOne: false
                   ]
                 },"ai_models": {
                   Row: {
-                    "capabilities": NonNullable<Json>,"category": string,"commercial_use": string,"context_window": number | null,"created_at": string,"description": string,"display_name": string,"enabled": boolean,"id": string,"input_cost_per_mtok": number | null,"intended_use": string,"licence_name": string,"licence_url": string | null,"modality": string,"model_id": string,"output_cost_per_mtok": number | null,"provider": string,"routing_strategy": string | null,"slug": string,"sort": number,"updated_at": string,"version": string
+                    "capabilities": NonNullable<Json>,"category": string,"commercial_use": string,"context_window": number | null,"created_at": string,"description": string,"display_name": string,"enabled": boolean,"id": string,"intended_use": string,"licence_name": string,"licence_url": string | null,"modality": string,"model_id": string,"provider": string,"routing_strategy": string | null,"slug": string,"sort": number,"updated_at": string,"version": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "capabilities"?: NonNullable<Json>,"category": string,"commercial_use"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name": string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"licence_name"?: string,"licence_url"?: string | null,"modality"?: string,"model_id": string,"output_cost_per_mtok"?: number | null,"provider": string,"routing_strategy"?: string | null,"slug": string,"sort"?: number,"updated_at"?: string,"version"?: string
+                    "capabilities"?: NonNullable<Json>,"category": string,"commercial_use"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name": string,"enabled"?: boolean,"id"?: string,"intended_use"?: string,"licence_name"?: string,"licence_url"?: string | null,"modality"?: string,"model_id": string,"provider": string,"routing_strategy"?: string | null,"slug": string,"sort"?: number,"updated_at"?: string,"version"?: string
                   }
                   Update: {
-                    "capabilities"?: NonNullable<Json>,"category"?: string,"commercial_use"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name"?: string,"enabled"?: boolean,"id"?: string,"input_cost_per_mtok"?: number | null,"intended_use"?: string,"licence_name"?: string,"licence_url"?: string | null,"modality"?: string,"model_id"?: string,"output_cost_per_mtok"?: number | null,"provider"?: string,"routing_strategy"?: string | null,"slug"?: string,"sort"?: number,"updated_at"?: string,"version"?: string
+                    "capabilities"?: NonNullable<Json>,"category"?: string,"commercial_use"?: string,"context_window"?: number | null,"created_at"?: string,"description"?: string,"display_name"?: string,"enabled"?: boolean,"id"?: string,"intended_use"?: string,"licence_name"?: string,"licence_url"?: string | null,"modality"?: string,"model_id"?: string,"provider"?: string,"routing_strategy"?: string | null,"slug"?: string,"sort"?: number,"updated_at"?: string,"version"?: string
                   }
                   Relationships: [
                     
+                  ]
+                },"ai_prices": {
+                  Row: {
+                    "created_at": string,"id": string,"input_per_mtok": number | null,"notes": string,"output_per_mtok": number | null,"per_audio_minute": number | null,"per_image": number | null,"per_mchars": number | null,"per_video_second": number | null,"provider_id": string,"provider_model_id": string,"source_url": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"input_per_mtok"?: number | null,"notes"?: string,"output_per_mtok"?: number | null,"per_audio_minute"?: number | null,"per_image"?: number | null,"per_mchars"?: number | null,"per_video_second"?: number | null,"provider_id": string,"provider_model_id": string,"source_url"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"input_per_mtok"?: number | null,"notes"?: string,"output_per_mtok"?: number | null,"per_audio_minute"?: number | null,"per_image"?: number | null,"per_mchars"?: number | null,"per_video_second"?: number | null,"provider_id"?: string,"provider_model_id"?: string,"source_url"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_prices_provider_id_fkey"
+      columns: ["provider_id"]
+isOneToOne: false
+      referencedRelation: "ai_providers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_prices_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"ai_providers": {
                   Row: {
@@ -212,6 +238,44 @@ isOneToOne: false
       columns: ["updated_by"]
 isOneToOne: false
       referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ai_usage": {
+                  Row: {
+                    "api_key_id": string | null,"attempts": number,"audio_ms": number | null,"characters": number | null,"cost_basis": string,"created_at": string,"deployment_fallback": boolean,"id": number,"images": number | null,"input_tokens": number | null,"kind": string,"modality": string,"model": string,"model_ref": string | null,"output_tokens": number | null,"price": NonNullable<Json>,"processing_ms": number | null,"provider": string,"provider_cost_usd": number | null,"provider_kind": string | null,"request_id": string | null,"requested_model": string | null,"self_hosted_cost_usd": number | null,"source": string,"status": string,"user_id": string | null,"video_ms": number | null,"workspace_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"characters"?: number | null,"cost_basis": string,"created_at"?: string,"deployment_fallback"?: boolean,"id"?: never,"images"?: number | null,"input_tokens"?: number | null,"kind": string,"modality": string,"model": string,"model_ref"?: string | null,"output_tokens"?: number | null,"price"?: NonNullable<Json>,"processing_ms"?: number | null,"provider": string,"provider_cost_usd"?: number | null,"provider_kind"?: string | null,"request_id"?: string | null,"requested_model"?: string | null,"self_hosted_cost_usd"?: number | null,"source": string,"status": string,"user_id"?: string | null,"video_ms"?: number | null,"workspace_id"?: string | null
+                  }
+                  Update: {
+                    "api_key_id"?: string | null,"attempts"?: number,"audio_ms"?: number | null,"characters"?: number | null,"cost_basis"?: string,"created_at"?: string,"deployment_fallback"?: boolean,"id"?: never,"images"?: number | null,"input_tokens"?: number | null,"kind"?: string,"modality"?: string,"model"?: string,"model_ref"?: string | null,"output_tokens"?: number | null,"price"?: NonNullable<Json>,"processing_ms"?: number | null,"provider"?: string,"provider_cost_usd"?: number | null,"provider_kind"?: string | null,"request_id"?: string | null,"requested_model"?: string | null,"self_hosted_cost_usd"?: number | null,"source"?: string,"status"?: string,"user_id"?: string | null,"video_ms"?: number | null,"workspace_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_usage_api_key_id_fkey"
+      columns: ["api_key_id"]
+isOneToOne: false
+      referencedRelation: "api_keys"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_usage_request_id_fkey"
+      columns: ["request_id"]
+isOneToOne: true
+      referencedRelation: "ai_requests"
+      referencedColumns: ["request_id"]
+    },{
+      foreignKeyName: "ai_usage_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_usage_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
       referencedColumns: ["id"]
     }
                   ]
@@ -935,6 +999,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"workspace_quotas": {
+                  Row: {
+                    "created_at": string,"monthly_cost_usd": number | null,"monthly_requests": number | null,"notes": string,"updated_at": string,"updated_by": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"monthly_cost_usd"?: number | null,"monthly_requests"?: number | null,"notes"?: string,"updated_at"?: string,"updated_by"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"monthly_cost_usd"?: number | null,"monthly_requests"?: number | null,"notes"?: string,"updated_at"?: string,"updated_by"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_quotas_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_quotas_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"workspaces": {
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"name": string,"plan": string,"slug": string,"updated_at": string
@@ -958,7 +1048,15 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "provider_usage": {
+                  Row: {
+                    "audio_ms": number,"characters": number,"day": string | null,"errors": number,"fallbacks": number,"images": number,"input_tokens": number,"output_tokens": number,"processing_ms": number,"provider": string,"provider_cost_usd": number | null,"provider_kind": string | null,"requests": number,"self_hosted_cost_usd": number | null,"unpriced": number,"video_ms": number
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                }
           }
           Functions: {
             "accept_workspace_invitation":
@@ -1045,6 +1143,11 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"ai_usage_breakdown":
+{ Args: { "p_from": string,"p_to": string,"p_workspace"?: string }; Returns: {
+              "audio_ms": number,"characters": number,"errors": number,"fallbacks": number,"images": number,"input_tokens": number,"model": string,"model_ref": string,"output_tokens": number,"processing_ms": number,"provider": string,"provider_cost_usd": number,"provider_kind": string,"requests": number,"self_hosted_cost_usd": number,"unpriced": number,"video_ms": number,"workspace_id": string
+            }[]
+                           },
 "can_write_object":
 { Args: { "p_name": string }; Returns: boolean
                            },
@@ -1225,6 +1328,16 @@ isOneToOne: false
                            },
 "try_uuid":
 { Args: { "p": string }; Returns: string
+                           },
+"workspace_month_usage":
+{ Args: { "p_workspace": string }; Returns: {
+              "cost_usd": number,"requests": number
+            }[]
+                           },
+"workspace_usage_summary":
+{ Args: { "p_from": string,"p_to": string,"p_workspace": string }; Returns: {
+              "audio_ms": number,"characters": number,"errors": number,"images": number,"input_tokens": number,"modality": string,"model": string,"output_tokens": number,"requests": number,"source": string,"video_ms": number
+            }[]
                            },
 "write_audit":
 { Args: { "p_action": string,"p_metadata"?: Json,"p_scope": string,"p_target_id": string,"p_target_type": string,"p_workspace": string }; Returns: undefined

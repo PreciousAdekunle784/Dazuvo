@@ -59,8 +59,6 @@ async function videoModels(video: Record<string, unknown> = {}) {
       category: 'reasoning',
       enabled: true,
       capabilities: { attachments: true, video: true },
-      input_cost_per_mtok: 1,
-      output_cost_per_mtok: 2,
       sort: 71,
     },
   ]);
@@ -395,7 +393,10 @@ test('a chat model that watches video answers questions about an uploaded one', 
   expect(job.result!.text).toContain('What happens in the clip?');
   const [log] = await logsOf(job.dazuvo.request_id);
   expect(log).toMatchObject({ kind: 'video_understanding', status: 'ok', endpoint: 'videos.understandings', provider: 'dazuvo', model: 'mock-watch', requested_model: 'mock-watch', input_tokens: 42, video_ms: 3000 });
-  expect(Number(log!.cost_estimate)).toBeGreaterThan(0);
+  // DAZUVO's own server has no hourly rate entered here, so the request is metered but not given a cost.
+  const { data: usage } = await service.from('ai_usage').select('*').eq('request_id', job.dazuvo.request_id).single();
+  expect(usage).toMatchObject({ kind: 'video_understanding', modality: 'video', provider_kind: 'self_hosted', input_tokens: 42, video_ms: 3000, cost_basis: 'unpriced', provider_cost_usd: null, self_hosted_cost_usd: null });
+  expect(log!.cost_estimate).toBeNull();
   // The file is now checked and ready.
   expect(await (await request.get(`/v1/files/${fileId}`, { headers: apiAuth(key) })).json()).toMatchObject({ status: 'ready', kind: 'video', mime_type: 'video/mp4', purpose: 'uploaded' });
 

@@ -4,7 +4,9 @@ import type { Database, Tables } from '@/lib/database.types';
 import { AUTO, NOT_CONNECTED, selectionAvailable, type AiCatalog, type ModelCapabilities, type ModelCategory, type ModelOption } from '@/lib/ai';
 import { createAdminClient } from '@/server/supabase/admin';
 import type { Profile } from '@/server/auth/session';
+import { randomUUID } from 'node:crypto';
 import { loadConnections, type Registry } from './connections';
+import { costOf, MODALITY } from './usage';
 import { asStrategy, deploymentsFor, type Deployment, type RouteRow, type Strategy } from './routing';
 import type { AiConnection } from './types';
 
@@ -13,7 +15,7 @@ export type ModelRow = Tables<'ai_models'>;
 export type AiSettings = Tables<'ai_settings'>;
 
 const MODEL_COLUMNS =
-  'id, provider, model_id, slug, display_name, description, intended_use, category, capabilities, context_window, input_cost_per_mtok, output_cost_per_mtok, enabled, sort, created_at, updated_at, modality, version, licence_name, licence_url, commercial_use, routing_strategy';
+  'id, provider, model_id, slug, display_name, description, intended_use, category, capabilities, context_window, enabled, sort, created_at, updated_at, modality, version, licence_name, licence_url, commercial_use, routing_strategy';
 
 /** Platform AI settings, read with the service role (people can't read them directly). */
 export async function loadAiSettings(): Promise<AiSettings | null> {
@@ -272,7 +274,6 @@ export type AiEvent = {
   characters?: number;
   latencyMs?: number;
   error?: string;
-  costs?: { input: number | null; output: number | null };
   /** Request log fields. Dashboard requests leave most of these empty. */
   requestId?: string;
   source?: 'dashboard' | 'api';
@@ -294,14 +295,21 @@ export type AiEvent = {
   videoMs?: number;
 };
 
-/** Records one AI request in the request log (ai_requests), for usage and failure monitoring. Never stores content. */
+/**
+ * Records one AI request: a row in the request log (ai_requests) for every
+ * request, and for a request that reached a model, a usage record (ai_usage)
+ * with what it used and what it cost. Never stores content.
+ */
 export async function recordAiEvent(e: AiEvent) {
   const admin = createAdminClient();
   if (!admin) return;
-  const cost =
-    e.costs && (e.inputTokens || e.outputTokens)
-      ? ((e.inputTokens ?? 0) * Number(e.costs.input ?? 0) + (e.outputTokens ?? 0) * Number(e.costs.output ?? 0)) / 1_000_000
-      : null;
+  const requestId = e.requestId ?? randomUUID();
+  // Requests refused before any model was chosen ('none') used nothing.
+  const served = e.provider !== 'none';
+  const providerKind = e.providerKind ?? (served ? (await loadConnections()).get(e.provider)?.kind : undefined);
+  const quantities = { inputTokens: e.inputTokens, outputTokens: e.outputTokens, images: e.images, audioMs: e.audioMs, videoMs: e.videoMs, characters: e.characters, processingMs: e.latencyMs };
+  const costing = served ? await costOf(admin, e.kind, e.provider, providerKind, e.model, quantities).catch((err) => (console.error('[ai] costing failed:', err), null)) : null;
+  const cost = costing ? (costing.providerCost ?? costing.selfHostedCost) : null;
   const { error } = await admin.from('ai_requests').insert({
     user_id: e.userId,
     workspace_id: e.workspaceId ?? null,
@@ -319,7 +327,7 @@ export async function recordAiEvent(e: AiEvent) {
     latency_ms: e.latencyMs ?? null,
     cost_estimate: cost,
     error: e.error?.slice(0, 500) ?? null,
-    ...(e.requestId && { request_id: e.requestId }),
+    request_id: requestId,
     source: e.source ?? 'dashboard',
     api_key_id: e.apiKeyId ?? null,
     endpoint: e.endpoint?.slice(0, 80) ?? null,
@@ -327,12 +335,42 @@ export async function recordAiEvent(e: AiEvent) {
     http_status: e.httpStatus ?? null,
     error_code: e.errorCode?.slice(0, 60) ?? null,
     route_id: e.routeId ?? null,
-    provider_kind: e.providerKind ?? null,
+    provider_kind: providerKind ?? null,
     deployment_fallback: e.deploymentFallback ?? false,
     business_context: e.businessContext ?? false,
     image_count: e.images ?? null,
     video_ms: e.videoMs ?? null,
     attempts: Math.min(Math.max(e.attempts ?? 1, 1), 10),
   });
-  if (error) console.error('[ai] usage record failed:', error.message);
+  if (error) return console.error('[ai] request log failed:', error.message);
+  if (!served) return;
+  const { error: usageError } = await admin.from('ai_usage').insert({
+    request_id: requestId,
+    workspace_id: e.workspaceId ?? null,
+    user_id: e.userId,
+    api_key_id: e.apiKeyId ?? null,
+    source: e.source ?? 'dashboard',
+    kind: e.kind,
+    modality: MODALITY[e.kind],
+    status: e.status,
+    requested_model: e.requestedModel?.slice(0, 80) ?? null,
+    model: e.model.slice(0, 200),
+    model_ref: e.modelRef ?? null,
+    provider: e.provider.slice(0, 40),
+    provider_kind: providerKind ?? null,
+    deployment_fallback: e.deploymentFallback ?? false,
+    attempts: Math.min(Math.max(e.attempts ?? 1, 1), 20),
+    input_tokens: e.inputTokens ?? null,
+    output_tokens: e.outputTokens ?? null,
+    images: e.images ?? null,
+    audio_ms: e.audioMs ?? null,
+    video_ms: e.videoMs ?? null,
+    characters: e.characters ?? null,
+    processing_ms: e.latencyMs ?? null,
+    cost_basis: costing?.basis ?? 'unpriced',
+    provider_cost_usd: costing?.providerCost ?? null,
+    self_hosted_cost_usd: costing?.selfHostedCost ?? null,
+    price: (costing?.price ?? { missing: 'costing_failed' }) as never,
+  });
+  if (usageError) console.error('[ai] usage record failed:', usageError.message);
 }

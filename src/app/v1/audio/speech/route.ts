@@ -5,7 +5,7 @@ import { audioSpeech } from '@/server/gateway/audio';
 export const maxDuration = 300;
 
 /** POST /v1/audio/speech: text to speech. See docs/API.md. */
-export const POST = gateway('audio', audioSpeech);
+export const POST = gateway('audio', audioSpeech, { metered: true });
 
 export const GET = methodNotAllowed('POST');
 export const PUT = methodNotAllowed('POST');

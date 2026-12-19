@@ -6,7 +6,7 @@ import { videoGenerations } from '@/server/gateway/videos';
 export const maxDuration = 300;
 
 /** POST /v1/videos/generations: make a video, as a job. See docs/API.md. */
-export const POST = gateway('video', videoGenerations);
+export const POST = gateway('video', videoGenerations, { metered: true });
 
 export const GET = methodNotAllowed('POST');
 export const PUT = methodNotAllowed('POST');

@@ -108,7 +108,6 @@ export function runText(
         ...usage,
         characters,
         latencyMs: Date.now() - started,
-        costs: { input: model.input_cost_per_mtok, output: model.output_cost_per_mtok },
         ...extra,
       }),
   };

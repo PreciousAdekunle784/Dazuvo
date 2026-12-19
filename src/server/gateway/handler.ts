@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { ApiError, errorBody, errorResponse, errors } from './errors';
 import { authenticate, type ApiCaller } from './auth';
 import type { Scope } from './keys';
+import { checkWorkspaceQuota } from '@/server/ai/usage';
 
 export type GatewayContext = { requestId: string; caller: ApiCaller; req: Request };
 
@@ -14,15 +15,21 @@ export function json(body: unknown, requestId: string, status = 200, extra: Reco
 
 /**
  * Wraps a public API handler: assigns a request ID, authenticates the API key
- * for the scope, turns thrown ApiErrors into structured responses, and hides
+ * for the scope, applies the workspace's monthly limits to `metered` endpoints,
+ * turns thrown ApiErrors into structured responses, and hides
  * unexpected errors behind a generic message (logged with the request ID).
  * No CORS headers are sent: API keys belong on servers, not in browsers.
  */
-export function gateway(scope: Scope | readonly Scope[], handler: (ctx: GatewayContext) => Promise<Response>) {
+export function gateway(scope: Scope | readonly Scope[], handler: (ctx: GatewayContext) => Promise<Response>, opts: { metered?: boolean } = {}) {
   return async (req: Request): Promise<Response> => {
     const requestId = randomUUID();
     try {
       const caller = await authenticate(req, scope);
+      // Endpoints that run a model count against the workspace's monthly limits, when it has any.
+      if (opts.metered) {
+        const quota = await checkWorkspaceQuota(caller.admin, caller.workspaceId);
+        if (!quota.ok) throw errors.rateLimited(quota.message, quota.retryAfter, 'workspace_quota_exceeded');
+      }
       const res = await handler({ requestId, caller, req });
       res.headers.set('x-request-id', requestId);
       return res;

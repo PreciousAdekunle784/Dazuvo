@@ -3,6 +3,7 @@ import { getSession } from '@/server/auth/session';
 import { createAdminClient } from '@/server/supabase/admin';
 import { AiProviderError, resolveModel, capabilitiesOf, type AiAttachment, type AiMessage } from '@/server/ai/provider';
 import { DAZUVO_SYSTEM, businessContextBlock, runText, systemPrompt } from '@/server/ai/text';
+import { checkWorkspaceQuota } from '@/server/ai/usage';
 import { consume } from '@/server/security/rateLimit';
 
 export const maxDuration = 120;
@@ -86,6 +87,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   const { model, deployments, routing } = resolved;
   const caps = capabilitiesOf(model, deployments);
+  // The workspace's monthly limits, when an administrator set any.
+  const quota = await checkWorkspaceQuota(admin, conversation.workspace_id);
+  if (!quota.ok) return json({ error: 'quota_exceeded', message: quota.message }, 429);
 
   if (retryId) {
     const last = rows.at(-1);

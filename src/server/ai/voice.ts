@@ -1,20 +1,36 @@
 import 'server-only';
 import { getSession, type Session } from '@/server/auth/session';
+import { createAdminClient } from '@/server/supabase/admin';
 import { loadConnections } from './connections';
+import { checkWorkspaceQuota } from './usage';
 import { loadAiSettings, providerReady, type AiSettings } from './catalog';
 import type { AiConnection, SpeechToTextAdapter, TextToSpeechAdapter } from './types';
 
 type Refusal = { error: { status: number; body: Record<string, string> } };
-type Ready<A> = { error?: undefined; session: Session; settings: AiSettings; connection: AiConnection; adapter: A; model: string };
+type Ready<A> = { error?: undefined; session: Session; settings: AiSettings; workspaceId: string | null; connection: AiConnection; adapter: A; model: string };
 
-/** Shared checks for the voice endpoints: a signed-in, active person and a configured service. */
-async function base(): Promise<Refusal | { session: Session; settings: AiSettings }> {
+/**
+ * Shared checks for the voice endpoints: a signed-in, active person, a
+ * configured service, and the monthly limits of the workspace they're working
+ * in (which their voice use is counted against).
+ */
+async function base(): Promise<Refusal | { session: Session; settings: AiSettings; workspaceId: string | null }> {
   const session = await getSession();
   if (!session) return { error: { status: 401, body: { error: 'unauthorized' } } };
   if (session.profile.account_status !== 'active') return { error: { status: 403, body: { error: 'forbidden' } } };
   const settings = await loadAiSettings();
   if (!settings) return { error: { status: 503, body: { error: 'not_configured', message: 'Voice isn’t set up on this server.' } } };
-  return { session, settings };
+  const admin = createAdminClient();
+  let workspaceId: string | null = null;
+  const current = session.profile.current_workspace_id;
+  if (admin && current) {
+    // Only a workspace they still belong to.
+    const { data } = await admin.from('workspace_members').select('workspace_id').eq('workspace_id', current).eq('user_id', session.profile.id).maybeSingle();
+    workspaceId = data?.workspace_id ?? null;
+    const quota = await checkWorkspaceQuota(admin, workspaceId);
+    if (!quota.ok) return { error: { status: 429, body: { error: 'quota_exceeded', message: quota.message } } };
+  }
+  return { session, settings, workspaceId };
 }
 
 export async function transcriptionContext(): Promise<Refusal | Ready<SpeechToTextAdapter>> {

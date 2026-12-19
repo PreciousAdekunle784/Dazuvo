@@ -176,7 +176,6 @@ type Ending = {
   videoMs?: number;
   inputTokens?: number;
   outputTokens?: number;
-  costs?: { input: number | null; output: number | null };
 };
 
 /** Finishes the job (unless it was cancelled meanwhile) and writes its request-log row. */
@@ -229,7 +228,6 @@ export function recordJob(job: JobRow, status: 'ok' | 'error' | 'stopped', end: 
     videoMs: end.videoMs,
     inputTokens: end.inputTokens,
     outputTokens: end.outputTokens,
-    costs: end.costs,
   });
 }
 
@@ -409,7 +407,6 @@ async function stepUnderstanding(admin: Client, job: JobRow) {
       fallback: outcome.fallback,
       videoMs: info?.durationMs ?? undefined,
       ...usage,
-      costs: { input: model.input_cost_per_mtok === null ? null : Number(model.input_cost_per_mtok), output: model.output_cost_per_mtok === null ? null : Number(model.output_cost_per_mtok) },
     });
   } catch (e) {
     if (!(e instanceof AiProviderError)) throw e;

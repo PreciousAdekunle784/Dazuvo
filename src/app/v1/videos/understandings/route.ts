@@ -6,7 +6,7 @@ import { videoUnderstandings } from '@/server/gateway/videos';
 export const maxDuration = 300;
 
 /** POST /v1/videos/understandings: a model watches an uploaded video, as a job. See docs/API.md. */
-export const POST = gateway('video', videoUnderstandings);
+export const POST = gateway('video', videoUnderstandings, { metered: true });
 
 export const GET = methodNotAllowed('POST');
 export const PUT = methodNotAllowed('POST');

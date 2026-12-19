@@ -7,6 +7,8 @@ import { requireWorkspace } from '@/server/auth/session';
 import { loadCatalog } from '@/server/ai/provider';
 import { AUTO, capabilitiesFor, findModel, selectionAvailable } from '@/lib/ai';
 import { consume } from '@/server/security/rateLimit';
+import { checkWorkspaceQuota } from '@/server/ai/usage';
+import { createAdminClient } from '@/server/supabase/admin';
 import { searchConversations, titleFrom, type ConversationSummary } from './queries';
 
 const sendSchema = z.object({
@@ -51,6 +53,12 @@ export async function sendMessageAction(input: z.input<typeof sendSchema>): Prom
   const caps = capabilitiesFor(catalog, selection);
   const mode = parsed.data.mode === 'research' && caps.webSearch ? 'research' : 'chat';
   if (attachmentIds.length && !caps.attachments) return { ok: false, message: 'The selected model can’t read attached files. Choose another model or remove the files.' };
+  // A workspace at its monthly AI limit can't be answered, so the message isn't saved.
+  const admin = createAdminClient();
+  if (admin) {
+    const quota = await checkWorkspaceQuota(admin, workspace.id);
+    if (!quota.ok) return { ok: false, message: quota.message };
+  }
   if (!(await consume('ai', profile.id))) return { ok: false, message: 'You’re sending messages very quickly. Wait a minute, then try again.' };
 
   let conversationId = parsed.data.conversationId;

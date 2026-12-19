@@ -40,12 +40,12 @@ export async function POST(req: NextRequest) {
       model,
       signal: req.signal,
     });
-    await recordAiEvent({ userId: session.profile.id, kind: 'transcription', provider: connection.id, model, status: 'ok', audioMs: durationMs, characters: text.length, latencyMs: Date.now() - started });
+    await recordAiEvent({ userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'transcription', provider: connection.id, model, status: 'ok', audioMs: durationMs, characters: text.length, latencyMs: Date.now() - started });
     return json({ text }, 200);
   } catch (e) {
     const message = e instanceof AiProviderError ? e.message : 'Transcription failed. Try again.';
     if (!(e instanceof AiProviderError)) console.error('[voice] transcription failed:', e);
-    await recordAiEvent({ userId: session.profile.id, kind: 'transcription', provider: connection.id, model, status: req.signal.aborted ? 'stopped' : 'error', audioMs: durationMs, latencyMs: Date.now() - started, error: message });
+    await recordAiEvent({ userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'transcription', provider: connection.id, model, status: req.signal.aborted ? 'stopped' : 'error', audioMs: durationMs, latencyMs: Date.now() - started, error: message });
     return json({ error: 'transcription_failed', message }, 502);
   }
 }

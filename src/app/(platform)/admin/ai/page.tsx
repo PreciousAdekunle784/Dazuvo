@@ -13,11 +13,10 @@ import { relativeTime } from '@/lib/format';
 export const metadata: Metadata = { title: 'AI models' };
 
 const CATEGORY_LABEL: Record<string, string> = { fast: 'Fast', reasoning: 'Reasoning', creative: 'Creative' };
-const KIND_LABEL: Record<string, string> = { chat: 'Replies', transcription: 'Transcriptions', speech: 'Spoken replies', image_generation: 'Images made', image_edit: 'Image edits' };
+const KIND_LABEL: Record<string, string> = { chat: 'Replies', transcription: 'Transcriptions', speech: 'Spoken replies', image_generation: 'Images made', image_edit: 'Image edits', video_generation: 'Videos made', video_understanding: 'Video questions' };
 const DAYS = 7;
 
 const num = (n: number) => n.toLocaleString('en-US');
-const money = (n: number) => (n < 0.01 && n > 0 ? '< 0.01' : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 export default async function AdminAi() {
   const { supabase } = await requireAdmin();
@@ -29,7 +28,7 @@ export default async function AdminAi() {
     supabase.from('ai_settings').select('*, editor:profiles!ai_settings_updated_by_fkey(full_name, email)').eq('id', true).single(),
     supabase
       .from('ai_requests')
-      .select('kind, provider, model, status, input_tokens, output_tokens, audio_ms, video_ms, characters, image_count, cost_estimate, latency_ms, error, created_at')
+      .select('kind, provider, model, status, input_tokens, output_tokens, audio_ms, video_ms, characters, image_count, latency_ms, error, created_at')
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .limit(5000),
@@ -69,8 +68,6 @@ export default async function AdminAi() {
       fromImage: vid.fromImage,
       watchesVideo: r.modality === 'text' && caps.video === true,
       context_window: r.context_window,
-      input_cost_per_mtok: r.input_cost_per_mtok === null ? null : Number(r.input_cost_per_mtok),
-      output_cost_per_mtok: r.output_cost_per_mtok === null ? null : Number(r.output_cost_per_mtok),
       enabled: r.enabled,
       sort: r.sort,
       version: r.version,
@@ -83,11 +80,11 @@ export default async function AdminAi() {
   const live = models.filter((m) => m.enabled && (servable.get(m.id)?.length ?? 0) > 0);
 
   // Usage over the last week, grouped by service and model.
-  type Row = { key: string; kind: string; model: string; refused: boolean; requests: number; errors: number; input: number; output: number; audioMs: number; videoMs: number; chars: number; images: number; cost: number; latency: number[] };
+  type Row = { key: string; kind: string; model: string; refused: boolean; requests: number; errors: number; input: number; output: number; audioMs: number; videoMs: number; chars: number; images: number; latency: number[] };
   const usage = new Map<string, Row>();
   for (const e of events ?? []) {
     const key = `${e.kind}:${e.provider}:${e.model}`;
-    const u = usage.get(key) ?? { key, kind: e.kind, model: e.model, refused: e.provider === 'none', requests: 0, errors: 0, input: 0, output: 0, audioMs: 0, videoMs: 0, chars: 0, images: 0, cost: 0, latency: [] };
+    const u = usage.get(key) ?? { key, kind: e.kind, model: e.model, refused: e.provider === 'none', requests: 0, errors: 0, input: 0, output: 0, audioMs: 0, videoMs: 0, chars: 0, images: 0, latency: [] };
     u.requests++;
     if (e.status === 'error') u.errors++;
     u.input += e.input_tokens ?? 0;
@@ -96,13 +93,11 @@ export default async function AdminAi() {
     u.videoMs += e.video_ms ?? 0;
     u.chars += e.characters ?? 0;
     u.images += e.image_count ?? 0;
-    u.cost += Number(e.cost_estimate ?? 0);
     if (e.latency_ms) u.latency.push(e.latency_ms);
     usage.set(key, u);
   }
   const usageRows = [...usage.values()].sort((a, b) => b.requests - a.requests);
   const failures = (events ?? []).filter((e) => e.status === 'error').slice(0, 10);
-  const totalCost = usageRows.reduce((s, u) => s + u.cost, 0);
   const median = (l: number[]) => (l.length ? [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)]! : null);
   const editor = settings?.editor as { full_name: string; email: string } | null;
 
@@ -234,7 +229,9 @@ export default async function AdminAi() {
             <h2 className="eyebrow" id="usage">
               Usage, last {DAYS} days
             </h2>
-            {totalCost > 0 && <span className="mono">Estimated cost {money(totalCost)}</span>}
+            <a href="/admin/ai/usage" className="small">
+              Usage and costs
+            </a>
           </div>
           {usageRows.length === 0 ? (
             <p className="muted">No AI requests in the last {DAYS} days.</p>
@@ -249,7 +246,6 @@ export default async function AdminAi() {
                     <th scope="col">Failed</th>
                     <th scope="col">Volume</th>
                     <th scope="col">Median time</th>
-                    <th scope="col">Est. cost</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -284,7 +280,6 @@ export default async function AdminAi() {
                                 : `${num(u.chars)} characters`}
                         </td>
                         <td className="mono small">{m === null ? '—' : `${(m / 1000).toFixed(1)} s`}</td>
-                        <td className="mono small">{u.cost > 0 ? money(u.cost) : '—'}</td>
                       </tr>
                     );
                   })}
@@ -292,7 +287,7 @@ export default async function AdminAi() {
               </table>
             </div>
           )}
-          <p className="small faint">Recorded per request without content: no messages, transcripts or audio. Cost is estimated from the prices entered for each model.</p>
+          <p className="small faint">Recorded per request without content: no messages, transcripts or audio. Costs, quotas and per-workspace totals are under <a href="/admin/ai/usage">Usage and costs</a>.</p>
         </section>
 
         <section className="section" aria-labelledby="failures">

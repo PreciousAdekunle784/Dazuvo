@@ -169,11 +169,11 @@ export async function seedAi(settings: Settings = {}, opts: { enabled?: Partial<
   const on = { test: true, fast: true, reasoning: true, creative: true, offline: true, ...opts.enabled };
   const rows = [
     { id: MODEL.test, provider: 'test', model_id: 'test-echo', slug: 'test-echo', display_name: 'Test echo', description: 'Echoes your message. Development only; not AI.', intended_use: 'Browser tests', category: 'fast', capabilities: { attachments: true, webSearch: true }, sort: 0 },
-    { id: MODEL.fast, provider: 'dazuvo', model_id: 'mock-fast', slug: 'mock-fast', display_name: 'Mock Fast', description: 'Mock model server, fast tier.', intended_use: 'Quick questions', category: 'fast', capabilities: { attachments: false, webSearch: false }, context_window: 32000, input_cost_per_mtok: 0.5, output_cost_per_mtok: 1.5, sort: 10 },
+    { id: MODEL.fast, provider: 'dazuvo', model_id: 'mock-fast', slug: 'mock-fast', display_name: 'Mock Fast', description: 'Mock model server, fast tier.', intended_use: 'Quick questions', category: 'fast', capabilities: { attachments: false, webSearch: false }, context_window: 32000, sort: 10 },
     { id: MODEL.reasoning, provider: 'dazuvo', model_id: 'mock-reasoning', slug: 'mock-reasoning', display_name: 'Mock Reasoning', description: 'Mock model server, reasoning tier.', intended_use: 'Analysis', category: 'reasoning', capabilities: { attachments: true, webSearch: false }, context_window: 128000, sort: 20 },
     { id: MODEL.creative, provider: 'dazuvo', model_id: 'mock-creative', slug: 'mock-creative', display_name: 'Mock Creative', description: 'Mock model server, creative tier.', intended_use: 'Copy and ideas', category: 'creative', capabilities: { attachments: false, webSearch: false }, sort: 30 },
     { id: MODEL.offline, provider: 'nowhere', model_id: 'offline-1', slug: 'offline-1', display_name: 'Offline Model', description: 'Its connection is not configured.', intended_use: 'Unavailable on purpose', category: 'reasoning', capabilities: {}, sort: 40 },
-  ].map((r) => ({ context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null, routing_strategy: null, modality: 'text', ...r, enabled: on[(Object.keys(MODEL) as (keyof typeof MODEL)[]).find((k) => MODEL[k] === r.id)!] }));
+  ].map((r) => ({ context_window: null, routing_strategy: null, modality: 'text', ...r, enabled: on[(Object.keys(MODEL) as (keyof typeof MODEL)[]).find((k) => MODEL[k] === r.id)!] }));
   // Providers registered by earlier tests go (with their deployments and health); the built-in one is reset.
   await service.from('model_routes').delete().not('id', 'is', null);
   await service.from('ai_providers').delete().eq('builtin', false);

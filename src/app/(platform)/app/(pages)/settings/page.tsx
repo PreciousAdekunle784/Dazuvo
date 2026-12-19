@@ -12,6 +12,7 @@ import { displayKey } from '@/server/gateway/keys';
 import { siteUrl } from '@/lib/site';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/database.types';
+import { monthEnd } from '@/server/ai/pricing';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -21,8 +22,12 @@ const TABS = [
   { key: 'ai', label: 'AI & voice' },
   { key: 'workspace', label: 'Workspace' },
   { key: 'api', label: 'API keys' },
+  { key: 'usage', label: 'Usage' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
+
+const SOURCE_LABEL: Record<string, string> = { dashboard: 'Dashboard', api: 'API' };
+const num = (n: number) => n.toLocaleString('en-US');
 
 const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', member: 'Member' } as const;
 
@@ -33,6 +38,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const manage = canManageWorkspace(role);
   const ai = tab === 'ai' ? await loadCatalog(supabase, profile) : null;
   const api = tab === 'api' && manage ? await loadKeys(supabase, workspace.id) : null;
+  const usage = tab === 'usage' && manage ? await loadUsage(supabase, workspace.id) : null;
 
   return (
     <>
@@ -194,6 +200,71 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               )}
             </>
           )}
+
+          {tab === 'usage' && (
+            <section className="section" aria-labelledby="usage">
+              <div className="section__head">
+                <h2 className="eyebrow" id="usage">
+                  AI usage this month
+                </h2>
+                {usage && <span className="small muted">Resets {usage.resets}</span>}
+              </div>
+              {!manage && <p className="muted">Only workspace owners and admins can see the {workspace.name} workspace’s AI usage.</p>}
+              {usage?.failed && (
+                <p className="muted" role="alert">
+                  Usage couldn’t be loaded. Reload the page to try again.
+                </p>
+              )}
+              {usage && !usage.failed && (
+                <>
+                  <dl className="facts">
+                    <div>
+                      <dt>AI requests</dt>
+                      <dd className="mono">
+                        {num(usage.counted)}
+                        {usage.limit ? ` of ${num(usage.limit)}` : ''}
+                      </dd>
+                    </div>
+                    {usage.errors > 0 && (
+                      <div>
+                        <dt>Failed (not counted)</dt>
+                        <dd className="mono">{num(usage.errors)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  {usage.limit && usage.counted >= usage.limit && <Notice tone="error">This workspace has used its AI requests for this month. They’re available again on {usage.resets}.</Notice>}
+                  {usage.spendLimit && <p className="small muted">DAZUVO has also set a monthly usage allowance for this workspace. AI requests pause if it’s reached, until the month resets.</p>}
+                  {usage.rows.length === 0 ? (
+                    <p className="muted">No AI requests yet this month.</p>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Model</th>
+                            <th scope="col">From</th>
+                            <th scope="col">Requests</th>
+                            <th scope="col">Volume</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {usage.rows.map((r) => (
+                            <tr key={`${r.source}:${r.modality}:${r.model}`}>
+                              <td>{r.model}</td>
+                              <td>{SOURCE_LABEL[r.source] ?? r.source}</td>
+                              <td className="mono">{num(Number(r.requests))}</td>
+                              <td className="small muted">{volume(r)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  <p className="small faint">Counted per request, without content: no messages, files or recordings. Requests through your API keys are included.</p>
+                </>
+              )}
+            </section>
+          )}
         </div>
         <aside className="stack-lg">
           <section className="section">
@@ -227,6 +298,42 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </div>
     </>
   );
+}
+
+type UsageRow = Database['public']['Functions']['workspace_usage_summary']['Returns'][number];
+
+/** The quantities a row used, leaving out the kinds it didn't use. */
+function volume(r: UsageRow) {
+  const parts = [
+    (Number(r.input_tokens) || Number(r.output_tokens)) && `${num(Number(r.input_tokens))} in · ${num(Number(r.output_tokens))} out tokens`,
+    Number(r.images) && `${num(Number(r.images))} image${Number(r.images) === 1 ? '' : 's'}`,
+    Number(r.audio_ms) && `${num(Math.round(Number(r.audio_ms) / 1000))} s of audio`,
+    Number(r.video_ms) && `${num(Math.round(Number(r.video_ms) / 1000))} s of video`,
+    Number(r.characters) && `${num(Number(r.characters))} characters read aloud`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : '—';
+}
+
+/** This month's AI usage, as quantities: costs are DAZUVO's, not the workspace's. */
+async function loadUsage(supabase: SupabaseClient<Database>, workspaceId: string) {
+  const now = new Date();
+  const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const [{ data: rows, error }, { data: quota }] = await Promise.all([
+    supabase.rpc('workspace_usage_summary', { p_workspace: workspaceId, p_from: from.toISOString(), p_to: new Date(now.getTime() + 60_000).toISOString() }),
+    supabase.from('workspace_quotas').select('monthly_requests, monthly_cost_usd').eq('workspace_id', workspaceId).maybeSingle(),
+  ]);
+  const list = rows ?? [];
+  const requests = list.reduce((s, r) => s + Number(r.requests), 0);
+  const errors = list.reduce((s, r) => s + Number(r.errors), 0);
+  return {
+    failed: !!error,
+    rows: list,
+    counted: requests - errors,
+    errors,
+    limit: quota?.monthly_requests ?? null,
+    spendLimit: quota?.monthly_cost_usd !== null && quota?.monthly_cost_usd !== undefined,
+    resets: monthEnd(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }),
+  };
 }
 
 /** The workspace's keys, as RLS lets an owner or admin see them (never the hash). */

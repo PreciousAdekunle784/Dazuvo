@@ -251,7 +251,7 @@ server extended per modality) and committed before the next.
 | 8 | Image | Contracts and adapters for understanding, generation and edits; private storage of results; `/v1/images/*`. | Done, synchronous only (long-running image jobs wait for stage 10's job queue); tested against the stand-in server, no image model deployed yet |
 | 9 | Audio | `/v1/audio/transcriptions` and `/v1/audio/speech` on the gateway; audio types in storage. | Done; tested against the stand-in server, no speech model deployed yet. The dashboard's voice features keep their own settings until stage 12 |
 | 10 | Video | `ai_jobs`, worker and sweeper, `/v1/videos/generations`, `GET /v1/jobs/{id}`; provider-job polling. | Done; tested against the stand-in server, no video model deployed yet. Video understanding added (`/v1/videos/understandings`) |
-| 11 | Usage accounting | `ai_usage` alongside `ai_requests` (which replaced `ai_events` in stage 2); configurable prices; self-hosted cost from entered GPU hourly rates; quota enforcement hooks. | Not started |
+| 11 | Usage accounting | `ai_usage` alongside `ai_requests` (which replaced `ai_events` in stage 2); configurable prices; self-hosted cost from entered GPU hourly rates; quota enforcement hooks. | Done. Costs appear only where an administrator has entered a price or hourly rate; no real prices are entered yet |
 | 12 | Admin infrastructure | The admin sections listed in section 2 D. | Not started |
 | 13 | Hardening | Abuse controls, retention jobs, error monitoring, load and failure tests. | Not started |
 
@@ -336,6 +336,74 @@ server extended per modality) and committed before the next.
 - Workspace-level provider restrictions are not built. The key's model
   allow-list still applies.
 
+### What stage 11 delivered
+
+- Migration `20261228000100_usage_accounting.sql`:
+  - `ai_prices`: an external provider's published prices for one of its
+    models (per million input and output tokens, per image, per minute of
+    audio, per million characters, per second of video), with where the
+    price was read. Only for external providers. Only platform admins read
+    or write it. Token prices entered on models before this stage moved here,
+    and the two model columns were dropped: a price belongs to a provider's
+    deployment, not to the model.
+  - `ai_usage`: one row per request that reached a model, keyed by the
+    request ID in `ai_requests`. It records the workspace, user, API key,
+    source, kind, modality, status, requested and actual model, provider and
+    its kind, deployment fallback, attempts, the quantities (tokens, images,
+    audio, video, characters, processing time) and the cost with how it was
+    worked out (`cost_basis`) and the price used. Only platform admins read
+    it; only the server writes it.
+  - `provider_usage`: a view of daily totals per provider over `ai_usage`
+    (reads with the caller's access, so only admins see rows).
+  - `workspace_quotas`: monthly limits per workspace, in requests and in
+    US dollars. Platform admins set them; the workspace's owners and admins
+    can read them.
+  - Functions: `workspace_month_usage` (service role only; the limit check),
+    `workspace_usage_summary` (a workspace's quantities for its owners and
+    admins, without costs), `ai_usage_breakdown` (admins' totals).
+  - Price and limit changes are written to the audit log.
+- Costing (`src/server/ai/pricing.ts`, `usage.ts`), applied by
+  `recordAiEvent` for every served request:
+  - external provider: quantities × the entered prices (`provider_price`);
+  - DAZUVO server: processing time × the server's entered hourly rate ÷ the
+    requests it runs at once (`self_hosted_estimate`). This is the request's
+    share of the rental, not the rental bill: a rented server costs its
+    hourly rate whether busy or idle;
+  - test provider: `not_billable`;
+  - anything without the figure it needs (no price, no hourly rate, a
+    quantity the provider didn't report): `unpriced`, with the reason. No
+    cost is guessed.
+  `ai_requests.cost_estimate` keeps the same figure.
+- Limits: the dashboard (sending a message, replies, dictation and voice)
+  and the metered API endpoints (chat, images, audio, videos) check the
+  workspace's monthly limits before doing any work. Over a limit, the API
+  answers `429 workspace_quota_exceeded` with `Retry-After` until the month
+  ends (UTC), and the dashboard shows the same message without saving the
+  message. Failed requests don't count. Requests already running when a
+  limit is reached are allowed to finish, so a workspace can go slightly
+  over.
+- Admin → AI: "Prices" lists every model an external provider serves
+  (including voice services) with the units that kind of model is charged
+  in, and each DAZUVO server's hourly rate. "Usage and costs" gives totals
+  for this month or the last 7 or 30 days: requests, failures, fallbacks,
+  external cost, self-hosted estimate, unpriced requests, and breakdowns by
+  provider, model and workspace. Admin → Workspaces → a workspace: its
+  month's requests and cost, and its limits.
+- Settings → Usage, for workspace owners and admins: this month's requests
+  against the limit, by model and source, as quantities only. DAZUVO's
+  costs aren't shown to workspaces.
+- Tests: `supabase/tests/database/13_usage.test.sql`,
+  `tests/e2e/usage.spec.ts`, `tests/unit/pricing.test.ts`.
+
+**Not done yet, honestly:**
+- No real prices are entered. An administrator copies each provider's
+  published prices into Prices. Until then, external requests are unpriced.
+- Providers that charge in other ways (cached tokens, per request, image size
+  or quality tiers, free allowances) are recorded at the units above only.
+  Treat the figures as estimates and check them against the provider's bill.
+- Plans, invoices and payments are not built. Limits are set per workspace
+  by an administrator; they're the hook for plans later.
+
 ### What stage 10 delivered
 
 - Jobs (`src/server/ai/jobs.ts`): work too long for one request.
@@ -406,7 +474,8 @@ server extended per modality) and committed before the next.
   tested against the stand-in server only.
 - Whether a hosted provider's video API matches the `/videos` contract has
   to be checked per provider before it is registered.
-- No video prices: video jobs have no cost estimate until stage 11.
+- Video jobs are costed from a price per second of video (stage 11), once an
+  administrator enters one.
 - Without the scheduled sweeper, a job nobody reads waits until someone does.
   Set up the schedule in `docs/SELF_HOSTING.md` section 6.
 - The dashboard has no video features; video is API-only for now.

@@ -3,6 +3,13 @@ import { notFound } from 'next/navigation';
 import { requireAdmin } from '@/server/auth/session';
 import { PageHead, StatusPill } from '@/ui/Feedback';
 import { shortDate } from '@/lib/format';
+import { ConfirmButton } from '@/ui/ConfirmButton';
+import { QuotaForm } from '@/features/admin/UsageForms';
+import { removeWorkspaceQuotaAction } from '@/features/admin/usageActions';
+import { monthEnd } from '@/server/ai/pricing';
+
+const num = (n: number) => n.toLocaleString('en-US');
+const usd = (n: number) => `US$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.01 ? 4 : 2 })}`;
 
 export const metadata: Metadata = { title: 'Workspace' };
 
@@ -10,11 +17,25 @@ export default async function AdminWorkspace({ params }: { params: Promise<{ id:
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { supabase } = await requireAdmin();
-  const [{ data: ws }, { data: members }] = await Promise.all([
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const [{ data: ws }, { data: members }, { data: quota }, { data: usage }] = await Promise.all([
     supabase.from('workspaces').select('id, name, slug, plan, created_at').eq('id', id).maybeSingle(),
     supabase.from('workspace_members').select('role, created_at, profile:profiles(id, full_name, email, account_status)').eq('workspace_id', id).order('created_at'),
+    supabase.from('workspace_quotas').select('monthly_requests, monthly_cost_usd, notes').eq('workspace_id', id).maybeSingle(),
+    supabase.rpc('ai_usage_breakdown', { p_from: monthStart.toISOString(), p_to: new Date(now.getTime() + 60_000).toISOString(), p_workspace: id }),
   ]);
   if (!ws) notFound();
+  // Counted the way the limit is: failed requests don't count, unpriced ones add no cost.
+  let requests = 0;
+  let unpriced = 0;
+  let cost = 0;
+  for (const r of usage ?? []) {
+    requests += Number(r.requests) - Number(r.errors);
+    unpriced += Number(r.unpriced);
+    cost += Number(r.provider_cost_usd ?? 0) + Number(r.self_hosted_cost_usd ?? 0);
+  }
+  const resets = monthEnd().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
   return (
     <>
       <PageHead eyebrow="Workspace" title={ws.name}>
@@ -55,6 +76,44 @@ export default async function AdminWorkspace({ params }: { params: Promise<{ id:
             <p className="small muted">
               {ws.plan === 'early_access' ? 'Early access.' : ws.plan} Plans and billing are reserved for a later phase and don’t affect sign-in.
             </p>
+          </section>
+          <section className="section" aria-labelledby="ai-limits">
+            <div className="section__head">
+              <h2 className="eyebrow" id="ai-limits">
+                AI usage limits
+              </h2>
+            </div>
+            <dl className="facts">
+              <div>
+                <dt>Requests this month</dt>
+                <dd className="mono">
+                  {num(requests)}
+                  {quota?.monthly_requests ? ` of ${num(quota.monthly_requests)}` : ''}
+                </dd>
+              </div>
+              <div>
+                <dt>Cost this month</dt>
+                <dd className="mono">
+                  {usd(cost)}
+                  {quota?.monthly_cost_usd ? ` of ${usd(Number(quota.monthly_cost_usd))}` : ''}
+                  {unpriced > 0 && <span className="muted"> · {num(unpriced)} unpriced</span>}
+                </dd>
+              </div>
+              <div>
+                <dt>Resets</dt>
+                <dd>{resets} (UTC)</dd>
+              </div>
+            </dl>
+            <p className="small muted">When a limit is reached, the workspace’s AI requests are refused with a message saying so, on the dashboard and through its API keys, until the month resets. Leave both empty for no limit.</p>
+            <QuotaForm workspaceId={ws.id} quota={quota ? { ...quota, monthly_cost_usd: quota.monthly_cost_usd === null ? null : Number(quota.monthly_cost_usd) } : null} />
+            {quota && (
+              <form action={removeWorkspaceQuotaAction}>
+                <input type="hidden" name="workspace_id" value={ws.id} />
+                <ConfirmButton message={`Remove ${ws.name}’s AI usage limits?`} className="btn btn--quiet btn--sm">
+                  Remove limits
+                </ConfirmButton>
+              </form>
+            )}
           </section>
         </aside>
       </div>

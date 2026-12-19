@@ -50,8 +50,6 @@ export type ModelInfo = {
   fromImage: boolean;
   watchesVideo: boolean;
   context_window: number | null;
-  input_cost_per_mtok: number | null;
-  output_cost_per_mtok: number | null;
   enabled: boolean;
   sort: number;
   version: string;
@@ -252,16 +250,9 @@ export function ModelForm({ model, connections }: { model?: ModelInfo; connectio
           <input id={`${p}-sort`} name="sort" className="input" inputMode="numeric" defaultValue={model?.sort ?? 0} />
         </Field>
       </div>
-      {chat && (
-        <div className="field-row">
-          <Field label="Input cost per million tokens" htmlFor={`${p}-in`} optional error={e.input_cost_per_mtok} hint="For estimated cost in usage. Same currency for every model.">
-            <input id={`${p}-in`} name="input_cost_per_mtok" className="input" inputMode="decimal" defaultValue={model?.input_cost_per_mtok ?? ''} />
-          </Field>
-          <Field label="Output cost per million tokens" htmlFor={`${p}-out`} optional error={e.output_cost_per_mtok}>
-            <input id={`${p}-out`} name="output_cost_per_mtok" className="input" inputMode="decimal" defaultValue={model?.output_cost_per_mtok ?? ''} />
-          </Field>
-        </div>
-      )}
+      <p className="small muted">
+        Costs are worked out per provider: enter an external provider’s prices under <a href="/admin/ai/prices">Prices</a>, and a server’s hourly rate under Providers.
+      </p>
       <div className="field-row">
         <Field label="Licence" htmlFor={`${p}-lic`} optional error={e.licence_name} hint="As published by the model’s authors.">
           <input id={`${p}-lic`} name="licence_name" className="input" defaultValue={model?.licence_name} maxLength={120} placeholder="Apache-2.0" />

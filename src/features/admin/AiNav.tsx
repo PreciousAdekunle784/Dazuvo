@@ -1,6 +1,8 @@
 const SECTIONS = [
   { href: '/admin/ai', label: 'Models and routing' },
   { href: '/admin/ai/providers', label: 'Providers and deployments' },
+  { href: '/admin/ai/prices', label: 'Prices' },
+  { href: '/admin/ai/usage', label: 'Usage and costs' },
 ] as const;
 
 /** Sections of AI administration. */

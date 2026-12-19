@@ -85,7 +85,7 @@ reporting a problem.
 | 409 | `idempotency_error`, `invalid_request_error` | `idempotency_in_progress`, `idempotency_conflict`; `upload_incomplete` (the file's bytes haven't been uploaded yet) | Yes, shortly; for an upload, once the bytes are sent |
 | 413 | `invalid_request_error` | `body_too_large` (over 2 MB; 4 MB for chat completions, image edits and transcriptions), `response_too_large` | No |
 | 422 | `idempotency_error` | `idempotency_key_reused` | No; use a new key |
-| 429 | `rate_limit_error` | `rate_limited`, `quota_exceeded`, `auth_rate_limited` | After `Retry-After` seconds |
+| 429 | `rate_limit_error` | `rate_limited`, `quota_exceeded` (the key's monthly limit), `workspace_quota_exceeded` (the workspace's monthly AI limit), `auth_rate_limited` | After `Retry-After` seconds |
 | 500 | `api_error` | `internal_error` | Yes, with backoff |
 | 502 | `upstream_error` | `upstream_<reason>` | Yes, with backoff |
 | 503 | `model_unavailable`, `service_unavailable`, `upstream_error` | `model_unavailable`, `no_model`, `upstream_unavailable`, `upstream_busy`, `api_not_configured`, `business_context_unavailable`, `storage_unavailable` | After `Retry-After` when sent |
@@ -94,6 +94,14 @@ reporting a problem.
 it is created) and may have a monthly request limit, counted per calendar
 month in UTC. Repeated requests with wrong keys from one address are limited
 too.
+
+A workspace may also have monthly AI limits, set by DAZUVO, in requests or
+usage. They cover the dashboard and every key of the workspace. Once one is
+reached, model requests (chat, images, audio, videos) answer `429` with
+`workspace_quota_exceeded` and a `Retry-After` until the start of the next
+month (UTC). Reading models, files and jobs still works. Failed requests
+don't count. Workspace owners and admins can see this month's use in
+Settings → Usage.
 
 **Idempotency.** Send `Idempotency-Key: <your unique value>` (up to 255
 characters) on a non-streamed `POST` to make retries safe. For 24 hours the

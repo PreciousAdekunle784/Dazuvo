@@ -82,8 +82,6 @@ const modelSchema = z.object({
     .refine((list) => list.length <= 20, 'List up to 20 voices.')
     .refine((list) => list.every((w) => /^[A-Za-z0-9_.-]{1,60}$/.test(w)), 'Use the provider’s voice IDs: letters, numbers, dots, dashes or underscores.'),
   context_window: optionalNumber(10_000_000).refine((v) => v === null || Number.isInteger(v), 'Use a whole number.'),
-  input_cost_per_mtok: optionalNumber(100_000),
-  output_cost_per_mtok: optionalNumber(100_000),
   enabled: z.boolean(),
   sort: z.coerce.number().int().min(0).max(10_000),
   version: z.string().trim().max(60, 'Use 60 characters or fewer.'),
@@ -124,8 +122,6 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
     max_images: fd.get('max_images') || 1,
     voices: fd.get('voices') ?? '',
     context_window: fd.get('context_window') ?? '',
-    input_cost_per_mtok: fd.get('input_cost_per_mtok') ?? '',
-    output_cost_per_mtok: fd.get('output_cost_per_mtok') ?? '',
     enabled: fd.get('enabled') === 'on',
     sort: fd.get('sort') || 0,
     version: fd.get('version') ?? '',
@@ -159,11 +155,11 @@ export async function saveModelAction(_: ActionState, fd: FormData): Promise<Act
       : audio
         ? { task: kind, ...(kind === 'speech' && { voices }) }
         : { attachments, webSearch: webSearch && !!connection?.supportsWebSearch, video: watchesVideo };
-  // Image, video and audio models have no chat category, context window or token prices: Auto never routes chat to them.
+  // Image, video and audio models have no chat category or context window: Auto never routes chat to them.
   const row = {
     ...v,
     modality: audio ? ('audio' as const) : kind,
-    ...((image || audio || video) && { category: 'creative' as const, context_window: null, input_cost_per_mtok: null, output_cost_per_mtok: null }),
+    ...((image || audio || video) && { category: 'creative' as const, context_window: null }),
     slug: slug || (derived.length >= 2 ? derived : `model-${Date.now().toString(36)}`),
     capabilities,
   };

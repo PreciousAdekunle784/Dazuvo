@@ -30,12 +30,12 @@ export async function POST(req: NextRequest) {
   const started = Date.now();
   try {
     const { audio, mimeType } = await adapter.speak({ text, voice, model, signal: req.signal });
-    await recordAiEvent({ userId: session.profile.id, kind: 'speech', provider: connection.id, model, status: 'ok', characters: text.length, latencyMs: Date.now() - started });
+    await recordAiEvent({ userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'speech', provider: connection.id, model, status: 'ok', characters: text.length, latencyMs: Date.now() - started });
     return new Response(audio, { headers: { 'Content-Type': mimeType, 'Cache-Control': 'private, no-store' } });
   } catch (e) {
     const message = e instanceof AiProviderError ? e.message : 'The reply couldn’t be spoken.';
     if (!(e instanceof AiProviderError)) console.error('[voice] speech failed:', e);
-    await recordAiEvent({ userId: session.profile.id, kind: 'speech', provider: connection.id, model, status: req.signal.aborted ? 'stopped' : 'error', characters: text.length, latencyMs: Date.now() - started, error: message });
+    await recordAiEvent({ userId: session.profile.id, workspaceId: ctx.workspaceId, kind: 'speech', provider: connection.id, model, status: req.signal.aborted ? 'stopped' : 'error', characters: text.length, latencyMs: Date.now() - started, error: message });
     return json({ error: 'speech_failed', message }, 502);
   }
 }
